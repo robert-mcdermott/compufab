@@ -8,8 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
-	"strings"
 	"time"
 )
 
@@ -70,10 +68,10 @@ func (f *fakeRuntime) serve(c *fakeContainer, key string) (stop func()) {
 		io.WriteString(w, data)
 	})
 	mux.HandleFunc("/socket", echoSocket)
-	srv := httptest.NewServer(mux)
-	f.mu.Lock()
-	c.port, _ = strconv.Atoi(srv.URL[strings.LastIndex(srv.URL, ":")+1:])
-	f.mu.Unlock()
+	srv := httptest.NewUnstartedServer(mux)
+	srv.Listener.Close()
+	srv.Listener = c.listener
+	srv.Start()
 	return func() { srv.CloseClientConnections(); srv.Close() }
 }
 

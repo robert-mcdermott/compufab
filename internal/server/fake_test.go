@@ -47,7 +47,8 @@ type fakeContainer struct {
 	made             []container.File
 	begin, end       time.Time
 	kill             chan struct{}
-	port             int // Of its app, if it serves one.
+	listener         net.Listener // Of its app, if it serves one.
+	port             int
 }
 
 func newFake() *fakeRuntime {
@@ -112,9 +113,10 @@ func (f *fakeRuntime) Exec(_ context.Context, name string, command ...string) (i
 	}
 	near, far := net.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
+	port := c.port
 	go func() { <-c.kill; cancel() }()
 	go func() {
-		tunnel.Relay(ctx, far, c.port)
+		tunnel.Relay(ctx, far, port)
 		far.Close()
 	}()
 	return near, nil
@@ -264,6 +266,14 @@ func (f *fakeRuntime) Start(_ context.Context, name string) error {
 	}
 	f.starts[name]++
 	c.started, c.running, c.begin = true, true, time.Now()
+	if slices.ContainsFunc(c.cfg.Command, func(step string) bool { return strings.HasPrefix(step, "serve") }) {
+		// As with a real container, the port is known before anything listens.
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			return err
+		}
+		c.listener, c.port = l, l.Addr().(*net.TCPAddr).Port
+	}
 	go f.play(c)
 	return nil
 }
