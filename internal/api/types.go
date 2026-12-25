@@ -46,6 +46,11 @@ type RunSpec struct {
 	// workspace if that is there too. The agent measures it now and then, so a
 	// fast writer can briefly exceed it.
 	Disk Bytes `json:"disk,omitempty"`
+	// GPUs is how many whole GPUs to reserve. GPUModel and GPUMemory say what
+	// each of them must be, or have, at least.
+	GPUs      int    `json:"gpus,omitempty"`
+	GPUModel  string `json:"gpu_model,omitempty"`
+	GPUMemory Bytes  `json:"gpu_memory,omitempty"`
 
 	// TimeLimit stops the run after this long. Runs with one can start sooner,
 	// because the scheduler knows when they will be gone.
@@ -97,6 +102,11 @@ const (
 	DefaultOutputs = "/outputs"
 )
 
+// GPUVariable asks NVIDIA's own container runtime for GPUs. The agent sets it to
+// give none, because where that runtime is the default, an image or a person
+// could otherwise take GPUs that nobody assigned.
+const GPUVariable = "NVIDIA_VISIBLE_DEVICES"
+
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]*$`)
 
 // Normalize fills in defaults and checks the request.
@@ -134,6 +144,9 @@ func (s *RunSpec) Normalize() error {
 	case !ownDirectory(s.Outputs):
 		return &FieldError{"outputs", "must be an absolute path to a directory of its own, such as /outputs"}
 	}
+	if err := s.checkGPUs(); err != nil {
+		return err
+	}
 	if err := s.normalizeFiles(); err != nil {
 		return err
 	}
@@ -145,6 +158,9 @@ func (s *RunSpec) Normalize() error {
 	for k, v := range s.Env {
 		if !envName.MatchString(k) || strings.ContainsRune(v, 0) {
 			return &FieldError{"env", fmt.Sprintf("%q is not a valid variable", k)}
+		}
+		if k == GPUVariable {
+			return &FieldError{"env", k + " cannot be set; to get GPUs, ask for them with gpus"}
 		}
 	}
 	return nil
@@ -161,6 +177,8 @@ type Run struct {
 	Waiting    *Waiting   `json:"waiting,omitempty"`
 	Node       string     `json:"node,omitempty"`
 	Attempt    int        `json:"attempt,omitempty"`
+	GPUs       []GPU      `json:"gpus,omitempty"`    // Those it holds, or held at its end.
+	GPUUse     *GPUUse    `json:"gpu_use,omitempty"` // Once measured.
 	Outputs    *Outputs   `json:"outputs,omitempty"`
 	App        *AppStatus `json:"app,omitempty"`       // While an app is running.
 	LockedBy   string     `json:"locked_by,omitempty"` // Who asked that it not be stopped.
@@ -197,12 +215,16 @@ type NodeInfo struct {
 	Offer   Offer  `json:"offer"`
 	Problem string `json:"problem,omitempty"` // Why it cannot take work.
 
+	GPUs   []GPU  `json:"gpus,omitempty"`    // All it has, also those that runs cannot get.
+	NoGPUs string `json:"no_gpus,omitempty"` // Why it cannot offer the GPUs it has, if so.
+
 	Level  int    `json:"level,omitempty"`   // What the agent knows how to do. See AgentLevel.
 	NoApps string `json:"no_apps,omitempty"` // Why it cannot run apps, if so.
 }
 
 // AgentLevel goes up when runs can ask for something that older agents would
 // silently leave out. Level 1 brought apps, workspaces and disk limits.
+// GPUs needed no new level, since an agent that does not know them reports none.
 const AgentLevel = 1
 
 // Snapshot is everything an agent knows. Agents send a full one every time
@@ -222,6 +244,7 @@ type RunStatus struct {
 	StartedAt  *time.Time `json:"started_at,omitempty"`
 	ReadyAt    *time.Time `json:"ready_at,omitempty"` // When an app first answered.
 	Busy       bool       `json:"busy,omitempty"`     // An app has just been computing something.
+	GPU        *GPUUse    `json:"gpu,omitempty"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 }
 

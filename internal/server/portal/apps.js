@@ -1,8 +1,7 @@
 // Apps: the ones that run, the catalog, launching, and the places for files.
-import { h, api, path, size, cpus, count, sentence, state, ago, until, title, button, ask, table, live, field, form, dialog } from './lib.js';
+import { h, api, path, needs, count, sentence, state, ago, until, title, button, ask, table, live, field, form, dialog, gpuFields, whole } from './lib.js';
 
 const input = (name, props) => h('input', { name, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'none', ...props });
-const needs = (t) => `${cpus(t.cpus)}, ${size(t.memory)}`;
 
 // appState says "ready" only once the app answers.
 export function appState(r) {
@@ -86,27 +85,31 @@ export function workspaceField(ws, { first, hint }) {
 }
 
 export async function launchPage({ signal, args: [name] }) {
-  const [templates, projects, ws] = await Promise.all([api('GET', '/templates', null, { signal }), api('GET', '/projects', null, { signal }), api('GET', '/workspaces', null, { signal })]);
+  const [templates, projects, ws, nodes] = await Promise.all(['/templates', '/projects', '/workspaces', '/nodes'].map((p) => api('GET', p, null, { signal })));
   const t = templates.find((x) => x.name === name);
   if (!t) return [h('h1', {}, 'This app is not in the catalog'), h('p', {}, h('a', { href: '#/apps' }, 'See the apps there are'))];
   if (!projects.length) return [h('h1', {}, `Launch ${t.title}`), h('p', { class: 'empty' }, 'You are not in any project yet. An administrator can add you to one.')];
   let key = crypto.randomUUID(); // The same request sent twice starts one app.
+  const gpu = gpuFields(nodes, t);
   return h('div', { class: 'narrow', oninput: () => (key = crypto.randomUUID()) },
     h('div', {}, h('h1', {}, `Launch ${t.title}`), h('p', { class: 'lead' }, t.description)),
     form({
       fields: [
         t.workspace && workspaceField(ws, { first: 'main', hint: `Files in ${t.workspace} are kept there when the app ends.` }),
-        h('div', { class: 'pair' }, field('CPUs', input('cpus', { value: t.cpus, inputmode: 'decimal' })), field('Memory', input('memory', { value: t.memory }))),
+        h('div', { class: 'pair' }, field('CPUs', input('cpus', { value: t.cpus, inputmode: 'decimal' })), field('Memory', input('memory', { value: t.memory })), gpu.number),
         projects.length > 1 && field('Project', h('select', { name: 'project' }, projects.map((p) => h('option', { selected: p.name === 'default' }, p.name)))),
         h('details', {}, h('summary', {}, 'More options'),
           field('Name', input('name', { placeholder: t.title }), 'Only to recognize it later.'),
+          gpu.details,
           field('Disk space', input('disk', { value: t.disk }), 'What it may write, counting the workspace.'),
           field('Stop when unused for', input('idle_after', { value: t.idle_after || '0' }), 'This portal warns you first. 0 means never.'),
           field('Time limit', input('time_limit', { placeholder: 'None' }), 'It is stopped after this long, even if you are using it.')),
       ].filter(Boolean),
       action: 'Launch',
       submit: async (v) => {
+        const n = whole('gpus', v.gpus || '');
         const run = await api('POST', path('projects', v.project || projects[0].name, 'apps'), {
+          ...(gpu.number && { gpus: n, ...((n || v.gpu_model) && { gpu_model: v.gpu_model }), ...((n || v.gpu_memory.trim()) && { gpu_memory: v.gpu_memory.trim() || 0 }) }),
           template: t.name, workspace: v.workspace, cpus: number('cpus', v.cpus), memory: v.memory.trim(), name: v.name.trim() || undefined,
           disk: v.disk.trim() || undefined, idle_after: v.idle_after.trim() || undefined, time_limit: v.time_limit.trim() || undefined,
         }, { headers: { 'Idempotency-Key': key } });
@@ -151,6 +154,7 @@ export async function templatePage({ signal, args: [name] }) {
         h('p', { class: 'hint' }, 'It counts as ready once the address of the ready check answers without an error.'),
         field('Directory for files', input('workspace', { value: t.workspace }), 'People’s workspaces appear here. Leave it empty if the app keeps no files.'),
         h('div', { class: 'pair' }, field('CPUs', input('cpus', { value: t.cpus, inputmode: 'decimal' })), field('Memory', input('memory', { value: t.memory })), field('Disk space', input('disk', { value: t.disk }))),
+        h('div', { class: 'pair' }, field('GPUs', input('gpus', { value: t.gpus, inputmode: 'numeric', placeholder: 'None' })), field('GPU model', input('gpu_model', { value: t.gpu_model, placeholder: 'Any' })), field('Memory of each', input('gpu_memory', { value: t.gpu_memory, placeholder: 'Any' }))),
         field('Stop when unused for', input('idle_after', { value: t.idle_after || '0' }), '0 means never. This and the sizes can be changed at launch.'),
         field('Paths that do not count as use', area('background', 2, (t.background || []).join('\n')), 'One per line. Some pages save something every few seconds, even with nobody there. Without their paths here, such an app never counts as unused while it is open.'),
       ].filter(Boolean),
@@ -159,7 +163,8 @@ export async function templatePage({ signal, args: [name] }) {
         await api('PUT', path('templates', name || v.name.trim()), {
           title: v.title.trim(), description: v.description.trim(), image: v.image.trim(), command: lines(v.command), env: variables(v.env),
           port: number('port', v.port), open: v.open.trim(), ready: v.ready.trim(), workspace: v.workspace.trim(),
-          cpus: number('cpus', v.cpus), memory: v.memory.trim(), disk: v.disk.trim(), idle_after: v.idle_after.trim() || '0', background: lines(v.background),
+          cpus: number('cpus', v.cpus), memory: v.memory.trim(), disk: v.disk.trim(), idle_after: v.idle_after.trim() || '0',
+          gpus: whole('gpus', v.gpus), gpu_model: v.gpu_model.trim() || undefined, gpu_memory: v.gpu_memory.trim() || undefined, background: lines(v.background),
         });
         location.hash = '#/apps';
       },

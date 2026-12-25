@@ -293,7 +293,7 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request, u user) er
 				used.add(claimOf(x, time.Now()).need)
 			}
 		}
-		p.Used = api.Quota{CPUs: float64(used.cpus) / 1000, Memory: api.Bytes(used.mem), Runs: used.runs}
+		p.Used = api.Quota{CPUs: float64(used.cpus) / 1000, Memory: api.Bytes(used.mem), GPUs: int(used.gpus), Runs: used.runs}
 	}
 	return send(w, 200, ps)
 }
@@ -304,6 +304,8 @@ func checkQuota(q api.Quota) error {
 		return &api.FieldError{Field: "cpus", Message: "must be 0 for no limit, or more"}
 	case q.Memory < 0:
 		return &api.FieldError{Field: "memory", Message: "must be 0 for no limit, or more"}
+	case q.GPUs < 0:
+		return &api.FieldError{Field: "gpus", Message: "must be 0 for no limit, or more"}
 	case q.Runs < 0:
 		return &api.FieldError{Field: "runs", Message: "must be 0 for no limit, or more"}
 	}

@@ -9,7 +9,9 @@
 # IMAGE must contain sh, seq, stat and tail. SOCKET is the Docker or Podman
 # socket as the agents see it. ENGINE is the matching command, used only to
 # download images and to clean up. JupyterLab is downloaded if it is not there
-# yet, about 400 MB; LAB=no leaves out what needs it.
+# yet, about 400 MB; LAB=no leaves out what needs it. GPU=yes also tests GPUs,
+# real ones or those of scripts/fake-gpus.sh. With AGENT=container, AGENT_ARGS
+# has to give the agents nvidia-smi and the files that describe the GPUs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -20,7 +22,8 @@ SOCKET=${SOCKET:-/var/run/docker.sock}
 PORT=${PORT:-18443}
 APP_PORTS=${APP_PORTS:-18500-18509}
 LAB=${LAB:-yes}
-LAB_IMAGE=$(sed -n 's/.*Image: *"\(.*jupyter.*\)",/\1/p' internal/server/templates.go)
+GPU=${GPU:-no}
+LAB_IMAGE=$(sed -n 's/.*Image: *"\(.*base-notebook.*\)",/\1/p' internal/server/templates.go)
 TMP=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/cfab-e2e.XXXXXX")" && pwd -P)
 BOX=cfab-e2e-agent-$$
 export CFAB_CONFIG=$TMP/login.json
@@ -86,7 +89,7 @@ join_agent() {
 	else
 		"$ENGINE" run --rm --security-opt label=disable -v "$TMP:/t" --entrypoint /t/cfab-linux "$IMAGE" \
 			agent join "host.containers.internal:$PORT" --state "/t/$1" --token "$token" --name "$1" >/dev/null
-		"$ENGINE" create --name "$BOX-$1" --security-opt label=disable -v "$TMP:/t" -v "$SOCKET:/run.sock" \
+		"$ENGINE" create --name "$BOX-$1" --security-opt label=disable -v "$TMP:/t" -v "$SOCKET:/run.sock" ${AGENT_ARGS:-} \
 			--entrypoint /t/cfab-linux "$IMAGE" agent --state "/t/$1" --runtime /run.sock >/dev/null
 	fi
 	cfab agent offer --state "$TMP/$1" --cpus 1 --memory 1GiB --disk 20GiB >/dev/null
@@ -281,6 +284,24 @@ if [ "$LAB" != no ]; then
 	cfab stop "$run" >/dev/null
 	wait_for "show $run" cancelled
 	say "after stopping it and launching again, the file is still there"
+fi
+
+if [ "$GPU" != no ]; then
+	cfab nodes drain two # Both nodes are this machine, with the same GPUs.
+	gpus=$(cfab nodes | grep -c "^GPU [0-9]* of one: .* free") || die "$(cfab nodes)"
+	count='ls /dev | grep -c "^nvidia[0-9]"'
+	same "$(cfab run --gpus 1 --memory 64MiB --cpus 0.1 "$IMAGE" sh -c "$count" 2>/dev/null)" 1
+	same "$(cfab run --env NVIDIA_DRIVER_CAPABILITIES=all --memory 64MiB --cpus 0.1 "$IMAGE" sh -c "$count" 2>/dev/null)" 0
+	say "a job gets the GPU it asks for, and none if it does not ask"
+	busy=$(job --gpus "$gpus" "$IMAGE" sh -c 'trap "exit 0" TERM; while :; do sleep 0.1; done')
+	wait_for "show $busy" running
+	next=$(job --gpus 1 "$IMAGE" sh -c "$count")
+	wait_for "show $next" "first in line for a GPU: one is being kept for this run, and .* in use"
+	wait_for "show $busy" "GPU use"
+	cfab stop "$busy" >/dev/null
+	same "$(cfab logs -f "$next")" 1
+	say "a job waits for a GPU, is told so, and gets it when it is free"
+	cfab nodes resume two
 fi
 
 cfab nodes drain two

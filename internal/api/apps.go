@@ -46,6 +46,9 @@ type Template struct {
 	CPUs        float64           `json:"cpus,omitempty"` // The defaults, which a launch can change.
 	Memory      Bytes             `json:"memory,omitempty"`
 	Disk        Bytes             `json:"disk,omitempty"`
+	GPUs        int               `json:"gpus,omitempty"`
+	GPUModel    string            `json:"gpu_model,omitempty"`
+	GPUMemory   Bytes             `json:"gpu_memory,omitempty"`
 	Port        int               `json:"port"`
 	Ready       string            `json:"ready,omitempty"`
 	Open        string            `json:"open,omitempty"`
@@ -59,6 +62,7 @@ type Template struct {
 // Spec is the run that the template describes, without a workspace.
 func (t *Template) Spec() RunSpec {
 	return RunSpec{Name: t.Title, Image: t.Image, Command: t.Command, Env: t.Env, CPUs: t.CPUs, Memory: t.Memory, Disk: t.Disk,
+		GPUs: t.GPUs, GPUModel: t.GPUModel, GPUMemory: t.GPUMemory,
 		App: &App{Template: t.Name, Version: t.Version, Port: t.Port, Ready: t.Ready, Open: t.Open, IdleAfter: t.IdleAfter, Background: t.Background}}
 }
 
@@ -120,6 +124,9 @@ type Launch struct {
 	CPUs      float64   `json:"cpus,omitempty"`
 	Memory    Bytes     `json:"memory,omitempty"`
 	Disk      Bytes     `json:"disk,omitempty"`
+	GPUs      *int      `json:"gpus,omitempty"` // 0 means none, even if the template has some.
+	GPUModel  *string   `json:"gpu_model,omitempty"`
+	GPUMemory *Bytes    `json:"gpu_memory,omitempty"`
 	TimeLimit Duration  `json:"time_limit,omitempty"`
 	IdleAfter *Duration `json:"idle_after,omitempty"`
 	// Workspace is the name of one of the user's workspaces, a shared storage
@@ -181,6 +188,7 @@ type Assignment struct {
 	Share    string    `json:"share,omitempty"`  // The shared storage to use as one, if it is not.
 	User     string    `json:"user,omitempty"`
 	Identity *Identity `json:"identity,omitempty"`
+	Devices  []GPU     `json:"devices,omitempty"` // The GPUs it gets.
 }
 
 // ShareName is what an owner may call a shared storage. It appears after

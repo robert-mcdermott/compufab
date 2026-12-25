@@ -48,7 +48,7 @@ type Runtime interface {
 	CopyOut(ctx context.Context, name, dir string) (io.ReadCloser, error)
 	Exec(ctx context.Context, name string, command ...string) (io.ReadWriteCloser, error)
 	DiskUsed(ctx context.Context, name string) (written int64, volumes []string, err error)
-	CPUUsed(ctx context.Context, name string) (time.Duration, error)
+	Use(ctx context.Context, name string) (cpu time.Duration, memory int64, err error)
 	MakeVolume(ctx context.Context, name string, labels map[string]string) error
 	RemoveVolume(ctx context.Context, name string) error
 	VolumeSizes(ctx context.Context) (map[string]int64, error)
@@ -70,6 +70,10 @@ type record struct {
 	TimedOut      bool   `json:"timed_out,omitempty"`
 
 	DiskUsed api.Bytes `json:"disk_used,omitempty"` // Set if it was too much.
+	MemUsed  api.Bytes `json:"mem_used,omitempty"`  // The same, for memory that no container limit covers.
+
+	GPUTime float64 `json:"gpu_time,omitempty"` // Seconds measured, and the sum over them of how busy its GPUs were.
+	GPUBusy float64 `json:"gpu_busy,omitempty"`
 }
 
 type run struct {
@@ -88,7 +92,8 @@ type Manager struct {
 	dir    string
 	nodeID string
 	log    *slog.Logger
-	policy func() (api.Offer, error) // What the owner allows at this moment.
+	gpus   *gpuWatch
+	policy func() (api.NodeInfo, error) // The machine, and what its owner allows at this moment.
 	shares func(name, user string) (path string, err error)
 	boot   string
 
@@ -103,9 +108,9 @@ type Manager struct {
 
 // NewManager loads saved runs, finds their containers again and carries on
 // with them. Work continues until ctx ends; containers outlive it.
-func NewManager(ctx context.Context, rt Runtime, dir, nodeID string, policy func() (api.Offer, error),
+func NewManager(ctx context.Context, rt Runtime, dir, nodeID string, gpus *gpuWatch, policy func() (api.NodeInfo, error),
 	shares func(name, user string) (string, error), log *slog.Logger) (*Manager, error) {
-	m := &Manager{ctx: ctx, rt: rt, dir: dir, nodeID: nodeID, log: log, policy: policy, shares: shares, boot: bootID(),
+	m := &Manager{ctx: ctx, rt: rt, dir: dir, nodeID: nodeID, log: log, gpus: gpus, policy: policy, shares: shares, boot: bootID(),
 		volumes: volumeSizes{busy: make(chan struct{}, 1)},
 		runs:    map[string]*run{}, declined: map[string]error{}, changed: make(chan struct{})}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -215,7 +220,8 @@ func (e *decline) Error() string { return e.why }
 // allowed checks a new run against the owner's offer. The server has already
 // done so, but the owner's word must not depend on the server.
 func (m *Manager) allowed(spec api.Assignment) error {
-	offer, err := m.policy()
+	node, err := m.policy()
+	offer := node.Offer
 	switch {
 	case err != nil:
 		return &decline{err.Error()}
@@ -231,10 +237,13 @@ func (m *Manager) allowed(spec api.Assignment) error {
 			return &decline{err.Error()}
 		}
 	}
-	cpus, mem, disk := spec.MilliCPUs(), spec.Memory, spec.Disk
+	if err := gpuTrouble(spec, node, m.runs); err != nil {
+		return err
+	}
+	cpus, mem, disk := spec.MilliCPUs(), spec.MemoryOn(spec.Devices), spec.Disk
 	for _, r := range m.runs {
 		if !r.rec.State.Final() {
-			cpus, mem, disk = cpus+r.rec.Spec.MilliCPUs(), mem+r.rec.Spec.Memory, disk+r.rec.Spec.Disk
+			cpus, mem, disk = cpus+r.rec.Spec.MilliCPUs(), mem+r.rec.Spec.MemoryOn(r.rec.Spec.Devices), disk+r.rec.Spec.Disk
 		}
 	}
 	if cpus > offer.MilliCPUs() || mem > offer.Memory {
@@ -263,6 +272,9 @@ func (m *Manager) Ensure(id string, spec api.Assignment) error {
 		return &api.FieldError{Field: "workspace", Message: "bad volume name"}
 	case spec.Share != "" && spec.Identity == nil:
 		return &api.FieldError{Field: "workspace", Message: "shared storage needs a user ID"}
+	}
+	if len(spec.Devices) != spec.GPUs {
+		return &api.FieldError{Field: "gpus", Message: "the server did not say which ones"}
 	}
 	if spec.Identity != nil {
 		if err := spec.Identity.Check(); err != nil {
@@ -542,6 +554,9 @@ func (m *Manager) finish(r *run, e ending) (bool, error) {
 			rec.StartedAt = &e.started
 		}
 		rec.FinishedAt = &e.ended
+		if rec.GPU != nil { // What it used last says nothing now.
+			rec.GPU = &api.GPUUse{Average: rec.GPU.Average, MostMemory: rec.GPU.MostMemory}
+		}
 	})
 	m.log.Info("run finished", "run", r.id, "state", e.state, "reason", e.reason)
 	return err == nil, err
@@ -614,7 +629,7 @@ func (m *Manager) step(r *run) (done bool, err error) {
 	}
 
 	rec = m.get(r)
-	killed := st.ExitCode == 137 && !rec.StopRequested && !rec.Evicted && !rec.TimedOut && rec.DiskUsed == 0 && !rebooted
+	killed := st.ExitCode == 137 && !rec.StopRequested && !rec.Evicted && !rec.TimedOut && rec.DiskUsed == 0 && rec.MemUsed == 0 && !rebooted
 	for try := 0; killed && !st.OOMKilled && try < 5; try++ {
 		time.Sleep(200 * time.Millisecond) // Docker may learn the cause after the fact.
 		if again, err := m.rt.Inspect(m.ctx, name); err == nil {
@@ -632,6 +647,8 @@ func (m *Manager) step(r *run) (done bool, err error) {
 		e.reason = "reached its time limit (" + rec.Spec.TimeLimit.String() + ")"
 	case rec.DiskUsed > 0:
 		e.reason = fmt.Sprintf("used %s of disk space (limit %s)", rec.DiskUsed.Human(), rec.Spec.Disk.Human())
+	case rec.MemUsed > 0:
+		e.reason = fmt.Sprintf("used %s of memory, with what it took on the GPU (limit %s)", rec.MemUsed.Human(), rec.Spec.MemoryOn(rec.Spec.Devices).Human())
 	case st.OOMKilled:
 		e.reason = "ran out of memory" + limit
 	case rebooted && st.ExitCode != 0:
@@ -687,6 +704,7 @@ func (m *Manager) create(r *run, rec record) (bool, error) {
 		vars["HOME"] = homePath
 	}
 	maps.Copy(vars, rec.Spec.Env)
+	vars[api.GPUVariable] = "void" // Instead of what the image may say.
 	var env []string
 	for k, v := range vars {
 		env = append(env, k+"="+v)
@@ -695,6 +713,13 @@ func (m *Manager) create(r *run, rec record) (bool, error) {
 	cfg := container.Config{
 		Name: containerName(rec.ID), Image: rec.Spec.Image, Command: rec.Spec.Command, Env: env,
 		MilliCPUs: rec.Spec.MilliCPUs(), Memory: int64(rec.Spec.Memory),
+	}
+	for _, g := range rec.Spec.Devices {
+		name := m.gpus.name(g.ID)
+		if name == "" {
+			return m.finish(r, ending{state: api.Failed, lost: true, reason: "its GPU is no longer there"})
+		}
+		cfg.Devices = append(cfg.Devices, name)
 	}
 	switch {
 	case rec.Spec.Volume != "":
@@ -744,6 +769,14 @@ func (m *Manager) waitOrStop(r *run, name string, started time.Time) error {
 			}
 		})
 	}
+	memFull := make(chan api.Bytes, 1)
+	if m.get(r).Spec.GPUs > 0 {
+		m.wg.Go(func() {
+			if n, over := m.watchGPUs(ctx, r); over {
+				memFull <- n
+			}
+		})
+	}
 	if app := m.get(r).Spec.App; app != nil {
 		if m.get(r).ReadyAt == nil {
 			m.wg.Go(func() { m.awaitReady(ctx, r) })
@@ -752,6 +785,7 @@ func (m *Manager) waitOrStop(r *run, name string, started time.Time) error {
 			m.wg.Go(func() { m.watchBusy(ctx, r) })
 		}
 	}
+	grace := stopGrace
 	var timeUp <-chan time.Time
 	if limit := time.Duration(m.get(r).Spec.TimeLimit); limit > 0 {
 		t := time.NewTimer(time.Until(started.Add(limit)))
@@ -769,9 +803,14 @@ func (m *Manager) waitOrStop(r *run, name string, started time.Time) error {
 		if err := m.update(r, func(rec *record) { rec.DiskUsed = n }); err != nil {
 			return err
 		}
+	case n := <-memFull:
+		if err := m.update(r, func(rec *record) { rec.MemUsed = n }); err != nil {
+			return err
+		}
+		grace = time.Second // The rest of the machine may need it.
 	case <-r.stop:
 	}
-	if err := m.rt.Stop(ctx, name, stopGrace); err != nil && !container.NotFound(err) {
+	if err := m.rt.Stop(ctx, name, grace); err != nil && !container.NotFound(err) {
 		return err
 	}
 	return <-exited

@@ -438,7 +438,7 @@ func TestAudit(t *testing.T) {
 	for _, e := range slices.Backward(log) {
 		got = append(got, strings.TrimSpace(e.User+" "+e.Action))
 	}
-	want := []string{"admin token.create", "template.save", "admin join-token.create", "node.join", "admin run.submit", "admin node.drain",
+	want := []string{"admin token.create", "template.save", "template.save", "admin join-token.create", "node.join", "admin run.submit", "admin node.drain",
 		"admin user.add", "admin project.member-add", "admin sign-in-code.create", "ann token.create"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got  %q\nwant %q", got, want)

@@ -45,12 +45,13 @@ type machine struct {
 	w         *world
 	name      string
 	rt        *fakeRuntime
+	gpus      *fakeGPUs
 	wire      *wire
 	stopAgent func()
 }
 
 func (w *world) machineNamed(name string) *machine {
-	m := &machine{w: w, name: name, rt: newFake()}
+	m := &machine{w: w, name: name, rt: newFake(), gpus: &fakeGPUs{}}
 	m.wire = newWire(w.t, func() string {
 		w.addrMu.Lock()
 		defer w.addrMu.Unlock()
@@ -145,7 +146,7 @@ func (m *machine) join() {
 func (m *machine) startAgent() {
 	m.w.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	a, err := agent.Open(ctx, m.agentDir(), m.rt, "test", m.w.logger(m.name))
+	a, err := agent.Open(ctx, m.agentDir(), m.rt, m.gpus.smi, "test", m.w.logger(m.name))
 	if err != nil {
 		m.w.t.Fatal(err)
 	}
@@ -537,7 +538,8 @@ func TestBadRequests(t *testing.T) {
 	w := newWorld(t)
 	for body, field := range map[string]string{
 		`{}`:                                 "image",
-		`{"image":"a","gpus":1}`:             "gpus",
+		`{"image":"a","gpu":1}`:              "gpu", // Not a field, so it must not be ignored.
+		`{"image":"a","gpus":-1}`:            "gpus",
 		`{"image":"a","memory":"lots"}`:      "memory",
 		`{"image":"a","memory":"1KiB"}`:      "memory",
 		`{"image":"a","cpus":-1}`:            "cpus",

@@ -173,7 +173,7 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 	case "portal":
 		return a.portal(ctx, args)
 	case "agent offer":
-		return a.agentOffer(args)
+		return a.agentOffer(ctx, args)
 	case "agent pause":
 		return a.agentPause(args)
 	case "agent resume":
@@ -362,7 +362,7 @@ func (a *app) agent(ctx context.Context, args []string) error {
 	}
 	log := a.logger()
 	log.Info("starting", "runtime", *socket, "state", *dir)
-	x, err := agent.Open(ctx, *dir, container.New(*socket), a.version, log)
+	x, err := agent.Open(ctx, *dir, container.New(*socket), agent.NvidiaSMI, a.version, log)
 	if err != nil {
 		return err
 	}
@@ -418,6 +418,9 @@ func (a *app) run(ctx context.Context, args []string) error {
 		spec.Memory, err = api.ParseBytes(s)
 		return err
 	})
+	fs.IntVar(&spec.GPUs, "gpus", 0, "GPUs to reserve")
+	fs.StringVar(&spec.GPUModel, "gpu-model", "", "a `model` they must be of, such as A100; without --gpus, this asks for one")
+	sizeFlag(fs, &spec.GPUMemory, "gpu-memory", "`memory` that each must have at least, such as 24GiB; without --gpus, this asks for one")
 	fs.StringVar(&spec.Name, "name", "", "a `label` for you to recognize the run by")
 	fs.Var(envFlag(spec.Env), "env", "`NAME=VALUE` to set in the container; may be repeated")
 	fs.DurationVar((*time.Duration)(&spec.TimeLimit), "time-limit", 0, "stop it after this long, such as 2h; short runs can often start sooner")
@@ -437,6 +440,9 @@ func (a *app) run(ctx context.Context, args []string) error {
 	spec.Image, spec.Command = fs.Arg(0), fs.Args()[1:]
 	if *rerun {
 		spec.OnNodeLoss = api.Rerun
+	}
+	if spec.GPUs == 0 && (spec.GPUModel != "" || spec.GPUMemory > 0) {
+		spec.GPUs = 1
 	}
 	c, err := savedClient()
 	if err != nil {
@@ -612,7 +618,15 @@ func (a *app) show(ctx context.Context, args []string) error {
 	}
 	line("Image", r.Spec.Image)
 	line("Command", strings.Join(r.Spec.Command, " "))
-	line("Reserved", fmt.Sprintf("%g CPUs, %s, %s of disk", r.Spec.CPUs, r.Spec.Memory.Human(), r.Spec.Disk.Human()))
+	line("Reserved", needs(r.Spec)+", "+r.Spec.Disk.Human()+" of disk")
+	for _, g := range r.GPUs {
+		line("GPU", fmt.Sprintf("%s (%s)", g, g.ID))
+	}
+	if u := r.GPUUse; u != nil && r.State.Final() {
+		line("GPU use", fmt.Sprintf("%d%% on average, at most %s of memory", u.Average, u.MostMemory.Human()))
+	} else if u != nil {
+		line("GPU use", fmt.Sprintf("%d%% now, %d%% on average; %s of memory, at most %s so far", u.Percent, u.Average, u.Memory.Human(), u.MostMemory.Human()))
+	}
 	if r.Spec.Workspace != "" {
 		line("Workspace", r.Spec.Workspace+" at "+r.Spec.WorkspacePath)
 	}
@@ -701,6 +715,15 @@ func (a *app) stop(ctx context.Context, args []string) error {
 	return nil
 }
 
+// needs says how much a run, or an app of the catalog, asks for.
+func needs(s api.RunSpec) string {
+	out := fmt.Sprintf("%g CPUs, %s", s.CPUs, s.Memory.Human())
+	if s.GPUs > 0 {
+		out += ", " + s.GPURequest()
+	}
+	return out
+}
+
 func (a *app) nodes(ctx context.Context, args []string) error {
 	if _, err := parse(a.flags("nodes", ""), args, 0); err != nil {
 		return err
@@ -713,7 +736,7 @@ func (a *app) nodes(ctx context.Context, args []string) error {
 	if err := c.call(ctx, "GET", "/nodes", nil, &ns); err != nil {
 		return err
 	}
-	if err := a.table("NAME\tSTATE\tRUNS\tCPUS USED\tMEMORY USED\tDISK USED\tPLATFORM\tLAST SEEN", func(row func(...any)) {
+	if err := a.table("NAME\tSTATE\tRUNS\tCPUS USED\tMEMORY USED\tDISK USED\tGPUS USED\tPLATFORM\tLAST SEEN", func(row func(...any)) {
 		for _, n := range ns {
 			state, seen, platform := string(n.State), "never", ""
 			if n.State == api.NodeProblem {
@@ -726,17 +749,39 @@ func (a *app) nodes(ctx context.Context, args []string) error {
 			if n.Info.Offer.Disk > 0 {
 				disk += " of " + n.Info.Offer.Disk.Human()
 			}
+			gpus := "none"
+			if len(n.Info.GPUs) > 0 {
+				gpus = fmt.Sprintf("%d of %d", n.Reserved.GPUs, n.Info.Offer.GPUs)
+			}
 			row(n.Name, state, n.ActiveRuns, fmt.Sprintf("%g of %g", n.Reserved.CPUs, n.Info.Offer.CPUs),
-				n.Reserved.Memory.Human()+" of "+n.Info.Offer.Memory.Human(), disk, platform, seen)
+				n.Reserved.Memory.Human()+" of "+n.Info.Offer.Memory.Human(), disk, gpus, platform, seen)
 		}
 	}); err != nil || len(ns) == 0 {
 		return err
+	}
+	fmt.Fprintln(a.out)
+	for _, n := range ns {
+		if n.Info.NoGPUs != "" {
+			fmt.Fprintf(a.out, "%s cannot offer its GPUs: %s.\n", n.Name, n.Info.NoGPUs)
+		}
+		for i, g := range n.Info.GPUs {
+			state := "free"
+			switch {
+			case g.InUse:
+				state = "in use"
+			case g.Kept:
+				state = "kept by its owner"
+			case g.Problem != "":
+				state = "cannot be used: " + g.Problem
+			}
+			fmt.Fprintf(a.out, "GPU %d of %s: %s, %s.\n", i+1, n.Name, g, state)
+		}
 	}
 	var p api.Pool
 	if err := c.call(ctx, "GET", "/pool", nil, &p); err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, "\nFree in all: %g CPUs, %s. ", p.Free.CPUs, p.Free.Memory.Human())
+	fmt.Fprintf(a.out, "Free in all: %s. ", needs(api.RunSpec{CPUs: p.Free.CPUs, Memory: p.Free.Memory, GPUs: p.Free.GPUs}))
 	if p.LargestNode != "" {
 		fmt.Fprintf(a.out, "The most one run can get now: %g CPUs and %s, on %s.", p.Largest.CPUs, p.Largest.Memory.Human(), p.LargestNode)
 	}

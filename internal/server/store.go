@@ -89,6 +89,9 @@ CREATE TABLE app_tickets (
 CREATE TABLE app_sessions (
 	hash BLOB PRIMARY KEY, run_id TEXT NOT NULL,
 	session BLOB NOT NULL REFERENCES sessions(hash) ON DELETE CASCADE);
+`, `
+ALTER TABLE runs ADD COLUMN gpus TEXT;
+ALTER TABLE runs ADD COLUMN gpu_use TEXT;
 `}
 
 // Runs that have not ended, and those that also hold capacity on a node. A
@@ -463,7 +466,8 @@ func (r *run) mayRerun() bool {
 const runQuery = `SELECT r.seq, r.id, p.name, u.name, r.spec, r.state, r.reason, r.stop_requested, r.logs_done,
 	r.attempt, r.losses, r.outputs, r.outputs_done,
 	coalesce(r.node_id, ''), coalesce(n.name, ''), r.exit_code, r.created_at, r.assigned_at, r.started_at, r.finished_at,
-	r.ready_at, coalesce(r.locked_by, ''), r.stop_reason, coalesce(r.app_port, 0), coalesce(w.id, ''), coalesce(w.node_id, ''), u.identity
+	r.ready_at, coalesce(r.locked_by, ''), r.stop_reason, coalesce(r.app_port, 0), coalesce(w.id, ''), coalesce(w.node_id, ''), u.identity,
+	r.gpus, r.gpu_use
 	FROM runs r JOIN projects p ON p.id = r.project_id JOIN users u ON u.id = r.user_id LEFT JOIN nodes n ON n.id = r.node_id
 	LEFT JOIN workspaces w ON w.id = r.workspace_id `
 
@@ -477,25 +481,26 @@ func (s *Store) runs(where string, args ...any) ([]run, error) {
 	for rows.Next() {
 		var r run
 		var spec string
-		var outputs, identity sql.NullString
+		var outputs, identity, gpus, gpuUse sql.NullString
 		var code, created, assigned, started, finished, ready sql.NullInt64
 		if err := rows.Scan(&r.seq, &r.ID, &r.Project, &r.User, &spec, &r.State, &r.Reason, &r.stopRequested, &r.logsDone,
 			&r.Attempt, &r.losses, &outputs, &r.outputsDone,
 			&r.nodeID, &r.Node, &code, &created, &assigned, &started, &finished,
-			&ready, &r.LockedBy, &r.stopReason, &r.port, &r.workspaceID, &r.workspaceNode, &identity); err != nil {
+			&ready, &r.LockedBy, &r.stopReason, &r.port, &r.workspaceID, &r.workspaceNode, &identity,
+			&gpus, &gpuUse); err != nil {
 			return nil, err
-		}
-		if identity.Valid {
-			if err := json.Unmarshal([]byte(identity.String), &r.identity); err != nil {
-				return nil, err
-			}
 		}
 		if err := json.Unmarshal([]byte(spec), &r.Spec); err != nil {
 			return nil, err
 		}
-		if outputs.Valid {
-			if err := json.Unmarshal([]byte(outputs.String), &r.Outputs); err != nil {
-				return nil, err
+		for _, x := range []struct {
+			from sql.NullString
+			to   any
+		}{{identity, &r.identity}, {outputs, &r.Outputs}, {gpus, &r.GPUs}, {gpuUse, &r.GPUUse}} {
+			if x.from.Valid {
+				if err := json.Unmarshal([]byte(x.from.String), x.to); err != nil {
+					return nil, err
+				}
 			}
 		}
 		if code.Valid {
@@ -572,16 +577,30 @@ func (s *Store) submit(by actor, userID int64, project, key, workspaceID string,
 	return id, created, err
 }
 
-// assign gives a run to a node. A workspace that is new comes to live there.
-func (s *Store) assign(id, nodeID string) error {
+// assign gives a run to a node, with those of its GPUs. A workspace that is new
+// comes to live there.
+func (s *Store) assign(id, nodeID string, gpus []api.GPU) error {
+	devices, err := maybeJSON(len(gpus) > 0, gpus)
+	if err != nil {
+		return err
+	}
 	return s.tx(func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`UPDATE workspaces SET node_id = ? WHERE node_id IS NULL AND id = (SELECT workspace_id FROM runs WHERE id = ? AND state = 'queued')`, nodeID, id); err != nil {
 			return err
 		}
-		return oneRow(tx.Exec(`UPDATE runs SET state = 'assigned', reason = '', node_id = ?, assigned_at = ?, attempt = attempt + 1, logs_done = 0
+		return oneRow(tx.Exec(`UPDATE runs SET state = 'assigned', reason = '', node_id = ?, assigned_at = ?, attempt = attempt + 1, logs_done = 0, gpus = ?, gpu_use = NULL
 			WHERE id = ? AND state = 'queued' AND (workspace_id IS NULL OR ? = (SELECT node_id FROM workspaces w WHERE w.id = workspace_id))`,
-			nodeID, millis(time.Now()), id, nodeID))
+			nodeID, millis(time.Now()), devices, id, nodeID))
 	})
+}
+
+// maybeJSON is v for a column that is empty if there is nothing to say.
+func maybeJSON(ok bool, v any) (any, error) {
+	if !ok {
+		return nil, nil
+	}
+	b, err := json.Marshal(v)
+	return string(b), err
 }
 
 var errLocked = errors.New("this run is locked so that it is not stopped by mistake; unlock it first")
@@ -618,10 +637,14 @@ func (s *Store) report(nodeID, id string, attempt int, st api.RunStatus) error {
 	if st.ExitCode != nil {
 		code = *st.ExitCode
 	}
+	use, err := maybeJSON(st.GPU != nil, st.GPU)
+	if err != nil {
+		return err
+	}
 	return s.tx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`UPDATE runs SET state = ?, reason = ?, exit_code = ?, started_at = ?, ready_at = ?, finished_at = ?
+		if _, err := tx.Exec(`UPDATE runs SET state = ?, reason = ?, exit_code = ?, started_at = ?, ready_at = ?, finished_at = ?, gpu_use = ?
 			WHERE id = ? AND node_id = ? AND attempt = ? AND `+placed,
-			st.State, st.Reason, code, toMillis(st.StartedAt), toMillis(st.ReadyAt), toMillis(st.FinishedAt), id, nodeID, attempt); err != nil {
+			st.State, st.Reason, code, toMillis(st.StartedAt), toMillis(st.ReadyAt), toMillis(st.FinishedAt), use, id, nodeID, attempt); err != nil {
 			return err
 		}
 		if st.StartedAt == nil {

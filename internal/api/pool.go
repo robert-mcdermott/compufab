@@ -50,6 +50,7 @@ type Amount struct {
 	CPUs   float64 `json:"cpus"`
 	Memory Bytes   `json:"memory"`
 	Disk   Bytes   `json:"disk,omitempty"` // In an offer, 0 means not known and so not limited.
+	GPUs   int     `json:"gpus,omitempty"`
 }
 
 // MilliCPUs is the CPU amount in thousandths, so that sums stay exact.
@@ -165,6 +166,7 @@ type NewToken struct {
 type Quota struct {
 	CPUs   float64 `json:"cpus"`
 	Memory Bytes   `json:"memory"`
+	GPUs   int     `json:"gpus"`
 	Runs   int     `json:"runs"`
 }
 

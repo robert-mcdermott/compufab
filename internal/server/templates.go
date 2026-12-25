@@ -14,19 +14,36 @@ import (
 
 // builtIn templates come with CompuFab. A newer release replaces them, unless
 // an administrator has changed or retired them.
-var builtIn = []api.Template{{
-	Name:        "jupyterlab",
-	Title:       "JupyterLab",
-	Description: "Notebooks, a terminal and a file browser, with Python.",
-	Image:       "quay.io/jupyter/base-notebook:lab-4.7.0",
+var builtIn = []api.Template{
+	jupyterLab(api.Template{
+		Name:        "jupyterlab",
+		Title:       "JupyterLab",
+		Description: "Notebooks, a terminal and a file browser, with Python.",
+		Image:       "quay.io/jupyter/base-notebook:lab-4.7.0",
+		CPUs:        1, Memory: 2 << 30, Disk: 5 << 30,
+		IdleAfter: api.Duration(2 * time.Hour),
+	}),
+	jupyterLab(api.Template{
+		Name:        "jupyterlab-gpu",
+		Title:       "JupyterLab with a GPU",
+		Description: "Notebooks with PyTorch on an NVIDIA GPU. The first start on a machine downloads about 5 GB.",
+		Image:       "quay.io/jupyter/pytorch-notebook:cuda13-lab-4.7.0", // Needs NVIDIA driver 580 or newer.
+		CPUs:        2, Memory: 16 << 30, Disk: 20 << 30,
+		GPUs: 1, GPUMemory: 8 << 30,
+		IdleAfter: api.Duration(time.Hour), // Others may be waiting for the GPU.
+	}),
+}
+
+// jupyterLab fills in what every template with JupyterLab has in common.
+func jupyterLab(t api.Template) api.Template {
 	// It listens on the container's loopback address only and needs no login
 	// of its own, because the app gateway decides who gets in.
-	Command: []string{"jupyter", "lab", "--ServerApp.ip=127.0.0.1", "--ServerApp.port=8888", "--ServerApp.allow_remote_access=True",
-		"--IdentityProvider.token=", "--ServerApp.root_dir=/workspace"},
-	CPUs: 1, Memory: 2 << 30, Disk: 5 << 30,
-	Port: 8888, Ready: "/api", Open: "/lab", Workspace: "/workspace", IdleAfter: api.Duration(2 * time.Hour),
-	Background: []string{"/lab/api/workspaces"}, // An open tab saves its layout every 10 seconds.
-}}
+	t.Command = []string{"jupyter", "lab", "--ServerApp.ip=127.0.0.1", "--ServerApp.port=8888", "--ServerApp.allow_remote_access=True",
+		"--IdentityProvider.token=", "--ServerApp.root_dir=/workspace"}
+	t.Port, t.Ready, t.Open, t.Workspace = 8888, "/api", "/lab", "/workspace"
+	t.Background = []string{"/lab/api/workspaces"} // An open tab saves its layout every 10 seconds.
+	return t
+}
 
 func (s *Store) addBuiltIn() error {
 	for _, t := range builtIn {

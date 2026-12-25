@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,6 +38,7 @@ func (s *Server) survey() ([]api.Node, []run, error) {
 		}
 		if info != nil {
 			n.Info = *info
+			n.Info.GPUs = slices.Clone(info.GPUs) // It gets marks below.
 		}
 		switch {
 		case info == nil:
@@ -56,8 +58,13 @@ func (s *Server) survey() ([]api.Node, []run, error) {
 			n := &nodes[i]
 			n.ActiveRuns++
 			n.Reserved.CPUs = float64(n.Reserved.MilliCPUs()+r.Spec.MilliCPUs()) / 1000
-			n.Reserved.Memory += r.Spec.Memory
+			n.Reserved.Memory += r.Spec.MemoryOn(r.GPUs)
 			n.Reserved.Disk += r.Spec.Disk
+			n.Reserved.GPUs += len(r.GPUs)
+			for i := range n.Info.GPUs {
+				g := &n.Info.GPUs[i]
+				g.InUse = g.InUse || has(r.GPUs, g.ID)
+			}
 		}
 	}
 	return nodes, held, nil
@@ -65,22 +72,26 @@ func (s *Server) survey() ([]api.Node, []run, error) {
 
 func slotOf(n api.Node) slot {
 	o := n.Info.Offer
+	usable := slices.DeleteFunc(slices.Clone(n.Info.GPUs), func(g api.GPU) bool { return !g.Usable() })
 	return slot{id: n.ID, name: n.Name, images: o.Images, shares: o.Shares, closed: n.Reason, old: n.Info.Level < 1, noApps: n.Info.NoApps,
-		offer: size{o.MilliCPUs(), int64(o.Memory), cmp.Or(int64(o.Disk), plenty)}}
+		gpus: n.Info.GPUs, noGPUs: n.Info.NoGPUs,
+		offer: room{size{o.MilliCPUs(), int64(o.Memory), cmp.Or(int64(o.Disk), plenty), int64(len(usable))}, usable}}
 }
 
-func sizeOf(s api.RunSpec) size { return size{s.MilliCPUs(), int64(s.Memory), int64(s.Disk)} }
+func sizeOf(s api.RunSpec) size {
+	return size{s.MilliCPUs(), int64(s.Memory), int64(s.Disk), int64(s.GPUs)}
+}
 
 func claimOf(r run, now time.Time) claim {
 	c := claim{id: r.ID, project: r.Project, user: r.User, image: r.Spec.Image, app: r.Spec.App != nil,
-		need: sizeOf(r.Spec), limit: time.Duration(r.Spec.TimeLimit)}
+		need: sizeOf(r.Spec), model: r.Spec.GPUModel, each: r.Spec.GPUMemory, limit: time.Duration(r.Spec.TimeLimit)}
 	if share, ok := strings.CutPrefix(r.Spec.Workspace, api.SharedPrefix); ok {
 		c.share = share
 	} else {
 		c.workspace, c.workspaceName, c.pin = r.workspaceID, r.Spec.Workspace, r.workspaceNode
 	}
 	if r.State != api.Queued {
-		c.node = r.nodeID
+		c.node, c.devices = r.nodeID, r.GPUs
 		if c.limit > 0 {
 			began := now
 			if r.StartedAt != nil {
@@ -130,7 +141,7 @@ func (s *Server) tryPlace() error {
 	}
 	b := schedule(now, slots, active, waiting, quotas)
 	for _, p := range b.starts {
-		if err := s.store.assign(p.run, p.node); errors.Is(err, errNotFound) {
+		if err := s.store.assign(p.run, p.node, p.gpus); errors.Is(err, errNotFound) {
 			continue // It was cancelled a moment ago.
 		} else if err != nil {
 			return err
@@ -152,11 +163,17 @@ func (s *Server) impossibleNow(x run, quota api.Quota) (string, error) {
 	if quota.CPUs > 0 && x.Spec.CPUs > quota.CPUs || quota.Memory > 0 && x.Spec.Memory > quota.Memory {
 		return fmt.Sprintf("this needs %s, more than the project may ever use at once", c.need), nil
 	}
+	if quota.GPUs > 0 && x.Spec.GPUs > quota.GPUs {
+		return fmt.Sprintf("this needs %s, and the project may use only %d at once", api.GPUText(x.Spec.GPUs), quota.GPUs), nil
+	}
 	nodes, err := s.store.nodes()
 	if err != nil || len(nodes) == 0 {
 		return "", err
 	}
-	var largest size
+	var there []api.GPU // Those that the owners offer.
+	var noGPUs []string // Why some cannot be offered.
+	suited := false     // Whether some node has the GPUs.
+	need, largest := c.need, size{}
 	var no *mismatch // From a node that is large enough.
 	for _, n := range nodes {
 		if x := s.session(n.ID); x != nil && x.info() != nil {
@@ -166,30 +183,44 @@ func (s *Server) impossibleNow(x run, quota api.Quota) (string, error) {
 		if n.Info.CPUs == 0 { // It has not told us yet.
 			return "", nil
 		}
-		why := sl.refuses(&c)
+		// A GPU that is in trouble may come back too.
+		sl.offer.devices = slices.DeleteFunc(slices.Clone(n.Info.GPUs), func(g api.GPU) bool { return g.Kept })
+		there = append(there, sl.offer.devices...)
+		if n.Info.NoGPUs != "" {
+			noGPUs = append(noGPUs, n.Name+" cannot offer its GPUs: "+n.Info.NoGPUs)
+		}
+		why, needs := sl.refuses(&c), c.takes(sl.offer.devices)
 		if c.pin == n.ID {
 			if why != nil {
 				return fmt.Sprintf("%s has the workspace %s, but %s", n.Name, c.workspaceName, why.here), nil
-			} else if !c.need.fits(sl.offer) {
-				need, offer := c.need.against(sl.offer)
+			} else if !needs.fits(sl.offer.size) {
+				need, offer := needs.against(sl.offer.size)
 				return fmt.Sprintf("this needs %s, and %s, which has the workspace %s, offers only %s", need, n.Name, c.workspaceName, offer), nil
 			}
 			return "", nil
 		}
-		if c.need.fits(sl.offer) {
+		if why != nil && why.gpus {
+			continue
+		}
+		if suited = true; needs.fits(sl.offer.size) {
 			if no = why; why == nil {
 				return "", nil
 			}
 		}
 		if sl.offer.cpus > largest.cpus || sl.offer.cpus == largest.cpus && sl.offer.disk > largest.disk {
-			largest = sl.offer
+			largest, need = sl.offer.size, needs
 		}
+	}
+	if !suited && len(there) == 0 {
+		return strings.Join(append([]string{"no machine in the pool offers a GPU"}, noGPUs...), "; "), nil
+	} else if !suited {
+		return fmt.Sprintf("no machine in the pool offers %s. There is only: %s", c.gpuText(), models(there)), nil
 	}
 	if no != nil {
 		return "no machine that is large enough " + no.needed, nil
 	}
-	need, most := c.need.against(largest)
-	return fmt.Sprintf("this needs %s, and no machine in the pool offers that much. The largest offers %s", need, most), nil
+	needText, most := need.against(largest)
+	return fmt.Sprintf("this needs %s, and no machine in the pool offers that much. The largest offers %s", needText, most), nil
 }
 
 // goneSince returns when a node was last connected, or nil if it is now. The
@@ -242,7 +273,7 @@ func (s *Server) watchNodes() {
 func (s *Server) view(x run) api.Run {
 	switch {
 	case x.State == api.Queued:
-		x.Node = ""
+		x.Node, x.GPUs, x.GPUUse = "", nil, nil
 		x.Waiting = &api.Waiting{Summary: "waiting to be scheduled"}
 		if b := s.board.Load(); b != nil && b.waiting[x.ID] != nil {
 			w := *b.waiting[x.ID]
@@ -263,6 +294,9 @@ func (s *Server) view(x run) api.Run {
 			}
 		}
 	default:
+		if y := s.session(x.nodeID); y != nil {
+			x.GPUUse = y.gpuUse(api.AssignmentID(x.ID, x.Attempt))
+		}
 		at := s.goneSince(x.nodeID)
 		switch {
 		case at != nil:
@@ -302,28 +336,37 @@ func (s *Server) pool() (api.Pool, error) {
 	p := api.Pool{Nodes: len(nodes)}
 	disk := true // Whether every node has measured its own.
 	var offered, reserved, largest size
+	freeGPUs := int64(0)
 	for _, n := range nodes {
 		if n.State != api.NodeReady {
 			continue
 		}
 		p.Ready++
-		offer, used := slotOf(n).offer, size{n.Reserved.MilliCPUs(), int64(n.Reserved.Memory), int64(n.Reserved.Disk)}
+		offer, used := slotOf(n).offer.size, size{n.Reserved.MilliCPUs(), int64(n.Reserved.Memory), int64(n.Reserved.Disk), int64(n.Reserved.GPUs)}
 		if n.Info.Offer.Disk == 0 {
 			offer.disk, disk = 0, false
 		}
 		offered, reserved = offered.plus(offer), reserved.plus(used)
 		free := offer.minus(used)
+		free.gpus = 0 // A run may still hold one that is not on offer any more.
+		for _, g := range n.Info.GPUs {
+			if g.Usable() && !g.InUse {
+				free.gpus++
+			}
+		}
+		freeGPUs += free.gpus
 		if free.cpus > largest.cpus || free.cpus == largest.cpus && free.mem > largest.mem {
 			largest, p.LargestNode = free, n.Name
 		}
 	}
 	amount := func(a size) api.Amount {
-		out := api.Amount{CPUs: float64(max(0, a.cpus)) / 1000, Memory: api.Bytes(max(0, a.mem)), Disk: api.Bytes(max(0, a.disk))}
+		out := api.Amount{CPUs: float64(max(0, a.cpus)) / 1000, Memory: api.Bytes(max(0, a.mem)), Disk: api.Bytes(max(0, a.disk)), GPUs: int(a.gpus)}
 		if !disk {
 			out.Disk = 0
 		}
 		return out
 	}
 	p.Offered, p.Reserved, p.Free, p.Largest = amount(offered), amount(reserved), amount(offered.minus(reserved)), amount(largest)
+	p.Free.GPUs = int(freeGPUs)
 	return p, s.store.db.QueryRow(`SELECT count(*) FROM runs WHERE state = 'queued'`).Scan(&p.Queued)
 }

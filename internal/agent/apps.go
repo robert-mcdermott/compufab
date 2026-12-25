@@ -138,8 +138,8 @@ func (m *Manager) awaitReady(ctx context.Context, r *run) {
 	m.log.Info("app ready", "run", r.id, "took", time.Since(began).Round(time.Millisecond))
 }
 
-// An app counts as busy while it uses more than this much of one CPU. An idle
-// one uses around a hundredth.
+// An app counts as busy while it uses more than this much of one CPU, or of
+// its GPUs. An idle one uses around a hundredth.
 const busyShare = 0.05
 
 const measureEvery = 10 * time.Second
@@ -151,12 +151,12 @@ func (m *Manager) watchBusy(ctx context.Context, r *run) {
 	var last time.Duration
 	var at time.Time
 	for {
-		if used, err := m.rt.CPUUsed(ctx, containerName(r.id)); err == nil {
+		if used, _, err := m.rt.Use(ctx, containerName(r.id)); err == nil {
 			now := time.Now()
 			busy := !at.IsZero() && float64(used-last) > busyShare*float64(now.Sub(at))
 			last, at = used, now
 			m.mu.Lock()
-			r.rec.Busy = busy // Not worth saving. It goes out with the next report.
+			r.rec.Busy = busy || r.rec.GPU != nil && r.rec.GPU.Percent >= 100*busyShare // Not worth saving. It goes out with the next report.
 			m.mu.Unlock()
 		}
 		select {

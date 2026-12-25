@@ -2,6 +2,7 @@ package cli
 
 import (
 	"archive/tar"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -178,7 +179,7 @@ func sizeFlag(fs *flag.FlagSet, into *api.Bytes, name, usage string) {
 
 // agentOffer edits the file that the agent reads. It needs no server, because
 // the offer is the owner's own decision.
-func (a *app) agentOffer(args []string) error {
+func (a *app) agentOffer(ctx context.Context, args []string) error {
 	fs := a.flags("agent offer", "[options]")
 	dir := fs.String("state", defaultDir("agent"), "`directory` of the agent's identity and runs")
 	var change agent.Offer
@@ -186,6 +187,8 @@ func (a *app) agentOffer(args []string) error {
 	fs.Float64Var(&change.CPUs, "cpus", 0, "CPUs the pool may use; 0 means all")
 	sizeFlag(fs, &change.Memory, "memory", "`memory` the pool may use, such as 32GiB; 0 means all but a tenth")
 	sizeFlag(fs, &change.Disk, "disk", "disk `space` the pool may use, such as 200GiB; 0 means most of what is free")
+	var gpus listFlag
+	fs.Var(&gpus, "gpu", "`ID` of a GPU the pool may use, or how it begins; may be repeated. 'all' and 'none' work too")
 	var shares listFlag
 	fs.Var(&shares, "share", "`NAME=DIRECTORY` of storage that this machine shares with others; may be repeated. {user} in it stands for the user's name. 'none' takes all away")
 	fs.Var(&images, "allow-image", "`pattern` of images that may run, such as 'registry.example.org/*'; may be repeated. 'any' lifts the restriction")
@@ -204,6 +207,13 @@ func (a *app) agentOffer(args []string) error {
 			o.Memory, changed = change.Memory, true
 		case "disk":
 			o.Disk, changed = change.Disk, true
+		case "gpu":
+			switch o.GPUs, changed = gpus, true; {
+			case slices.Contains(gpus, "all"):
+				o.GPUs = nil
+			case slices.Contains(gpus, "none"):
+				o.GPUs = []string{}
+			}
 		case "share":
 			o.Shares, changed = map[string]string{}, true
 			for _, s := range shares {
@@ -247,8 +257,23 @@ func (a *app) agentOffer(args []string) error {
 	if o.Paused {
 		state = "paused"
 	}
-	fmt.Fprintf(a.out, "CPUs:    %s\nMemory:  %s\nDisk:    %s\nShares:  %s\nImages:  %s\nState:   %s\n\nThis is %s, which you can also edit by hand.\n",
-		cpus, memory, disk, shared, allowed, state, agent.OfferPath(*dir))
+	offered := "all"
+	if o.GPUs != nil {
+		offered = cmp.Or(strings.Join(o.GPUs, ", "), "none")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	for _, g := range o.FindGPUs(ctx) {
+		state := "offered"
+		if g.Problem != "" {
+			state = "cannot be used: " + g.Problem
+		} else if g.Kept {
+			state = "kept"
+		}
+		offered += fmt.Sprintf("\n         %s: %s, %s", g.ID, g, state)
+	}
+	fmt.Fprintf(a.out, "CPUs:    %s\nMemory:  %s\nDisk:    %s\nGPUs:    %s\nShares:  %s\nImages:  %s\nState:   %s\n\nThis is %s, which you can also edit by hand.\n",
+		cpus, memory, disk, offered, shared, allowed, state, agent.OfferPath(*dir))
 	if changed {
 		fmt.Fprintln(a.out, "Work that is already running keeps what it has.")
 	}
@@ -419,10 +444,11 @@ func (a *app) projects(ctx context.Context, args []string) error {
 		}
 		return used + " of " + limit
 	}
-	return a.table("PROJECT\tCPUS\tMEMORY\tRUNS\tWAITING\tMEMBERS", func(row func(...any)) {
+	return a.table("PROJECT\tCPUS\tMEMORY\tGPUS\tRUNS\tWAITING\tMEMBERS", func(row func(...any)) {
 		for _, p := range ps {
 			row(p.Name, of(fmt.Sprintf("%g", p.Used.CPUs), fmt.Sprintf("%g", p.Quota.CPUs), p.Quota.CPUs == 0),
 				of(p.Used.Memory.Human(), p.Quota.Memory.Human(), p.Quota.Memory == 0),
+				of(fmt.Sprint(p.Used.GPUs), fmt.Sprint(p.Quota.GPUs), p.Quota.GPUs == 0),
 				of(fmt.Sprint(p.Used.Runs), fmt.Sprint(p.Quota.Runs), p.Quota.Runs == 0), p.Queued, strings.Join(p.Members, ", "))
 		}
 	})
@@ -435,6 +461,7 @@ func (a *app) projectsLimit(ctx context.Context, what string, args []string) err
 	var q api.Quota
 	fs.Float64Var(&q.CPUs, "cpus", 0, "CPUs it may use at once; 0 means no limit")
 	sizeFlag(fs, &q.Memory, "memory", "`memory` it may use at once; 0 means no limit")
+	fs.IntVar(&q.GPUs, "gpus", 0, "GPUs it may use at once; 0 means no limit")
 	fs.IntVar(&q.Runs, "runs", 0, "runs it may have going at once; 0 means no limit")
 	pos, err := parse(fs, args, 1)
 	if err != nil {
@@ -461,6 +488,8 @@ func (a *app) projectsLimit(ctx context.Context, what string, args []string) err
 				p.Quota.CPUs = q.CPUs
 			case "memory":
 				p.Quota.Memory = q.Memory
+			case "gpus":
+				p.Quota.GPUs = q.GPUs
 			case "runs":
 				p.Quota.Runs = q.Runs
 			}

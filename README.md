@@ -7,8 +7,8 @@ how much of it to share. People then submit jobs and open web applications from 
 which machine does the work or how to reach it.
 
 > **Status: early development.** Several people can share a pool of machines for jobs and for web applications such as
-> JupyterLab, from a web portal or the command line. GPUs are not supported yet. See the [roadmap](docs/roadmap.md). Do
-> not rely on this for real work.
+> JupyterLab, with or without a GPU, from a web portal or the command line. See the [roadmap](docs/roadmap.md). Do not
+> rely on this for real work.
 
 ## What works today
 
@@ -16,6 +16,7 @@ which machine does the work or how to reach it.
 - Add other web applications to the catalog: anything in a container that serves a web page
 - Only the person who started an app can open it, though it runs on a machine that opens no port
 - Apps that nobody uses are stopped, after a warning
+- Ask for whole NVIDIA GPUs, by number, model or memory, and see how much of them a run used
 - Run a container somewhere in the pool, follow its output, stop it and download the files it leaves
 - Fair turns between projects and people, with limits per project. A job that waits says exactly what it is waiting for
 - The owner of each machine decides how much the pool may use, and can take it back at any time
@@ -25,7 +26,8 @@ which machine does the work or how to reach it.
 
 ## Try it
 
-You need Go 1.26 and a Linux machine with Docker or Podman. One machine can play every part.
+You need Go 1.26 and a Linux machine with Docker or Podman. One machine can play every part. A Mac can run the server and
+the command line, and as a worker it can run jobs in Linux containers, but not web applications.
 
 ```bash
 CGO_ENABLED=0 go build -o cfab ./cmd/cfab
@@ -61,6 +63,21 @@ That prints a link that opens it. Or open the web portal, and choose **Apps**:
 
 ```bash
 ./cfab portal
+```
+
+On a machine with an NVIDIA GPU, install its driver and the
+[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), with
+Docker 28.2 or Podman 5.4 or newer. `./cfab nodes` then lists the GPU, or says what is missing. Notebooks with PyTorch need
+driver 580 or newer and download about 5 GB the first time:
+
+```bash
+./cfab launch jupyterlab-gpu
+```
+
+A job asks for GPUs too:
+
+```bash
+./cfab run --gpus 1 --gpu-memory 16GiB docker.io/library/ubuntu nvidia-smi
 ```
 
 Your browser will warn you, because the server made its own certificate. For more than a trial, start the server with
@@ -109,7 +126,8 @@ go test -race ./...
 ```
 
 `scripts/e2e.sh` runs real containers, JupyterLab among them, and kills the server and agent partway through. It uses
-Docker by default; the top of the file explains how to use Podman, or a Mac.
+Docker by default; the top of the file explains how to use Podman, or a Mac. `scripts/fake-gpus.sh` gives a machine without
+GPUs two pretend ones to test with.
 
 ## License
 

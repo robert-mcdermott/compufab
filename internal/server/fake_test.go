@@ -34,8 +34,10 @@ type fakeRuntime struct {
 	volumes map[string]map[string]string // The files in each, by path.
 	disk    map[string]int64             // What each container has written.
 	cpu     map[string]time.Duration
-	root    string // What the runtime says about where it keeps things.
-	mapped  bool   // It changes user IDs.
+	mem     map[string]int64
+	devices []string // What it can give to containers.
+	root    string   // What the runtime says about where it keeps things.
+	mapped  bool     // It changes user IDs.
 }
 
 type fakeContainer struct {
@@ -54,7 +56,7 @@ type fakeContainer struct {
 func newFake() *fakeRuntime {
 	f := &fakeRuntime{cs: map[string]*fakeContainer{}, gates: map[string]chan struct{}{}, starts: map[string]int{},
 		images: map[string]bool{"img": true}, cpus: 4,
-		volumes: map[string]map[string]string{}, disk: map[string]int64{}, cpu: map[string]time.Duration{}}
+		volumes: map[string]map[string]string{}, disk: map[string]int64{}, cpu: map[string]time.Duration{}, mem: map[string]int64{}}
 	f.changed = sync.NewCond(&f.mu)
 	return f
 }
@@ -136,10 +138,11 @@ func (f *fakeRuntime) DiskUsed(_ context.Context, name string) (written int64, v
 	return f.disk[strings.TrimPrefix(name, "cfab-")], volumes, nil
 }
 
-func (f *fakeRuntime) CPUUsed(_ context.Context, name string) (time.Duration, error) {
+func (f *fakeRuntime) Use(_ context.Context, name string) (time.Duration, int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.cpu[strings.TrimPrefix(name, "cfab-")], nil
+	name = strings.TrimPrefix(name, "cfab-")
+	return f.cpu[name], f.mem[name], nil
 }
 
 func (f *fakeRuntime) MakeVolume(_ context.Context, name string, _ map[string]string) error {
@@ -223,7 +226,10 @@ func (f *fakeRuntime) lose(run string) {
 var missing404 = &container.Error{Status: 404, Message: "no such container"}
 
 func (f *fakeRuntime) Info(context.Context) (container.Info, error) {
-	info := container.Info{NCPU: f.cpus, MemTotal: 8 << 30, OSType: "linux", Architecture: "arm64", ServerVersion: "fake", DockerRootDir: f.root}
+	info := container.Info{NCPU: f.cpus, MemTotal: 8 << 30, OSType: "linux", Architecture: "arm64", ServerVersion: "29.0 fake", DockerRootDir: f.root, CDISpecDirs: []string{"/etc/cdi"}}
+	for _, d := range f.devices {
+		info.DiscoveredDevices = append(info.DiscoveredDevices, container.Device{ID: d})
+	}
 	if f.mapped {
 		info.SecurityOptions = []string{"name=seccomp,profile=default", "name=rootless"}
 	}
@@ -355,7 +361,7 @@ func (f *fakeRuntime) Inspect(_ context.Context, name string) (container.Status,
 	if c == nil {
 		return container.Status{}, missing404
 	}
-	return container.Status{Running: c.running, Started: c.started, ExitCode: c.code, StartedAt: c.begin, FinishedAt: c.end}, nil
+	return container.Status{ID: "id-" + name, Running: c.running, Started: c.started, ExitCode: c.code, StartedAt: c.begin, FinishedAt: c.end}, nil
 }
 
 func (f *fakeRuntime) Remove(_ context.Context, name string) error {

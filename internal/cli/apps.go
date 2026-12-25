@@ -89,9 +89,13 @@ func (a *app) launch(ctx context.Context, args []string) error {
 	var l api.Launch
 	fs := a.flags("launch", "[options] APP")
 	fs.StringVar(&l.Name, "name", "", "a `label` for you to recognize it by")
-	fs.Float64Var(&l.CPUs, "cpus", 0, "CPUs to reserve (default: what the app suggests, as for the next three)")
+	fs.Float64Var(&l.CPUs, "cpus", 0, "CPUs to reserve (default: what the app suggests, as for the next ones)")
 	sizeFlag(fs, &l.Memory, "memory", "`memory` to reserve, such as 4GiB")
 	sizeFlag(fs, &l.Disk, "disk", "`size` of the disk space it may use, with its workspace")
+	gpus := fs.Int("gpus", 0, "GPUs to reserve; 0 means none")
+	model := fs.String("gpu-model", "", "a `model` they must be of, such as A100")
+	var gpuMemory api.Bytes
+	sizeFlag(fs, &gpuMemory, "gpu-memory", "`memory` that each must have at least, such as 24GiB")
 	idle := fs.Duration("idle-after", 0, "stop it after this long without use; 0 means never")
 	fs.StringVar(&l.Workspace, "workspace", "", "where your files are: the `name` of a workspace, shared/NAME, or none (default \"main\")")
 	fs.DurationVar((*time.Duration)(&l.TimeLimit), "time-limit", 0, "stop it after this long, even if it is in use")
@@ -103,8 +107,15 @@ func (a *app) launch(ctx context.Context, args []string) error {
 	}
 	l.Template = pos[0]
 	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "idle-after" {
+		switch f.Name {
+		case "idle-after":
 			l.IdleAfter = (*api.Duration)(idle)
+		case "gpus":
+			l.GPUs = gpus
+		case "gpu-model":
+			l.GPUModel = model
+		case "gpu-memory":
+			l.GPUMemory = &gpuMemory
 		}
 	})
 	c, err := savedClient()
@@ -314,7 +325,7 @@ func (a *app) templates(ctx context.Context, sub string, args []string) error {
 			if t.IdleAfter > 0 {
 				idle = t.IdleAfter.String()
 			}
-			row(t.Name, t.Title, t.Version, fmt.Sprintf("%g CPUs, %s", t.CPUs, t.Memory.Human()), idle, t.Image)
+			row(t.Name, t.Title, t.Version, needs(t.Spec()), idle, t.Image)
 		}
 	})
 }
