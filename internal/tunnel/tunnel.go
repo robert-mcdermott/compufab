@@ -81,7 +81,10 @@ func Serve(ctx context.Context, c net.Conn, h http.Handler) {
 	w := &watched{Conn: c, done: make(chan struct{})}
 	srv := &http.Server{
 		Handler: h, Protocols: protocols(), BaseContext: func(net.Listener) context.Context { return ctx },
-		HTTP2: &http.HTTP2Config{MaxConcurrentStreams: 4096, SendPingTimeout: pingAfter, PingTimeout: pingWait},
+		// The connection's buffer is much larger than one stream's, so that
+		// an upload nobody reads does not hold up everything else.
+		HTTP2: &http.HTTP2Config{MaxConcurrentStreams: 4096, SendPingTimeout: pingAfter, PingTimeout: pingWait,
+			MaxReceiveBufferPerStream: 1 << 20, MaxReceiveBufferPerConnection: 256 << 20},
 	}
 	l := &oneConn{conn: make(chan net.Conn, 1), done: w.done, addr: c.LocalAddr()}
 	l.conn <- w

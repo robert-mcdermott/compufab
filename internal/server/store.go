@@ -41,9 +41,62 @@ CREATE TABLE runs (
 	created_at INTEGER NOT NULL, assigned_at INTEGER, started_at INTEGER, finished_at INTEGER,
 	UNIQUE (user_id, request_key));
 CREATE INDEX runs_active ON runs(state, node_id) WHERE state NOT IN ('succeeded','failed','cancelled');
+`, `
+ALTER TABLE users ADD COLUMN password TEXT;
+ALTER TABLE users ADD COLUMN disabled_at INTEGER;
+ALTER TABLE api_tokens ADD COLUMN last_used_at INTEGER;
+CREATE TABLE sessions (
+	hash BLOB PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+	may_reset INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+CREATE TABLE sign_in_codes (
+	hash BLOB PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+	may_reset INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+ALTER TABLE projects ADD COLUMN quota TEXT NOT NULL DEFAULT '{}';
+CREATE TABLE members (
+	project_id INTEGER NOT NULL REFERENCES projects(id), user_id INTEGER NOT NULL REFERENCES users(id),
+	PRIMARY KEY (project_id, user_id)) WITHOUT ROWID;
+INSERT INTO members SELECT p.id, u.id FROM projects p, users u;
+ALTER TABLE nodes ADD COLUMN drained_at INTEGER;
+ALTER TABLE runs ADD COLUMN attempt INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE runs ADD COLUMN losses INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE runs ADD COLUMN outputs TEXT;
+ALTER TABLE runs ADD COLUMN outputs_done INTEGER NOT NULL DEFAULT 0;
+UPDATE runs SET attempt = 1 WHERE node_id IS NOT NULL;
+UPDATE runs SET reason = '' WHERE state = 'queued';
+UPDATE runs SET outputs_done = 1 WHERE state IN ('succeeded','failed','cancelled');
+CREATE TABLE audit (
+	seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, user TEXT NOT NULL, action TEXT NOT NULL,
+	target TEXT NOT NULL, detail TEXT NOT NULL, address TEXT NOT NULL);
+`, `
+ALTER TABLE users ADD COLUMN identity TEXT;
+CREATE TABLE templates (
+	name TEXT NOT NULL, version INTEGER NOT NULL, spec TEXT NOT NULL, created_by TEXT NOT NULL,
+	created_at INTEGER NOT NULL, retired_at INTEGER, PRIMARY KEY (name, version));
+CREATE TABLE workspaces (
+	id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), name TEXT NOT NULL,
+	node_id TEXT REFERENCES nodes(id), filled INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL, used_at INTEGER, deleted_at INTEGER);
+CREATE UNIQUE INDEX workspaces_name ON workspaces(user_id, name) WHERE deleted_at IS NULL;
+ALTER TABLE runs ADD COLUMN workspace_id TEXT REFERENCES workspaces(id);
+ALTER TABLE runs ADD COLUMN ready_at INTEGER;
+ALTER TABLE runs ADD COLUMN locked_by TEXT;
+ALTER TABLE runs ADD COLUMN stop_reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE runs ADD COLUMN app_port INTEGER;
+CREATE INDEX runs_app_port ON runs(app_port) WHERE app_port IS NOT NULL;
+CREATE TABLE app_tickets (
+	hash BLOB PRIMARY KEY, run_id TEXT NOT NULL, expires_at INTEGER NOT NULL,
+	session BLOB NOT NULL REFERENCES sessions(hash) ON DELETE CASCADE);
+CREATE TABLE app_sessions (
+	hash BLOB PRIMARY KEY, run_id TEXT NOT NULL,
+	session BLOB NOT NULL REFERENCES sessions(hash) ON DELETE CASCADE);
 `}
 
-const active = `state NOT IN ('succeeded','failed','cancelled')`
+// Runs that have not ended, and those that also hold capacity on a node. A
+// queued run may still name the node that lost it.
+const (
+	active = `state NOT IN ('succeeded','failed','cancelled')`
+	placed = `state NOT IN ('succeeded','failed','cancelled','queued')`
+)
 
 var errNotFound = errors.New("not found")
 
@@ -113,26 +166,47 @@ func toMillis(t *time.Time) any {
 
 func newID() string { return strings.ToLower(rand.Text()[:10]) }
 
-func hash(secret []byte) []byte { h := sha256.Sum256(secret); return h[:] }
+// actor is who caused a change. An empty name means the server itself.
+type actor struct{ name, address string }
 
-const tokenLifetime = 90 * 24 * time.Hour
+// audit records a change in the same transaction that makes it, so there is
+// never one without the other.
+func audit(tx *sql.Tx, by actor, action, target, format string, args ...any) error {
+	_, err := tx.Exec(`INSERT INTO audit(at, user, action, target, detail, address) VALUES(?, ?, ?, ?, ?, ?)`,
+		millis(time.Now()), by.name, action, target, fmt.Sprintf(format, args...), by.address)
+	return err
+}
+
+func (s *Store) auditLog(before int64, limit int) ([]api.AuditEntry, error) {
+	rows, err := s.db.Query(`SELECT seq, at, user, action, target, detail, address FROM audit
+		WHERE ? = 0 OR seq < ? ORDER BY seq DESC LIMIT ?`, before, before, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []api.AuditEntry{}
+	for rows.Next() {
+		var e api.AuditEntry
+		var at int64
+		if err := rows.Scan(&e.Seq, &at, &e.User, &e.Action, &e.Target, &e.Detail, &e.From); err != nil {
+			return nil, err
+		}
+		e.At = time.UnixMilli(at).UTC()
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func hash(secret []byte) []byte { h := sha256.Sum256(secret); return h[:] }
 
 // Setup creates the first administrator and project.
 func (s *Store) setup() error {
 	return s.tx(func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO users(name, role, created_at) VALUES('admin', 'admin', ?);
-			INSERT INTO projects(name) VALUES('default')`, millis(time.Now()))
+			INSERT INTO projects(name) VALUES('default');
+			INSERT INTO members SELECT p.id, u.id FROM projects p, users u`, millis(time.Now()))
 		return err
 	})
-}
-
-// NewToken makes an API token. Only its hash is kept.
-func (s *Store) newToken(user, name string) (string, error) {
-	token, now := "cfab_"+rand.Text()+rand.Text(), time.Now()
-	res, err := s.db.Exec(`INSERT INTO api_tokens(hash, user_id, name, created_at, expires_at)
-		SELECT ?, id, ?, ?, ? FROM users WHERE name = ?`,
-		hash([]byte(token)), name, millis(now), millis(now.Add(tokenLifetime)), user)
-	return token, oneRow(res, err)
 }
 
 func oneRow(res sql.Result, err error) error {
@@ -147,18 +221,6 @@ func oneRow(res sql.Result, err error) error {
 	return nil
 }
 
-type user struct {
-	id int64
-	api.User
-}
-
-func (s *Store) userByToken(token string) (user, error) {
-	var u user
-	err := s.db.QueryRow(`SELECT u.id, u.name, u.role FROM api_tokens t JOIN users u ON u.id = t.user_id
-		WHERE t.hash = ? AND t.expires_at > ?`, hash([]byte(token)), millis(time.Now())).Scan(&u.id, &u.Name, &u.Role)
-	return u, missing(err)
-}
-
 func missing(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return errNotFound
@@ -166,17 +228,21 @@ func missing(err error) error {
 	return err
 }
 
-func (s *Store) newJoinSecret(userID int64, expires time.Time) ([]byte, error) {
+func (s *Store) newJoinSecret(by actor, userID int64, expires time.Time) ([]byte, error) {
 	secret := make([]byte, 16)
 	rand.Read(secret)
-	_, err := s.db.Exec(`INSERT INTO join_tokens(hash, user_id, expires_at) VALUES(?, ?, ?)`, hash(secret), userID, millis(expires))
-	return secret, err
+	return secret, s.tx(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO join_tokens(hash, user_id, expires_at) VALUES(?, ?, ?)`, hash(secret), userID, millis(expires)); err != nil {
+			return err
+		}
+		return audit(tx, by, "join-token.create", "", "")
+	})
 }
 
 var errNameTaken = errors.New("another node already has this name")
 
 // enroll uses up a join token and creates the node in one step.
-func (s *Store) enroll(secret []byte, id, name string) error {
+func (s *Store) enroll(address string, secret []byte, id, name string) error {
 	now := millis(time.Now())
 	return s.tx(func(tx *sql.Tx) error {
 		if err := oneRow(tx.Exec(`UPDATE join_tokens SET used_at = ? WHERE hash = ? AND used_at IS NULL AND expires_at > ?`,
@@ -189,14 +255,18 @@ func (s *Store) enroll(secret []byte, id, name string) error {
 		} else if n > 0 {
 			return errNameTaken
 		}
-		_, err := tx.Exec(`INSERT INTO nodes(id, name, created_at) VALUES(?, ?, ?)`, id, name, now)
-		return err
+		if _, err := tx.Exec(`INSERT INTO nodes(id, name, created_at) VALUES(?, ?, ?)`, id, name, now); err != nil {
+			return err
+		}
+		return audit(tx, actor{address: address}, "node.join", name, "node ID %s", id)
 	})
 }
 
+// node is a stored node. Its State is only "draining" or empty; the rest
+// depends on its connection.
 func (s *Store) nodes() ([]api.Node, error) {
-	rows, err := s.db.Query(`SELECT id, name, info, last_seen_at,
-		(SELECT count(*) FROM runs WHERE node_id = nodes.id AND ` + active + `)
+	rows, err := s.db.Query(`SELECT id, name, info, last_seen_at, CASE WHEN drained_at IS NULL THEN '' ELSE 'draining' END,
+		(SELECT count(*) FROM workspaces w WHERE w.node_id = nodes.id AND w.filled AND w.deleted_at IS NULL)
 		FROM nodes WHERE removed_at IS NULL ORDER BY name`)
 	if err != nil {
 		return nil, err
@@ -207,7 +277,7 @@ func (s *Store) nodes() ([]api.Node, error) {
 		var n api.Node
 		var info string
 		var seen sql.NullInt64
-		if err := rows.Scan(&n.ID, &n.Name, &info, &seen, &n.ActiveRuns); err != nil {
+		if err := rows.Scan(&n.ID, &n.Name, &info, &seen, &n.State, &n.Workspaces); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(info), &n.Info); err != nil {
@@ -217,6 +287,31 @@ func (s *Store) nodes() ([]api.Node, error) {
 		out = append(out, n)
 	}
 	return out, rows.Err()
+}
+
+// nodeRef finds a node by its ID or name.
+func (s *Store) nodeRef(ref string) (id, name string, err error) {
+	err = s.db.QueryRow(`SELECT id, name FROM nodes WHERE (id = ? OR name = ?) AND removed_at IS NULL ORDER BY id = ? DESC LIMIT 1`,
+		ref, ref, ref).Scan(&id, &name)
+	return id, name, missing(err)
+}
+
+// drain keeps new work off a node, or lets it back on.
+func (s *Store) drain(by actor, id, name string, on bool) error {
+	var at any
+	action := "node.resume"
+	if on {
+		at, action = millis(time.Now()), "node.drain"
+	}
+	return s.tx(func(tx *sql.Tx) error {
+		err := oneRow(tx.Exec(`UPDATE nodes SET drained_at = ? WHERE id = ? AND removed_at IS NULL AND (drained_at IS NULL) = ?`, at, id, on))
+		if errors.Is(err, errNotFound) {
+			return nil // It is so already.
+		} else if err != nil {
+			return err
+		}
+		return audit(tx, by, action, name, "")
+	})
 }
 
 func (s *Store) nodeExists(id string) (bool, error) {
@@ -234,43 +329,143 @@ func (s *Store) nodeSeen(id string, info api.NodeInfo) error {
 	return err
 }
 
-var errNodeBusy = errors.New("the node still has unfinished runs")
+// errNodeBusy keeps a node from being removed by mistake.
+type errNodeBusy struct{ runs, workspaces int }
 
-// removeNode retires a node. With force its unfinished runs are marked failed.
-func (s *Store) removeNode(id string, force bool) error {
+func (e *errNodeBusy) Error() string {
+	return fmt.Sprintf("the node still has %d unfinished runs and %d workspaces, which would be given up", e.runs, e.workspaces)
+}
+
+// removeNode retires a node. With force, its unfinished runs are started
+// elsewhere if they allow that, and marked failed otherwise. Workspaces that
+// live there are gone for the pool.
+func (s *Store) removeNode(by actor, id, name string, force bool) error {
 	now := millis(time.Now())
 	return s.tx(func(tx *sql.Tx) error {
-		var n int
-		if err := tx.QueryRow(`SELECT count(*) FROM runs WHERE node_id = ? AND `+active, id).Scan(&n); err != nil {
+		var n, files int
+		if err := tx.QueryRow(`SELECT (SELECT count(*) FROM runs WHERE node_id = ? AND `+placed+`),
+			(SELECT count(*) FROM workspaces WHERE node_id = ? AND filled AND deleted_at IS NULL)`, id, id).Scan(&n, &files); err != nil {
 			return err
 		}
-		if n > 0 && !force {
-			return errNodeBusy
+		if (n > 0 || files > 0) && !force {
+			return &errNodeBusy{n, files}
 		}
 		if err := oneRow(tx.Exec(`UPDATE nodes SET removed_at = ? WHERE id = ? AND removed_at IS NULL`, now, id)); err != nil {
 			return err
 		}
-		// Nothing more can arrive from this node, so close its logs too.
-		if _, err := tx.Exec(`UPDATE runs SET logs_done = 1 WHERE node_id = ?`, id); err != nil {
+		if err := audit(tx, by, "node.remove", name, "with %d unfinished runs and %d workspaces", n, files); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`UPDATE runs SET state = 'failed', reason = 'its node was removed', finished_at = ?
-			WHERE node_id = ? AND `+active, now, id)
+		if _, err := tx.Exec(`UPDATE workspaces SET deleted_at = ? WHERE node_id = ? AND filled AND deleted_at IS NULL`, now, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE workspaces SET node_id = NULL WHERE node_id = ?`, id); err != nil {
+			return err
+		}
+		if err := requeue(tx, `node_id = ?`, "node "+name+" was removed", id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE runs SET state = 'failed', reason = 'its node was removed', finished_at = ?
+			WHERE node_id = ? AND `+placed, now, id); err != nil {
+			return err
+		}
+		// Nothing more can arrive from this node.
+		_, err := tx.Exec(`UPDATE runs SET logs_done = 1, outputs_done = 1 WHERE node_id = ? AND state <> 'queued'`, id)
 		return err
 	})
+}
+
+// maxLosses stops a run that takes its nodes down from working through the
+// whole pool.
+const maxLosses = 3
+
+// requeue puts runs that lost their node back in the queue, if they said that
+// running twice is safe. They keep their node and attempt, so that the old
+// copy can be taken back if it returns before a new one starts.
+func requeue(tx *sql.Tx, where, why string, args ...any) error {
+	where += ` AND ` + placed + ` AND stop_requested = 0 AND losses + 1 < ` + fmt.Sprint(maxLosses) +
+		` AND json_extract(spec, '$.on_node_loss') = 'rerun'`
+	if _, err := tx.Exec(`INSERT INTO audit(at, user, action, target, detail, address)
+		SELECT ?, '', 'run.requeue', id, ?, '' FROM runs WHERE `+where, append([]any{millis(time.Now()), why}, args...)...); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`UPDATE runs SET state = 'queued', reason = '', losses = losses + 1, exit_code = NULL,
+		assigned_at = NULL, started_at = NULL, ready_at = NULL, finished_at = NULL WHERE `+where, args...)
+	return err
+}
+
+// requeueNode gives up waiting for a node that has been away too long.
+func (s *Store) requeueNode(id, why string) error {
+	return s.tx(func(tx *sql.Tx) error { return requeue(tx, `node_id = ?`, why, id) })
+}
+
+// requeueRun does the same for one attempt that its node reports as lost.
+func (s *Store) requeueRun(id string, attempt int, why string) error {
+	return s.tx(func(tx *sql.Tx) error { return requeue(tx, `id = ? AND attempt = ?`, why, id, attempt) })
+}
+
+// takeBack returns a requeued run to the node that turned out to still have
+// it, unless it has been started elsewhere in the meantime.
+func (s *Store) takeBack(r run) error {
+	return s.tx(func(tx *sql.Tx) error {
+		err := oneRow(tx.Exec(`UPDATE runs SET state = 'assigned', assigned_at = ? WHERE id = ? AND state = 'queued' AND attempt = ? AND node_id = ?`,
+			millis(time.Now()), r.ID, r.Attempt, r.nodeID))
+		if errors.Is(err, errNotFound) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		return audit(tx, actor{}, "run.take-back", r.ID, "node %s returned with it", r.Node)
+	})
+}
+
+// decline puts a run back in the queue after its node refused it.
+func (s *Store) decline(id string, attempt int) error {
+	return s.tx(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`UPDATE runs SET state = 'queued', assigned_at = NULL WHERE id = ? AND attempt = ? AND state = 'assigned'`, id, attempt); err != nil {
+			return err
+		}
+		return unplace(tx, id)
+	})
+}
+
+// unplace lets a run's workspace go to another node if nothing has been put
+// into it yet and no other run is about to.
+func unplace(tx *sql.Tx, runID string) error {
+	_, err := tx.Exec(`UPDATE workspaces SET node_id = NULL WHERE id = (SELECT workspace_id FROM runs WHERE id = ?) AND NOT filled
+		AND NOT EXISTS (SELECT 1 FROM runs WHERE workspace_id = workspaces.id AND `+placed+`)`, runID)
+	return err
 }
 
 // run is a stored run with the fields users do not see.
 type run struct {
 	api.Run
+	seq           int64
 	nodeID        string
+	losses        int
 	stopRequested bool
+	stopReason    string
 	logsDone      bool
+	outputsDone   bool
+	readyAt       *time.Time
+	port          int // The app's own port on the server, once it has one.
+
+	workspaceID   string // Set if it has one that lives on one node.
+	workspaceNode string
+	identity      *api.Identity
 }
 
-const runQuery = `SELECT r.id, p.name, u.name, r.spec, r.state, r.reason, r.stop_requested, r.logs_done,
-	coalesce(r.node_id, ''), coalesce(n.name, ''), r.exit_code, r.created_at, r.assigned_at, r.started_at, r.finished_at
-	FROM runs r JOIN projects p ON p.id = r.project_id JOIN users u ON u.id = r.user_id LEFT JOIN nodes n ON n.id = r.node_id `
+// mayRerun reports whether requeue would accept this run.
+func (r *run) mayRerun() bool {
+	return r.Spec.OnNodeLoss == api.Rerun && !r.stopRequested && r.losses+1 < maxLosses
+}
+
+const runQuery = `SELECT r.seq, r.id, p.name, u.name, r.spec, r.state, r.reason, r.stop_requested, r.logs_done,
+	r.attempt, r.losses, r.outputs, r.outputs_done,
+	coalesce(r.node_id, ''), coalesce(n.name, ''), r.exit_code, r.created_at, r.assigned_at, r.started_at, r.finished_at,
+	r.ready_at, coalesce(r.locked_by, ''), r.stop_reason, coalesce(r.app_port, 0), coalesce(w.id, ''), coalesce(w.node_id, ''), u.identity
+	FROM runs r JOIN projects p ON p.id = r.project_id JOIN users u ON u.id = r.user_id LEFT JOIN nodes n ON n.id = r.node_id
+	LEFT JOIN workspaces w ON w.id = r.workspace_id `
 
 func (s *Store) runs(where string, args ...any) ([]run, error) {
 	rows, err := s.db.Query(runQuery+where, args...)
@@ -282,20 +477,33 @@ func (s *Store) runs(where string, args ...any) ([]run, error) {
 	for rows.Next() {
 		var r run
 		var spec string
-		var code, created, assigned, started, finished sql.NullInt64
-		if err := rows.Scan(&r.ID, &r.Project, &r.User, &spec, &r.State, &r.Reason, &r.stopRequested, &r.logsDone,
-			&r.nodeID, &r.Node, &code, &created, &assigned, &started, &finished); err != nil {
+		var outputs, identity sql.NullString
+		var code, created, assigned, started, finished, ready sql.NullInt64
+		if err := rows.Scan(&r.seq, &r.ID, &r.Project, &r.User, &spec, &r.State, &r.Reason, &r.stopRequested, &r.logsDone,
+			&r.Attempt, &r.losses, &outputs, &r.outputsDone,
+			&r.nodeID, &r.Node, &code, &created, &assigned, &started, &finished,
+			&ready, &r.LockedBy, &r.stopReason, &r.port, &r.workspaceID, &r.workspaceNode, &identity); err != nil {
 			return nil, err
+		}
+		if identity.Valid {
+			if err := json.Unmarshal([]byte(identity.String), &r.identity); err != nil {
+				return nil, err
+			}
 		}
 		if err := json.Unmarshal([]byte(spec), &r.Spec); err != nil {
 			return nil, err
+		}
+		if outputs.Valid {
+			if err := json.Unmarshal([]byte(outputs.String), &r.Outputs); err != nil {
+				return nil, err
+			}
 		}
 		if code.Valid {
 			c := int(code.Int64)
 			r.ExitCode = &c
 		}
 		r.CreatedAt = *fromMillis(created)
-		r.AssignedAt, r.StartedAt, r.FinishedAt = fromMillis(assigned), fromMillis(started), fromMillis(finished)
+		r.AssignedAt, r.StartedAt, r.FinishedAt, r.readyAt = fromMillis(assigned), fromMillis(started), fromMillis(finished), fromMillis(ready)
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -312,18 +520,23 @@ func (s *Store) run(id string) (run, error) {
 	return rs[0], nil
 }
 
-var errNoProject = errors.New("no such project")
+var errQueueFull = fmt.Errorf("the project already has %d runs waiting; let some finish first", maxQueued)
+
+const maxQueued = 1000
 
 // submit queues a run. Repeating a request with the same key returns the run
 // the first one made.
-func (s *Store) submit(userID int64, project, key string, spec api.RunSpec) (id string, created bool, err error) {
+func (s *Store) submit(by actor, userID int64, project, key, workspaceID string, spec api.RunSpec) (id string, created bool, err error) {
 	data, err := json.Marshal(spec)
 	if err != nil {
 		return "", false, err
 	}
-	var requestKey any
+	var requestKey, workspace any
 	if key != "" {
 		requestKey = key
+	}
+	if workspaceID != "" {
+		workspace = workspaceID
 	}
 	err = s.tx(func(tx *sql.Tx) error {
 		if key != "" {
@@ -332,35 +545,67 @@ func (s *Store) submit(userID int64, project, key string, spec api.RunSpec) (id 
 				return err
 			}
 		}
-		id, created = newID(), true
-		err := oneRow(tx.Exec(`INSERT INTO runs(id, project_id, user_id, request_key, spec, state, created_at)
-			SELECT ?, id, ?, ?, ?, 'queued', ? FROM projects WHERE name = ?`,
-			id, userID, requestKey, string(data), millis(time.Now()), project))
-		if errors.Is(err, errNotFound) {
-			return errNoProject
+		var waiting int
+		if err := tx.QueryRow(`SELECT count(*) FROM runs r JOIN projects p ON p.id = r.project_id
+			WHERE p.name = ? AND r.state = 'queued'`, project).Scan(&waiting); err != nil {
+			return err
+		} else if waiting >= maxQueued {
+			return errQueueFull
 		}
-		return err
+		if workspaceID != "" { // It may have been deleted a moment ago.
+			if err := oneRow(tx.Exec(`UPDATE workspaces SET used_at = ? WHERE id = ? AND deleted_at IS NULL`, millis(time.Now()), workspaceID)); err != nil {
+				return err
+			}
+		}
+		id, created = newID(), true
+		if err := oneRow(tx.Exec(`INSERT INTO runs(id, project_id, user_id, request_key, spec, state, created_at, workspace_id)
+			SELECT ?, id, ?, ?, ?, 'queued', ?, ? FROM projects WHERE name = ?`,
+			id, userID, requestKey, string(data), millis(time.Now()), workspace, project)); err != nil {
+			return err
+		}
+		what := spec.Image
+		if spec.App != nil {
+			what = fmt.Sprintf("%s version %d", spec.App.Template, spec.App.Version)
+		}
+		return audit(tx, by, "run.submit", id, "%s in project %s", what, project)
 	})
 	return id, created, err
 }
 
-func (s *Store) setReason(id, reason string) error {
-	_, err := s.db.Exec(`UPDATE runs SET reason = ? WHERE id = ? AND state = 'queued' AND reason <> ?`, reason, id, reason)
-	return err
-}
-
+// assign gives a run to a node. A workspace that is new comes to live there.
 func (s *Store) assign(id, nodeID string) error {
-	return oneRow(s.db.Exec(`UPDATE runs SET state = 'assigned', reason = '', node_id = ?, assigned_at = ?
-		WHERE id = ? AND state = 'queued'`, nodeID, millis(time.Now()), id))
-}
-
-// requestStop records the wish to stop. A run still in the queue ends at once.
-func (s *Store) requestStop(id string) error {
 	return s.tx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`UPDATE runs SET stop_requested = 1 WHERE id = ? AND `+active, id); err != nil {
+		if _, err := tx.Exec(`UPDATE workspaces SET node_id = ? WHERE node_id IS NULL AND id = (SELECT workspace_id FROM runs WHERE id = ? AND state = 'queued')`, nodeID, id); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`UPDATE runs SET state = 'cancelled', reason = '', logs_done = 1, finished_at = ?
+		return oneRow(tx.Exec(`UPDATE runs SET state = 'assigned', reason = '', node_id = ?, assigned_at = ?, attempt = attempt + 1, logs_done = 0
+			WHERE id = ? AND state = 'queued' AND (workspace_id IS NULL OR ? = (SELECT node_id FROM workspaces w WHERE w.id = workspace_id))`,
+			nodeID, millis(time.Now()), id, nodeID))
+	})
+}
+
+var errLocked = errors.New("this run is locked so that it is not stopped by mistake; unlock it first")
+
+// requestStop records the wish to stop, and why if it was not a person's. A
+// run still in the queue ends at once.
+func (s *Store) requestStop(by actor, id, why string) error {
+	return s.tx(func(tx *sql.Tx) error {
+		var locked bool
+		if err := missing(tx.QueryRow(`SELECT locked_by IS NOT NULL AND `+active+` FROM runs WHERE id = ?`, id).Scan(&locked)); err != nil {
+			return err
+		} else if locked {
+			return errLocked
+		}
+		err := oneRow(tx.Exec(`UPDATE runs SET stop_requested = 1, stop_reason = ? WHERE id = ? AND stop_requested = 0 AND `+active, why, id))
+		if errors.Is(err, errNotFound) {
+			return nil // It has ended, or was asked before.
+		} else if err != nil {
+			return err
+		}
+		if err := audit(tx, by, "run.stop", id, "%s", why); err != nil {
+			return err
+		}
+		_, err = tx.Exec(`UPDATE runs SET state = 'cancelled', reason = '', logs_done = 1, outputs_done = 1, finished_at = ?
 			WHERE id = ? AND state = 'queued'`, millis(time.Now()), id)
 		return err
 	})
@@ -368,14 +613,56 @@ func (s *Store) requestStop(id string) error {
 
 // report stores what a node says about one of its runs. A final state is
 // never changed again.
-func (s *Store) report(nodeID string, st api.RunStatus) error {
+func (s *Store) report(nodeID, id string, attempt int, st api.RunStatus) error {
 	var code any
 	if st.ExitCode != nil {
 		code = *st.ExitCode
 	}
-	_, err := s.db.Exec(`UPDATE runs SET state = ?, reason = ?, exit_code = ?, started_at = ?, finished_at = ?
-		WHERE id = ? AND node_id = ? AND `+active,
-		st.State, st.Reason, code, toMillis(st.StartedAt), toMillis(st.FinishedAt), st.ID, nodeID)
+	return s.tx(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`UPDATE runs SET state = ?, reason = ?, exit_code = ?, started_at = ?, ready_at = ?, finished_at = ?
+			WHERE id = ? AND node_id = ? AND attempt = ? AND `+placed,
+			st.State, st.Reason, code, toMillis(st.StartedAt), toMillis(st.ReadyAt), toMillis(st.FinishedAt), id, nodeID, attempt); err != nil {
+			return err
+		}
+		if st.StartedAt == nil {
+			if st.State.Final() {
+				return unplace(tx, id)
+			}
+			return nil
+		}
+		_, err := tx.Exec(`UPDATE workspaces SET filled = 1 WHERE NOT filled AND node_id = ? AND id = (SELECT workspace_id FROM runs WHERE id = ?)`, nodeID, id)
+		return err
+	})
+}
+
+// lock keeps a run from being stopped until it is unlocked.
+func (s *Store) lock(by actor, id string, on bool) error {
+	who, action := any(by.name), "run.lock"
+	if !on {
+		who, action = nil, "run.unlock"
+	}
+	return s.tx(func(tx *sql.Tx) error {
+		err := oneRow(tx.Exec(`UPDATE runs SET locked_by = ? WHERE id = ? AND (locked_by IS NULL) = ? AND `+active, who, id, on))
+		if errors.Is(err, errNotFound) {
+			return nil // It is so already, or has ended.
+		} else if err != nil {
+			return err
+		}
+		return audit(tx, by, action, id, "")
+	})
+}
+
+// outputsDone records that a run's outputs are complete. Nil means none.
+func (s *Store) outputsDone(id string, o *api.Outputs) error {
+	var data any
+	if o != nil {
+		b, err := json.Marshal(o)
+		if err != nil {
+			return err
+		}
+		data = string(b)
+	}
+	_, err := s.db.Exec(`UPDATE runs SET outputs_done = 1, outputs = ? WHERE id = ?`, data, id)
 	return err
 }
 

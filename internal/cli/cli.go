@@ -31,24 +31,52 @@ const usage = `CompuFab runs containers on a pool of machines.
 Jobs
   cfab run [options] IMAGE [COMMAND...]   run a job and follow its output
   cfab runs                               list recent runs
-  cfab show RUN                           show one run
+  cfab show RUN                           show one run, and why it is waiting
   cfab logs [-f] RUN                      print a run's output
+  cfab outputs [--to DIR] RUN             list or download the files a run left
   cfab stop RUN                           stop a run
+  cfab lock | unlock RUN                  keep a run from being stopped by mistake
+  cfab nodes                              show the machines and what is free
+
+Apps, such as JupyterLab
+  cfab templates                          list the apps there are
+  cfab launch [options] APP               start one, and make a link that opens it
+  cfab open RUN                           make another link
+  cfab extend RUN                         keep one going that nobody has used lately
+  cfab workspaces                         list the places where your files are kept
+  cfab workspaces add | remove NAME       create one, or delete it with its files
 
 Access
   cfab login SERVER --token TOKEN [--fingerprint HEX]
+  cfab portal                             make a link that opens the web portal
 
-Machines
-  cfab nodes                              list nodes
-  cfab nodes token                        make a token that lets one machine join
-  cfab nodes remove [--force] NODE        remove a node
+This machine, for its owner
+  cfab agent join SERVER --token TOKEN    add it to a pool
+  cfab agent                              run the agent
+  cfab agent offer [options]              show or change what the pool may use
+  cfab agent pause [--evict]              take no new work, or stop it all
+  cfab agent resume                       take work again
 
-Services
+The pool, for administrators
   cfab server init                        create a server
   cfab server                             run the server
   cfab server token                       make another administrator token
-  cfab agent join SERVER --token TOKEN    add this machine to a server
-  cfab agent                              run the agent
+  cfab nodes token                        make a token that lets one machine join
+  cfab nodes drain | resume NODE          keep new work off a node, or let it back
+  cfab nodes remove [--force] NODE        remove a node
+  cfab users                              list people
+  cfab users add NAME [options]           add someone and make their sign-in link
+  cfab users link NAME                    make a new link, if they are locked out
+  cfab users disable | enable NAME        stop someone's access, or restore it
+  cfab users identity NAME [options]      set their user ID on shared storage
+  cfab projects                           list projects, their limits and use
+  cfab projects add NAME [options]        create a project
+  cfab projects limit NAME [options]      change what it may use at once
+  cfab projects join | leave NAME USER    change who is in it
+  cfab templates show NAME                print an app's template
+  cfab templates set NAME FILE            add an app, or a new version of one
+  cfab templates remove NAME              take an app out of the catalog
+  cfab audit                              show who did what
 
 Add --help to a command to see its options.
 `
@@ -88,7 +116,7 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		name, args = args[0], args[1:]
 	}
 	sub := ""
-	if (name == "server" || name == "agent" || name == "nodes") && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+	if groups[name] && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		sub, args = args[0], args[1:]
 	}
 	switch strings.TrimSpace(name + " " + sub) {
@@ -120,15 +148,60 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.logs(ctx, args)
 	case "stop":
 		return a.stop(ctx, args)
+	case "launch":
+		return a.launch(ctx, args)
+	case "open":
+		return a.openApp(ctx, args)
+	case "extend", "lock", "unlock":
+		return a.keep(ctx, name, args)
+	case "workspaces", "workspaces add", "workspaces remove":
+		return a.workspaces(ctx, sub, args)
+	case "templates", "templates show", "templates set", "templates remove":
+		return a.templates(ctx, sub, args)
+	case "relay":
+		return a.relay(ctx, args)
 	case "nodes":
 		return a.nodes(ctx, args)
 	case "nodes token":
 		return a.nodesToken(ctx, args)
 	case "nodes remove":
 		return a.nodesRemove(ctx, args)
+	case "nodes drain", "nodes resume":
+		return a.nodesDrain(ctx, sub, args)
+	case "outputs":
+		return a.outputs(ctx, args)
+	case "portal":
+		return a.portal(ctx, args)
+	case "agent offer":
+		return a.agentOffer(args)
+	case "agent pause":
+		return a.agentPause(args)
+	case "agent resume":
+		return a.agentResume(args)
+	case "users":
+		return a.users(ctx, args)
+	case "users add":
+		return a.usersAdd(ctx, args)
+	case "users link":
+		return a.usersLink(ctx, args)
+	case "users disable", "users enable":
+		return a.usersDisable(ctx, sub, args)
+	case "users identity":
+		return a.usersIdentity(ctx, args)
+	case "projects":
+		return a.projects(ctx, args)
+	case "projects add", "projects limit":
+		return a.projectsLimit(ctx, sub, args)
+	case "projects join", "projects leave":
+		return a.projectsMember(ctx, sub, args)
+	case "audit":
+		return a.audit(ctx, args)
 	}
 	return fmt.Errorf("unknown command %q; see: cfab help", strings.TrimSpace(name+" "+sub))
 }
+
+// groups are the commands that have commands of their own.
+var groups = map[string]bool{"server": true, "agent": true, "nodes": true, "users": true, "projects": true, "workspaces": true, "templates": true}
 
 func (a *app) flags(name, args string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
@@ -189,6 +262,7 @@ func (a *app) serverInit(args []string) error {
 	host, _ := os.Hostname()
 	fmt.Fprintf(a.out, "Created a server in %s\n\nStart it:\n  cfab server --data %q\n\nThen log in as the administrator. This token is shown only once:\n", *dir, *dir)
 	a.loginHint(host, fingerprint, token)
+	fmt.Fprintf(a.out, "\nAfter that, this opens the web portal:\n  cfab portal\n")
 	return nil
 }
 
@@ -211,16 +285,39 @@ func (a *app) server(ctx context.Context, args []string) error {
 	fs := a.flags("server", "[options]")
 	dir := fs.String("data", defaultDir("server"), "`directory` of the server's data")
 	listen := fs.String("listen", ":8443", "`address` to listen on")
-	hosts := fs.String("hosts", "", "extra `names` for the server's certificate, separated by commas")
+	hosts := fs.String("hosts", "", "extra `names` for the built-in certificate, separated by commas")
+	o := server.Options{Version: a.version, Log: a.logger()}
+	fs.StringVar(&o.Cert, "cert", "", "certificate `file` for browsers, in PEM format (default: the built-in one, which they will not trust)")
+	fs.StringVar(&o.Key, "key", "", "private key `file` for --cert")
+	fs.DurationVar(&o.LostAfter, "lost-after", 5*time.Minute, "how long a node may be away before runs that allow it start again elsewhere")
+	appPorts := fs.String("app-ports", "8500-8599", "`ports` at which apps are opened, one for each; or \"none\"")
+	fs.StringVar(&o.AppDomain, "app-domain", "", "open apps at names below this `domain` instead, such as RUN.apps.example.org; needs a wildcard DNS record, and a wildcard certificate if --cert is used")
+	fs.Func("max-outputs", "largest `size` of the files kept for one run (default 10GiB)", func(s string) error {
+		b, err := api.ParseBytes(s)
+		o.MaxOutputs = int64(b)
+		return err
+	})
 	if _, err := parse(fs, args, 0); err != nil {
 		return err
 	}
+	if (o.Cert == "") != (o.Key == "") {
+		return errors.New("--cert and --key go together")
+	}
+	if o.LostAfter < time.Second {
+		return errors.New("--lost-after must be at least 1s")
+	}
 	name, _ := os.Hostname()
-	s, err := server.Open(*dir, append(strings.Split(*hosts, ","), name), a.logger())
+	o.Hosts = append(strings.Split(*hosts, ","), name)
+	l, err := net.Listen("tcp", *listen)
 	if err != nil {
 		return err
 	}
-	l, err := net.Listen("tcp", *listen)
+	if o.AppDomain == "" {
+		if o.AppListeners, err = listenForApps(*appPorts, *listen, o.Log); err != nil {
+			return err
+		}
+	}
+	s, err := server.Open(*dir, o)
 	if err != nil {
 		return err
 	}
@@ -323,7 +420,12 @@ func (a *app) run(ctx context.Context, args []string) error {
 	})
 	fs.StringVar(&spec.Name, "name", "", "a `label` for you to recognize the run by")
 	fs.Var(envFlag(spec.Env), "env", "`NAME=VALUE` to set in the container; may be repeated")
-	project := fs.String("project", "default", "`project` to run in")
+	fs.DurationVar((*time.Duration)(&spec.TimeLimit), "time-limit", 0, "stop it after this long, such as 2h; short runs can often start sooner")
+	fs.StringVar(&spec.Outputs, "outputs", api.DefaultOutputs, "`directory` in the container whose files are kept")
+	sizeFlag(fs, &spec.Disk, "disk", "`size` of the disk space it may use, with its workspace (default 5GiB)")
+	fs.StringVar(&spec.Workspace, "workspace", "", "one of your workspaces by `name`, or shared/NAME; it appears at /workspace")
+	rerun := fs.Bool("rerun", false, "if its machine is lost, start it again on another; only for work that is safe to repeat")
+	project := fs.String("project", "", "`project` to run in (default: the only one you have, or \"default\")")
 	detach := fs.Bool("d", false, "print the run's ID and return at once")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -333,11 +435,17 @@ func (a *app) run(ctx context.Context, args []string) error {
 		return errors.New("an image is required")
 	}
 	spec.Image, spec.Command = fs.Arg(0), fs.Args()[1:]
+	if *rerun {
+		spec.OnNodeLoss = api.Rerun
+	}
 	c, err := savedClient()
 	if err != nil {
 		return err
 	}
-	r, err := c.submit(ctx, *project, spec)
+	if *project, err = c.projectFor(ctx, *project); err != nil {
+		return err
+	}
+	r, err := c.submit(ctx, *project, "runs", spec)
 	if err != nil {
 		return err
 	}
@@ -351,11 +459,11 @@ func (a *app) run(ctx context.Context, args []string) error {
 
 // submit repeats the request if the answer is lost. The key makes sure that
 // this never starts a second run.
-func (c *client) submit(ctx context.Context, project string, spec api.RunSpec) (r api.Run, err error) {
+func (c *client) submit(ctx context.Context, project, kind string, spec any) (r api.Run, err error) {
 	header := http.Header{"Idempotency-Key": {rand.Text()}}
 	for try := 0; try < 3; try++ {
 		var resp *http.Response
-		if resp, err = c.open(ctx, "POST", "/projects/"+url.PathEscape(project)+"/runs", header, spec); err == nil {
+		if resp, err = c.open(ctx, "POST", "/projects/"+url.PathEscape(project)+"/"+kind, header, spec); err == nil {
 			err = decode(resp, &r)
 		}
 		if err == nil || errors.As(err, new(*api.Error)) || ctx.Err() != nil {
@@ -376,10 +484,24 @@ func (a *app) attend(ctx context.Context, c *client, id string) error {
 		return err
 	}
 	var r api.Run
-	if err := c.call(ctx, "GET", "/runs/"+url.PathEscape(id), nil, &r); err != nil {
-		return err
+	for try := 0; ; try++ {
+		if err := c.call(ctx, "GET", "/runs/"+url.PathEscape(id), nil, &r); err != nil {
+			return err
+		}
+		// Whether it left files is known a moment after its end.
+		if r.Outputs == nil || r.Outputs.State != "pending" || try == 10 {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
 	}
 	fmt.Fprintf(a.err, "run %s %s\n", r.ID, describe(r))
+	switch {
+	case r.Outputs == nil:
+	case r.Outputs.State == "pending":
+		fmt.Fprintf(a.err, "any files it left are still being copied; list them: cfab outputs %s\n", id)
+	case r.Outputs.Files > 0:
+		fmt.Fprintf(a.err, "it left files; list them: cfab outputs %s\n", id)
+	}
 	switch {
 	case r.State == api.Succeeded:
 		return nil
@@ -485,12 +607,56 @@ func (a *app) show(ctx context.Context, args []string) error {
 	line("Project", r.Project)
 	line("User", r.User)
 	line("Node", r.Node)
+	if t := r.Spec.App; t != nil {
+		line("App", fmt.Sprintf("%s, version %d", t.Template, t.Version))
+	}
 	line("Image", r.Spec.Image)
 	line("Command", strings.Join(r.Spec.Command, " "))
-	line("Reserved", fmt.Sprintf("%g CPUs, %s", r.Spec.CPUs, r.Spec.Memory.Human()))
+	line("Reserved", fmt.Sprintf("%g CPUs, %s, %s of disk", r.Spec.CPUs, r.Spec.Memory.Human(), r.Spec.Disk.Human()))
+	if r.Spec.Workspace != "" {
+		line("Workspace", r.Spec.Workspace+" at "+r.Spec.WorkspacePath)
+	}
+	if t := r.Spec.App; t != nil && t.IdleAfter > 0 {
+		line("Stops when unused for", t.IdleAfter)
+	}
+	if r.LockedBy != "" {
+		line("Locked by", r.LockedBy)
+	}
+	if r.Spec.TimeLimit > 0 {
+		line("Time limit", r.Spec.TimeLimit)
+	}
+	if r.Spec.OnNodeLoss == api.Rerun {
+		line("If its node is lost", "start again elsewhere")
+	}
+	if r.Attempt > 1 {
+		line("Attempt", r.Attempt)
+	}
+	if o := r.Outputs; o != nil {
+		s := "being copied from the node"
+		if o.State == "ready" {
+			s = fmt.Sprintf("%d files, %s", o.Files, o.Size.Human())
+		}
+		if o.Note != "" {
+			s += "; " + o.Note
+		}
+		line("Outputs", s)
+	}
+	if w := r.Waiting; w != nil && w.Position > 0 {
+		line("Place in line", w.Position)
+		if w.StartsBy != nil {
+			line("Starts by", w.StartsBy.Local().Format(time.DateTime)+" at the latest, if nothing changes")
+		}
+		for _, v := range w.Nodes {
+			line("  "+v.Node, v.Why)
+		}
+	}
 	when("Created", &r.CreatedAt)
 	when("Assigned", r.AssignedAt)
 	when("Started", r.StartedAt)
+	if r.App != nil {
+		when("Ready", r.App.ReadyAt)
+		when("Stops unless used", r.App.StopsAt)
+	}
 	when("Finished", r.FinishedAt)
 	return w.Flush()
 }
@@ -547,18 +713,35 @@ func (a *app) nodes(ctx context.Context, args []string) error {
 	if err := c.call(ctx, "GET", "/nodes", nil, &ns); err != nil {
 		return err
 	}
-	return a.table("NODE\tNAME\tSTATE\tRUNS\tCPUS\tMEMORY\tPLATFORM\tLAST SEEN", func(row func(...any)) {
+	if err := a.table("NAME\tSTATE\tRUNS\tCPUS USED\tMEMORY USED\tDISK USED\tPLATFORM\tLAST SEEN", func(row func(...any)) {
 		for _, n := range ns {
-			state, seen, platform := "offline", "never", ""
-			if n.Online {
-				state = "online"
+			state, seen, platform := string(n.State), "never", ""
+			if n.State == api.NodeProblem {
+				state += ": " + n.Reason
 			}
 			if n.LastSeenAt != nil {
 				seen, platform = age(*n.LastSeenAt), n.Info.OS+"/"+n.Info.Arch
 			}
-			row(n.ID, n.Name, state, n.ActiveRuns, n.Info.CPUs, n.Info.Memory.Human(), platform, seen)
+			disk := n.Reserved.Disk.Human()
+			if n.Info.Offer.Disk > 0 {
+				disk += " of " + n.Info.Offer.Disk.Human()
+			}
+			row(n.Name, state, n.ActiveRuns, fmt.Sprintf("%g of %g", n.Reserved.CPUs, n.Info.Offer.CPUs),
+				n.Reserved.Memory.Human()+" of "+n.Info.Offer.Memory.Human(), disk, platform, seen)
 		}
-	})
+	}); err != nil || len(ns) == 0 {
+		return err
+	}
+	var p api.Pool
+	if err := c.call(ctx, "GET", "/pool", nil, &p); err != nil {
+		return err
+	}
+	fmt.Fprintf(a.out, "\nFree in all: %g CPUs, %s. ", p.Free.CPUs, p.Free.Memory.Human())
+	if p.LargestNode != "" {
+		fmt.Fprintf(a.out, "The most one run can get now: %g CPUs and %s, on %s.", p.Largest.CPUs, p.Largest.Memory.Human(), p.LargestNode)
+	}
+	fmt.Fprintf(a.out, "\nWaiting: %d runs.\n", p.Queued)
+	return nil
 }
 
 func (a *app) nodesToken(ctx context.Context, args []string) error {
@@ -580,7 +763,7 @@ func (a *app) nodesToken(ctx context.Context, args []string) error {
 
 func (a *app) nodesRemove(ctx context.Context, args []string) error {
 	fs := a.flags("nodes remove", "[--force] NODE")
-	force := fs.Bool("force", false, "mark its unfinished runs as failed; containers still going there are not stopped")
+	force := fs.Bool("force", false, "even if it has unfinished runs or workspaces. Runs started with --rerun move, the rest are marked failed, and workspaces are given up. Containers and files there stay as they are")
 	pos, err := parse(fs, args, 1)
 	if err != nil {
 		return err

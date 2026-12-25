@@ -2,7 +2,6 @@
 
 This is the design CompuFab is being built to. The [roadmap](roadmap.md) says which parts exist.
 
-
 It is meant for a pool of up to about 100 machines run by one organization, with users who are trusted not to
 attack each other. Larger pools, hostile tenants and workloads that span machines are outside the first release.
 
@@ -61,7 +60,7 @@ The server is a single process. The gateway can move to its own process later, b
 
 ## Connecting a node
 
-1. An operator creates a join token in the portal. It expires quickly and works once.
+1. An administrator creates a join token in the portal or with `cfab nodes token`. It expires quickly and works once.
 2. On the worker, `cfab agent join <server> --token <token>` checks the server against a fingerprint carried in the token.
 3. The agent creates its own private key and sends a signing request. The server's built-in certificate authority
    returns a certificate valid for 90 days, which is renewed over the connection while a month remains.
@@ -76,33 +75,43 @@ Everything between server and worker uses that one connection: assignments, stat
 TLS handshake the usual roles swap. The server sends HTTP/2 requests and the agent answers them. Each browser
 connection to an app becomes one stream, so WebSockets work and a stalled transfer does not hold up the others.
 
-This needs only Go's standard library. Assignments, status and logs work this way today. App traffic has been shown to
-work in a prototype, on one machine; it still has to be tested over slow and unreliable networks.
+This needs only Go's standard library. App traffic still has to be tested over slow and unreliable networks.
 
 A proxy that terminates TLS cannot sit between agents and the server, because the certificates are checked end to
 end. Sites that put one in front of the portal can give agents a separate port.
 
 ## What an owner controls
 
-The offer lives in a file on the worker, for example:
+The offer is a small file on the worker, `offer.json`, which `cfab agent offer`, `pause` and `resume` edit:
 
-```yaml
-offer:
-  cpus: 8
-  memory: 32GiB
-  disk: 200GiB
-  gpus: all
-allow_images: ["registry.example.org/*"]
-allow_mounts: ["/shared/data"]
+```json
+{
+  "cpus": 8,
+  "memory": "32GiB",
+  "disk": "200GiB",
+  "shares": {"home": "/mnt/home/{user}", "lab": "/mnt/lab"},
+  "allow_images": ["registry.example.org/*"]
+}
 ```
 
-- The server can use less than the offer, never more. It cannot change this file.
-- CPU and memory limits apply to all CompuFab containers together, through one Linux control group, as well as to each run.
-- The agent checks every assignment against this policy, even though the server has already done so.
-- `cfab agent pause` stops new work at once. `cfab agent pause --evict` also stops what is running.
+- The server can use less than the offer, never more. It is told what the file says but cannot change it.
+- The agent checks every assignment against the file, even though the server has already done so. It can decline one,
+  which then goes back to the queue.
+- Every run has hard CPU and memory limits, and the agent never accepts more than fits, so all runs together
+  stay within the offer. Lowering the offer leaves runs that have already started alone.
+- Runs can reach only the directories that the offer names as shares, and only when they ask for one.
+- `cfab agent pause` stops new work at once. `cfab agent pause --evict` also stops what is running, even when the
+  server cannot be reached.
+- If the file is missing or has a mistake in it, the machine takes no new work. It never falls back to offering everything.
 
-**Disk is weaker.** Many filesystems cannot enforce a size limit per container. Where that is the case, the agent
-measures usage and stops runs that exceed their limit, so a short overshoot is possible.
+**The limit on disk space is weaker.** Many filesystems cannot enforce a size per container, so the agent measures every
+few seconds what each run has written, with its local workspace, and stops one that exceeds its limit. A fast writer can
+go well past the limit before that. Shared storage and the space that images take are not counted.
+
+Without a number in the offer, the pool may use 80% of the disk space that is free. An agent that itself runs in a container
+may not see the disk that Docker or Podman uses, and then measures its own directory instead; give it a number.
+
+GPUs join the offer when runs can use them.
 
 Sharing a workstation only when its owner is idle comes after the first release. The offer file is where that rule will go.
 
@@ -116,8 +125,8 @@ queued -> assigned -> preparing -> running -> succeeded | failed
 any active state -> unreachable -> back to its real state when the node returns
 ```
 
-An app also has a **ready** flag, set when its readiness check passes. The gateway only serves ready apps. Time spent
-queued, preparing and becoming ready is recorded separately, because each has a different fix.
+An app also has a **ready** flag, set when its readiness check passes. The gateway only serves ready apps. When a run was
+submitted, assigned, started and ready is recorded separately, because each delay has a different fix.
 
 **The server records what should happen; the agent makes it so.** Containers carry their run ID as a label. If the
 agent restarts, it finds them again. If the server restarts, work continues, but app sessions drop until it is back.
@@ -128,7 +137,23 @@ position, so an interrupted copy continues where it stopped.
 
 **When a node disappears**, its runs become unreachable, their routes close and their resources stay reserved. CompuFab
 does not start a second copy by default, because the first may still be running. A job can opt in to
-`on_node_loss: rerun` if repeating it is safe. When the node returns, any superseded copy is stopped.
+`on_node_loss: rerun` if repeating it is safe. It is then put back in the queue once its node has been away for five
+minutes (`--lost-after`), or as soon as the node reports that the container is gone.
+
+Each start of a run has a number, and the agent and its containers are known by run and number together. So a node that
+returns with an old copy cannot be confused with the new one: the old copy is stopped and deleted. If the node returns
+before a second copy has started, the first simply continues. A run that loses three nodes is given up, in case it
+is the cause.
+
+A run can have a **time limit**, which the agent enforces.
+
+**An app that nobody uses** is stopped, for JupyterLab after two hours by default. The portal warns on every page before
+that, and a click there keeps the app going. Opening an app, sending it something and WebSocket messages count as use. So
+does an app that is computing. Pages that merely refresh themselves do not. Some pages also save something every few
+seconds by themselves, so a template can name paths that do not count.
+
+A run can be **locked**, which keeps people and the idle limit from stopping it until it is unlocked. Its own time
+limit and the owner of its machine still can.
 
 ## Scheduling
 
@@ -136,29 +161,34 @@ The scheduler first removes nodes that cannot run a request, then picks the full
 keeps large gaps open for large requests.
 
 - **Reservations, not measurements.** A run holds what it asked for until it ends, even when idle.
-- **Order.** Projects using the least of the pool go first, then the oldest request.
-- **No starvation.** Smaller requests may pass a large one only if they do not delay it. This relies on time limits, so
-  a run without one counts as never ending.
-- **Reasons.** Every filter returns why a node was rejected, and the request shows the summary:
+- **Order.** The project using the least of the pool goes first, and within it the person using the least, then the oldest request.
+- **Quotas.** A project can be limited in CPUs, memory and number of runs at once. When one of its runs has to wait for
+  the quota, its later ones wait behind it.
+- **No starvation.** The first request that has to wait for room gets one node held for it. Others may use that node only
+  if their time limit ensures that they are gone in time, or if there is room for both. A run without a time limit counts as never ending.
+- **Reasons.** Every request says what it is waiting for, and why it is not on each node:
 
 ```text
-Waiting for memory: needs 1 GPU and 32 GiB.
-  gpu-01   GPU free, 12 GiB of memory available
-  gpu-02   GPU in use
-  4 nodes  no GPU
+Reason         first in line for capacity: needs 2 CPUs and 1 GiB. lab-1 is being kept for it and has 0.5 CPUs and 1.5 GiB free so far
+Place in line  1
+  desk-3       too small: offers 1 CPU and 1 GiB
+  lab-1        0.5 CPUs and 1.5 GiB free
+  lab-2        0.5 CPUs and 2 GiB free
 ```
 
 A request that no node could ever satisfy is refused when it is submitted, with the same explanation. The portal
-shows both the pool's total free capacity and the largest single request that would fit now.
+shows both the pool's total free capacity and the most that one run could get now.
+
+A **drained** node takes no new work and waits for what it has, for as long as that takes.
 
 ## Opening an app
 
 Each session needs its own web origin, because the browser then stops app code from acting as the portal's user.
-There are two ways to provide one:
+There are two ways to provide one, `--app-ports` and `--app-domain`:
 
-| | Ports (default) | Hostnames (optional) |
+| | Ports (default, 8500-8599) | Hostnames (optional) |
 |---|---|---|
-| Address | `https://fab.example.org:8512` | `https://r7k2m9.apps.fab.example.org` |
+| Address | `https://fab.example.org:8512` | `https://r7k2m9x4aq.apps.fab.example.org` |
 | DNS | The portal's own name | Plus one wildcard record |
 | Certificate | An ordinary one | A wildcard one |
 | Firewall | A range of ports open to users, on the server only | Nothing extra |
@@ -167,8 +197,9 @@ There are two ways to provide one:
 Serving apps on a path beside the portal would avoid both, but a malicious notebook could then act as whoever opened
 it, and many apps do not work under a path.
 
-1. The user selects **Open**. The portal checks access and issues a ticket that works once and expires in seconds.
-2. The browser takes the ticket to the session's address and exchanges it for a session cookie.
+1. The user selects **Open**. The portal checks access and issues a ticket that works once and expires after a minute.
+2. The browser takes the ticket to the session's address and exchanges it for a session cookie. In port mode only the
+   browser that asked for the ticket can do that.
 3. The gateway checks access on each request, removes CompuFab's cookies and forwards the rest through the tunnel.
 4. When the run stops or access is withdrawn, open connections are closed, including WebSockets.
 
@@ -177,14 +208,23 @@ Browsers share cookies between ports on the same host, so port mode needs extra 
 - The portal accepts changes only from its own origin, whatever cookies a request carries.
 - Apps cannot set or read CompuFab's cookies.
 - Apps cannot install service workers, which could outlive the session and take over the next one on that port.
-- A port rests before it is reused, and its stored browser data is cleared first.
+- The port that has been unused for longest is taken next, and what an earlier app stored in the browser is cleared first.
 
 A user only opens their own sessions, built from approved templates, so shared cookies are an acceptable default.
 Sites with less trusted templates should use hostnames.
 
-The agent connects to the app from inside the container's own network, so the app's port is not published on the worker.
-This matters on shared workstations, where another local user could otherwise reach it. It still needs proving with
-both Docker and Podman; the fallback is a loopback port plus a secret for each session.
+The app's port is not published on the worker, where another local user could otherwise reach it. The agent copies its own
+program into the container and runs it there as a small relay, which connects to the app inside the container's own
+network. So an app can listen on its loopback address only and needs no login of its own. This works with Docker and Podman,
+and needs an agent that runs on Linux and was built without shared libraries, with `CGO_ENABLED=0`. An agent that cannot
+do this says so, and gets no apps.
+
+### Templates
+
+People launch apps only from templates, which administrators keep in the portal or with `cfab templates`. A template
+names the image and command, the port, the path to open, the path that answers once the app is ready, where files go,
+and defaults for the rest. Each change makes a new version, and a run records the version it used. A newer CompuFab updates
+the templates that came with it, unless an administrator has changed or removed them.
 
 ## Storage
 
@@ -192,11 +232,25 @@ both Docker and Podman; the fallback is a loopback port plus a secret for each s
 |---|---|---|
 | Scratch | The worker, deleted with the run | Temporary files |
 | Shared workspace | A shared filesystem already mounted on several nodes | Files that should follow the user to any node |
-| Local workspace | One node | Pools with no shared storage. Later runs that use it must go to the same node |
+| Local workspace | One node, in a Docker or Podman volume | Pools with no shared storage. Later runs that use it must go to the same node |
 | Outputs | Copied to the server when a job ends | Results to download |
 
-Operators mount shared filesystems themselves. CompuFab checks which nodes have each one and schedules accordingly.
-Runs that use shared storage run with the user's own numeric user and group IDs, so existing file permissions apply.
+Every run gets an empty directory, `/outputs` unless it asks for another, whose files are kept when it ends, also when it
+fails. The server copies them before the container is deleted. It keeps only plain files and directories, up to 10 GiB per
+run, and always sends them as downloads, so that nothing a job wrote can act as part of the portal. Nothing deletes
+old outputs or logs yet.
+
+Apps use the workspace `main` unless the user chooses another; it is made on first use. **A local workspace is not
+backed up.** While its machine is away, runs that need it wait, and if the machine is lost, so are the files.
+
+Operators mount shared filesystems themselves, and each machine's owner names them in the offer. Nodes that use the
+same name are taken to have the same storage. CompuFab checks which nodes have each one and schedules accordingly. Runs
+that use shared storage run with the user's own numeric user and group IDs, so existing file permissions apply. An
+administrator enters those IDs, with `cfab users identity` or in the portal, and nobody can use shared storage without
+them. User ID 0 is not possible.
+
+Where SELinux is enforced, containers can read a shared directory only if its label allows it. CompuFab does not relabel
+other people's files. For network filesystems there is usually a setting, such as `virt_use_nfs`.
 
 ## GPUs
 
@@ -208,11 +262,21 @@ Dividing a GPU comes later, starting with hardware partitioning (MIG), which kee
 
 ## Access
 
-- **Sign-in:** local accounts to begin with, then any OpenID Connect provider.
-- **Roles:** operators manage nodes, templates and projects. Members submit runs in their projects.
-- **Sessions are private.** Only the person who started an app can open it. Operators can stop it, but not open it.
+- **Sign-in:** local accounts to begin with, then any OpenID Connect provider. An administrator adds someone and sends
+  them a link that works once and lets them choose a password. `cfab portal` makes such a link for oneself.
+- **Roles:** administrators manage nodes, templates, projects and people. Members submit runs in their projects.
+- **What members see:** their own runs, and the pool's machines and free capacity. Administrators see all runs.
+- **Sessions are private.** Only the person who started an app can open it. Administrators can stop it, but not open it.
+  Whoever administers the machine it runs on could still look inside.
 - **API tokens** are named, expire and are stored only as hashes. A user can have several.
-- **Audit:** sign-ins, launches, stops and changes to nodes, quotas or access are recorded.
+- **Audit:** sign-ins, failed ones too, submitted and stopped runs, and changes to nodes, quotas or access are recorded, in the same
+  transaction as the change itself. The values of a run's variables are not.
+
+The portal is an ordinary client of the API. Its pages may load nothing from elsewhere, show everything that comes from
+jobs or people as plain text, and hold their session in a cookie that scripts and other sites cannot use.
+
+The server's built-in certificate is for agents and the CLI, which know its fingerprint. Browsers do not trust it, so
+give them another with `--cert` and `--key`. Agents keep using the built-in one.
 
 ## Security limits
 
@@ -225,39 +289,47 @@ trusted like any other administrator service. Rootless Podman lowers that risk a
 
 ## API
 
-One JSON API under `/api/v1`, described by an OpenAPI document. The portal and CLI use nothing else.
+One JSON API under `/api/v1`. The portal and CLI use nothing else. An OpenAPI document for it is still to be written.
 
 ```text
-POST   /api/v1/projects/{project}/runs     submit a job or launch an app
+POST   /api/v1/projects/{project}/runs     submit a job
+POST   /api/v1/projects/{project}/apps     launch an app from a template
+GET    /api/v1/runs                        newest first; by project, state, mine=1, apps=1
 GET    /api/v1/runs/{id}                   state, placement, waiting reason
-POST   /api/v1/runs/{id}/stop
+POST   /api/v1/runs/{id}/stop              and extend, lock, unlock
 GET    /api/v1/runs/{id}/logs              plain text; follow=1 continues until the run ends
-GET    /api/v1/runs/{id}/outputs
-GET    /api/v1/templates
+GET    /api/v1/runs/{id}/outputs           the list; add a path for one file
+GET    /api/v1/runs/{id}/outputs.tar       all of them
+GET    /api/v1/templates                   the catalog; add a name for all versions, or to PUT a new one
+GET    /api/v1/workspaces                  one's own, and shared storage
+GET    /api/v1/pool                        what is offered, reserved and free
 GET    /api/v1/nodes
-POST   /api/v1/nodes/{id}/drain
+POST   /api/v1/nodes/{name}/drain          and resume
+GET    /api/v1/projects                    limits, use and members
+GET    /api/v1/users
+GET    /api/v1/audit
 ```
 
 Unknown or misplaced fields are errors, never ignored. Submitting twice with the same idempotency key creates one run.
+`/open/{id}`, outside the API, sends a signed-in browser to its app.
 
 ## Dependencies
 
-Use the standard library unless a package saves significant, risky work. Expected third-party packages:
+Use the standard library unless a package saves significant, risky work.
 
 | Need | Package | Why not write it |
 |---|---|---|
 | Database | A pure-Go SQLite driver | Keeps the binary static and easy to cross-compile |
-| Template files | A YAML parser | Go does not include one |
-| Password hashing | `golang.org/x/crypto` | Never write your own |
-| OpenID Connect | One small client library | Token checking is easy to get wrong |
+| OpenID Connect, later | One small client library | Token checking is easy to get wrong |
 
-So far only the SQLite driver is in use.
+Only the SQLite driver is in use. Passwords are hashed with PBKDF2 from Go's standard library. Files that people edit are
+JSON, so there is no YAML parser.
 
 The agent talks to Docker or Podman over plain HTTP on the local socket, which avoids a large client library. The
 portal is plain JavaScript modules with no build step, to be reconsidered if it outgrows that.
 
 ## Still to decide
 
-- **Who the first users are**, and which job and app they will bring. This decides the first templates.
+- **Who the first users are**, and which job and app they will bring. This decides the next templates.
 - **How long an idle app may hold a GPU.** The proposal is a limit per template, with a warning and an option to extend.
-- **Whether a drained node should stop its runs after a deadline** or wait for them indefinitely.
+- **Whether a drained node should stop its runs after a deadline.** For now it waits for them.

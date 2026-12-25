@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,61 +20,173 @@ type handler func(w http.ResponseWriter, r *http.Request, u user) error
 
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
+	open := func(pattern string, h func(w http.ResponseWriter, r *http.Request) error) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) { s.fail(w, r, h(w, r)) })
+	}
 	handle := func(pattern string, h handler) {
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-			token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-			u, err := s.store.userByToken(token)
-			switch {
-			case !ok || errors.Is(err, errNotFound):
-				err = &api.Error{Status: 401, Message: "log in first: the API token is missing, wrong or expired"}
-			case err == nil:
-				err = h(w, r, u)
+		open(pattern, func(w http.ResponseWriter, r *http.Request) error {
+			u, err := s.identify(r)
+			if err != nil {
+				return err
 			}
-			s.fail(w, r, err)
+			return h(w, r, u)
 		})
 	}
-	admin := func(h handler) handler {
-		return func(w http.ResponseWriter, r *http.Request, u user) error {
-			if u.Role != "admin" {
+	admin := func(pattern string, h handler) {
+		handle(pattern, func(w http.ResponseWriter, r *http.Request, u user) error {
+			if u.Role != api.Admin {
 				return &api.Error{Status: 403, Message: "only an administrator can do this"}
 			}
 			return h(w, r, u)
-		}
+		})
 	}
 
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok\n") })
-	mux.HandleFunc("POST /api/v1/enroll", func(w http.ResponseWriter, r *http.Request) { s.fail(w, r, s.enroll(w, r)) })
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		s.fail(w, r, &api.Error{Status: 404, Message: "no such address"})
+	open("GET /healthz", func(w http.ResponseWriter, r *http.Request) error {
+		io.WriteString(w, "ok\n")
+		return nil
+	})
+	open("/api/", func(w http.ResponseWriter, r *http.Request) error {
+		return &api.Error{Status: 404, Message: "no such address"}
+	})
+	mux.Handle("/", portal())
+	open("POST /api/v1/enroll", s.enroll)
+	open("POST /api/v1/sign-in", s.signIn)
+	handle("POST /api/v1/sign-out", s.signOut)
+	handle("GET /api/v1/server", func(w http.ResponseWriter, r *http.Request, u user) error {
+		return send(w, 200, api.ServerInfo{Version: s.Version, Fingerprint: s.ca.Fingerprint()})
 	})
 
-	handle("GET /api/v1/whoami", func(w http.ResponseWriter, r *http.Request, u user) error { return send(w, 200, u.User) })
+	handle("GET /api/v1/whoami", func(w http.ResponseWriter, r *http.Request, u user) error {
+		x, err := s.store.user(u.Name)
+		if err != nil {
+			return err
+		}
+		return send(w, 200, api.Me{User: x, ChoosePassword: u.mayReset || !x.Password})
+	})
+	handle("POST /api/v1/me/password", s.changePassword)
+	handle("POST /api/v1/me/code", func(w http.ResponseWriter, r *http.Request, u user) error {
+		c, err := s.store.newCode(u.actor(), u.Name, false, portalLifetime)
+		if err != nil {
+			return err
+		}
+		return send(w, 201, c)
+	})
+	handle("GET /api/v1/me/tokens", func(w http.ResponseWriter, r *http.Request, u user) error {
+		ts, err := s.store.tokens(u.id)
+		if err != nil {
+			return err
+		}
+		return send(w, 200, ts)
+	})
+	handle("POST /api/v1/me/tokens", s.addToken)
+	handle("DELETE /api/v1/me/tokens/{id}", func(w http.ResponseWriter, r *http.Request, u user) error {
+		if err := s.store.revokeToken(u.actor(), u.id, r.PathValue("id")); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	})
+
+	admin("GET /api/v1/users", func(w http.ResponseWriter, r *http.Request, u user) error {
+		us, err := s.store.users(`ORDER BY name`)
+		if err != nil {
+			return err
+		}
+		return send(w, 200, us)
+	})
+	admin("POST /api/v1/users", s.addUser)
+	admin("PATCH /api/v1/users/{name}", s.changeUser)
+	admin("POST /api/v1/users/{name}/code", func(w http.ResponseWriter, r *http.Request, u user) error {
+		c, err := s.store.newCode(u.actor(), r.PathValue("name"), true, inviteLifetime)
+		if err != nil {
+			return err
+		}
+		return send(w, 201, c)
+	})
+
+	handle("GET /api/v1/projects", s.listProjects)
+	admin("POST /api/v1/projects", s.addProject)
+	admin("PUT /api/v1/projects/{project}/quota", s.changeQuota)
+	admin("PUT /api/v1/projects/{project}/members/{user}", s.setMember(true))
+	admin("DELETE /api/v1/projects/{project}/members/{user}", s.setMember(false))
+
+	handle("GET /api/v1/templates", s.listTemplates)
+	handle("GET /api/v1/templates/{name}", s.templateHistory)
+	admin("PUT /api/v1/templates/{name}", s.saveTemplate)
+	admin("DELETE /api/v1/templates/{name}", s.retireTemplate)
+	handle("GET /api/v1/workspaces", s.listWorkspaces)
+	handle("POST /api/v1/workspaces", s.addWorkspace)
+	handle("DELETE /api/v1/workspaces/{name}", s.deleteWorkspace)
+	mux.HandleFunc("GET /open/{id}", s.openApp)
+
 	handle("POST /api/v1/projects/{project}/runs", s.submit)
+	handle("POST /api/v1/projects/{project}/apps", s.launch)
 	handle("GET /api/v1/runs", s.listRuns)
 	handle("GET /api/v1/runs/{id}", func(w http.ResponseWriter, r *http.Request, u user) error {
 		x, err := s.runFor(u, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
-		return send(w, 200, s.view(x))
+		return send(w, 200, s.explain(x))
 	})
 	handle("POST /api/v1/runs/{id}/stop", s.stopRun)
+	handle("POST /api/v1/runs/{id}/extend", s.extend)
+	handle("POST /api/v1/runs/{id}/lock", s.lockRun(true))
+	handle("POST /api/v1/runs/{id}/unlock", s.lockRun(false))
 	handle("GET /api/v1/runs/{id}/logs", s.logs)
-	handle("GET /api/v1/nodes", admin(s.listNodes))
-	handle("DELETE /api/v1/nodes/{id}", admin(s.removeNode))
-	handle("POST /api/v1/join-tokens", admin(func(w http.ResponseWriter, r *http.Request, u user) error {
+	handle("GET /api/v1/runs/{id}/outputs", s.listOutputs)
+	handle("GET /api/v1/runs/{id}/outputs.tar", s.outputsTar)
+	handle("GET /api/v1/runs/{id}/outputs/{path...}", s.outputFile)
+
+	handle("GET /api/v1/pool", func(w http.ResponseWriter, r *http.Request, u user) error {
+		p, err := s.pool()
+		if err != nil {
+			return err
+		}
+		return send(w, 200, p)
+	})
+	handle("GET /api/v1/nodes", func(w http.ResponseWriter, r *http.Request, u user) error {
+		nodes, _, err := s.survey()
+		if err != nil {
+			return err
+		}
+		return send(w, 200, nodes)
+	})
+	admin("DELETE /api/v1/nodes/{node}", s.removeNode)
+	admin("POST /api/v1/nodes/{node}/drain", s.drainNode(true))
+	admin("POST /api/v1/nodes/{node}/resume", s.drainNode(false))
+	admin("POST /api/v1/join-tokens", func(w http.ResponseWriter, r *http.Request, u user) error {
 		expires := time.Now().Add(joinLifetime)
-		secret, err := s.store.newJoinSecret(u.id, expires)
+		secret, err := s.store.newJoinSecret(u.actor(), u.id, expires)
 		if err != nil {
 			return err
 		}
 		return send(w, 201, api.JoinToken{Token: s.ca.JoinToken(secret), ExpiresAt: expires.UTC()})
-	}))
+	})
+	admin("GET /api/v1/audit", func(w http.ResponseWriter, r *http.Request, u user) error {
+		before, err := strconv.ParseInt(cmpOr(r.URL.Query().Get("before"), "0"), 10, 64)
+		if err != nil {
+			return &api.FieldError{Field: "before", Message: "must be a sequence number"}
+		}
+		log, err := s.store.auditLog(before, 100)
+		if err != nil {
+			return err
+		}
+		return send(w, 200, log)
+	})
 	return mux
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 func send(w http.ResponseWriter, status int, body any) error {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(body)
 	return nil
@@ -111,12 +224,8 @@ func read(w http.ResponseWriter, r *http.Request, into any) error {
 		return nil
 	}
 	var field *api.FieldError
-	if errors.As(err, &field) {
+	if errors.As(api.Explain(err), &field) {
 		return field
-	}
-	var wrong *json.UnmarshalTypeError
-	if errors.As(err, &wrong) && wrong.Field != "" {
-		return &api.FieldError{Field: wrong.Field, Message: "has the wrong type"}
 	}
 	if name, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
 		return &api.FieldError{Field: strings.Trim(name, `"`), Message: "is not a known field"}
@@ -142,7 +251,7 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return &api.FieldError{Field: "csr", Message: err.Error()}
 	}
-	switch err := s.store.enroll(secret, id, req.Name); {
+	switch err := s.store.enroll(remoteAddress(r), secret, id, req.Name); {
 	case errors.Is(err, errNotFound):
 		return &api.Error{Status: 403, Message: "the join token is wrong, expired or already used"}
 	case errors.Is(err, errNameTaken):
@@ -159,56 +268,86 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u user) error {
 	if err := read(w, r, &spec); err != nil {
 		return err
 	}
+	if spec.App != nil {
+		return &api.FieldError{Field: "app", Message: "cannot be set here; launch an app from the catalog instead"}
+	}
+	return s.enqueue(w, r, u, spec)
+}
+
+// enqueue checks a run and puts it into the queue of the project in the path.
+func (s *Server) enqueue(w http.ResponseWriter, r *http.Request, u user, spec api.RunSpec) error {
 	if err := spec.Normalize(); err != nil {
 		return err
+	}
+	// Others' projects look as if they do not exist.
+	project := r.PathValue("project")
+	quota, err := s.store.quota(project)
+	if err == nil && u.Role != api.Admin {
+		if ok, memberErr := s.store.isMember(project, u.id); memberErr != nil {
+			return memberErr
+		} else if !ok {
+			err = errNotFound
+		}
+	}
+	if errors.Is(err, errNotFound) {
+		return &api.Error{Status: 404, Message: "you have no project named " + project}
+	} else if err != nil {
+		return err
+	}
+	x := run{Run: api.Run{Spec: spec}}
+	if x.workspaceID, x.workspaceNode, err = s.findWorkspace(u, spec.Workspace); err != nil {
+		return err
+	}
+	if why, err := s.impossibleNow(x, quota); err != nil {
+		return err
+	} else if why != "" {
+		return &api.Error{Status: 400, Message: why}
 	}
 	key := r.Header.Get("Idempotency-Key")
 	if len(key) > 200 {
 		return &api.Error{Status: 400, Message: "the Idempotency-Key is too long"}
 	}
-	id, created, err := s.store.submit(u.id, r.PathValue("project"), key, spec)
-	if errors.Is(err, errNoProject) {
-		return &api.Error{Status: 404, Message: err.Error()}
+	id, created, err := s.store.submit(u.actor(), u.id, project, key, x.workspaceID, spec)
+	if errors.Is(err, errQueueFull) {
+		return &api.Error{Status: 429, Message: err.Error()}
 	} else if err != nil {
 		return err
 	}
 	s.place()
-	x, err := s.store.run(id)
-	if err != nil {
+	if x, err = s.store.run(id); err != nil {
 		return err
 	}
 	status := 200
 	if created {
 		status = 201
 	}
-	return send(w, status, s.view(x))
+	return send(w, status, s.explain(x))
 }
 
 // runFor finds a run the user may see. Others look as if they do not exist.
 func (s *Server) runFor(u user, id string) (run, error) {
 	x, err := s.store.run(id)
-	if err == nil && u.Role != "admin" && x.User != u.Name {
+	if err == nil && u.Role != api.Admin && x.User != u.Name {
 		return run{}, errNotFound
 	}
 	return x, err
 }
 
-// view adds the states that depend on what is happening now.
-func (s *Server) view(x run) api.Run {
-	if x.State.Final() || x.State == api.Queued {
-		return x.Run
-	}
-	if !s.online(x.nodeID) {
-		x.State = api.Unreachable
-		x.Reason = "its node is not connected; the run may still be going"
-	} else if x.stopRequested {
-		x.State = api.Stopping
-	}
-	return x.Run
-}
-
+// listRuns returns the newest runs first. It can be narrowed with project,
+// state (queued, active, unfinished for both of those, or finished), mine=1,
+// apps=1, and before=RUN for more.
 func (s *Server) listRuns(w http.ResponseWriter, r *http.Request, u user) error {
-	rows, err := s.store.runs(`WHERE (? OR u.name = ?) ORDER BY r.seq DESC LIMIT 100`, u.Role == "admin", u.Name)
+	q := r.URL.Query()
+	where := map[string]string{"": "1", "queued": "r.state = 'queued'", "active": "r." + placed, "unfinished": "r." + active, "finished": "NOT r." + active}[q.Get("state")]
+	if where == "" {
+		return &api.FieldError{Field: "state", Message: "must be queued, active, unfinished or finished"}
+	}
+	if q.Get("apps") == "1" {
+		where += " AND json_extract(r.spec, '$.app') IS NOT NULL"
+	}
+	rows, err := s.store.runs(`WHERE (? OR u.name = ?) AND (? = '' OR p.name = ?)
+		AND (? = '' OR r.seq < (SELECT seq FROM runs WHERE id = ?)) AND `+where+` ORDER BY r.seq DESC LIMIT 100`,
+		u.Role == api.Admin && q.Get("mine") != "1", u.Name, q.Get("project"), q.Get("project"), q.Get("before"), q.Get("before"))
 	if err != nil {
 		return err
 	}
@@ -224,7 +363,9 @@ func (s *Server) stopRun(w http.ResponseWriter, r *http.Request, u user) error {
 	if err != nil {
 		return err
 	}
-	if err := s.store.requestStop(x.ID); err != nil {
+	if err := s.store.requestStop(u.actor(), x.ID, ""); errors.Is(err, errLocked) {
+		return &api.Error{Status: 409, Message: err.Error()}
+	} else if err != nil {
 		return err
 	}
 	if n := s.session(x.nodeID); n != nil {
@@ -237,8 +378,12 @@ func (s *Server) stopRun(w http.ResponseWriter, r *http.Request, u user) error {
 	return send(w, 202, s.view(x))
 }
 
+// restarted separates the output of one attempt from the next.
+const restarted = "\n[CompuFab: the node was lost. The run started again from here]\n"
+
 // logs sends the log as plain text. With ?follow=1 it continues until the run
-// has ended and its log is complete.
+// has ended and its log is complete. The logs of earlier attempts come first
+// and no longer change, so a client can always continue by position.
 func (s *Server) logs(w http.ResponseWriter, r *http.Request, u user) error {
 	x, err := s.runFor(u, r.PathValue("id"))
 	if err != nil {
@@ -255,11 +400,11 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request, u user) error {
 			f.Close()
 		}
 	}()
-	for {
+	for attempt := 1; ; {
 		// Check for the end before reading, or the last lines could be missed.
-		complete := x.State.Final() && x.logsDone
+		complete, old := x.State.Final() && x.logsDone, attempt < x.Attempt
 		if f == nil {
-			if f, err = os.Open(s.logPath(x.ID)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if f, err = os.Open(s.logPath(api.AssignmentID(x.ID, attempt))); err != nil && !errors.Is(err, os.ErrNotExist) {
 				s.log.Error("reading a log", "run", x.ID, "error", err)
 				return nil
 			} else if err != nil {
@@ -272,6 +417,15 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request, u user) error {
 			} else if n > 0 {
 				rc.Flush()
 			}
+		}
+		if old {
+			if f != nil {
+				io.WriteString(w, restarted)
+				f.Close()
+				f = nil
+			}
+			attempt++
+			continue
 		}
 		if complete || !follow {
 			return nil
@@ -289,21 +443,28 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request, u user) error {
 	}
 }
 
-func (s *Server) listNodes(w http.ResponseWriter, r *http.Request, u user) error {
-	nodes, err := s.store.nodes()
-	if err != nil {
-		return err
+func (s *Server) drainNode(on bool) handler {
+	return func(w http.ResponseWriter, r *http.Request, u user) error {
+		id, name, err := s.store.nodeRef(r.PathValue("node"))
+		if err != nil {
+			return err
+		}
+		if err := s.store.drain(u.actor(), id, name, on); err != nil {
+			return err
+		}
+		s.place()
+		w.WriteHeader(http.StatusNoContent)
+		return nil
 	}
-	for i := range nodes {
-		nodes[i].Online = s.online(nodes[i].ID)
-	}
-	return send(w, 200, nodes)
 }
 
 func (s *Server) removeNode(w http.ResponseWriter, r *http.Request, u user) error {
-	id := r.PathValue("id")
-	err := s.store.removeNode(id, r.URL.Query().Get("force") == "1")
-	if errors.Is(err, errNodeBusy) {
+	id, name, err := s.store.nodeRef(r.PathValue("node"))
+	if err != nil {
+		return err
+	}
+	err = s.store.removeNode(u.actor(), id, name, r.URL.Query().Get("force") == "1")
+	if errors.As(err, new(*errNodeBusy)) {
 		return &api.Error{Status: 409, Message: err.Error()}
 	} else if err != nil {
 		return err
@@ -311,6 +472,7 @@ func (s *Server) removeNode(w http.ResponseWriter, r *http.Request, u user) erro
 	if x := s.session(id); x != nil {
 		x.peer.Close()
 	}
+	s.place()
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

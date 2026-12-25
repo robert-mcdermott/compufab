@@ -3,6 +3,7 @@
 package container
 
 import (
+	"archive/tar"
 	"bufio"
 	"bytes"
 	"context"
@@ -15,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -70,9 +72,10 @@ func hasStatus(err error, status int) bool {
 func NotFound(err error) bool { return hasStatus(err, http.StatusNotFound) }
 func Conflict(err error) bool { return hasStatus(err, http.StatusConflict) }
 
+// call sends body as JSON, or as it is if it is a reader.
 func (c *Client) call(ctx context.Context, method, path string, q url.Values, body any) (*http.Response, error) {
-	var rd io.Reader
-	if body != nil {
+	rd, raw := body.(io.Reader)
+	if body != nil && !raw {
 		b, err := json.Marshal(body)
 		if err != nil {
 			return nil, err
@@ -83,7 +86,9 @@ func (c *Client) call(ctx context.Context, method, path string, q url.Values, bo
 	if err != nil {
 		return nil, err
 	}
-	if body != nil {
+	if raw {
+		req.Header.Set("Content-Type", "application/x-tar")
+	} else if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := c.hc.Do(req)
@@ -126,6 +131,16 @@ type Info struct {
 	Architecture    string
 	ServerVersion   string
 	OperatingSystem string
+	DockerRootDir   string // Where images and containers are kept, also with Podman.
+	SecurityOptions []string
+}
+
+// OwnIDs reports whether user IDs mean the same in containers as outside. They
+// do not when the runtime runs without root or shifts them on purpose.
+func (i Info) OwnIDs() bool {
+	return !slices.ContainsFunc(i.SecurityOptions, func(s string) bool {
+		return strings.Contains(s, "name=rootless") || strings.Contains(s, "name=userns")
+	})
 }
 
 func (c *Client) Info(ctx context.Context) (Info, error) {
@@ -190,6 +205,16 @@ type Config struct {
 	Labels    map[string]string
 	MilliCPUs int64
 	Memory    int64
+	User      string // "UID:GID", or empty for the image's own.
+	Groups    []string
+	Mounts    []Mount
+}
+
+// Mount puts a volume, or a directory of the machine, into a container.
+type Mount struct {
+	Type   string // "volume" or "bind".
+	Source string // A volume's name, or a path that must exist.
+	Target string
 }
 
 func (c *Client) Create(ctx context.Context, cfg Config) error {
@@ -200,9 +225,15 @@ func (c *Client) Create(ctx context.Context, cfg Config) error {
 			"Memory":   cfg.Memory, "MemorySwap": cfg.Memory, // No extra swap.
 			"SecurityOpt": []string{"no-new-privileges"},
 			"PidsLimit":   4096,
-			// Keep complete logs in one file until the server has them.
-			"LogConfig": map[string]any{"Type": "json-file"},
+			// Keep complete logs in one file until the server has them. The
+			// server stops reading long before this limit, which only keeps
+			// a talkative run from filling the disk.
+			"LogConfig": map[string]any{"Type": "json-file", "Config": map[string]string{"max-size": "256m"}},
+			"GroupAdd":  cfg.Groups, "Mounts": cfg.Mounts,
 		},
+	}
+	if cfg.User != "" {
+		body["User"] = cfg.User
 	}
 	if len(cfg.Command) > 0 {
 		body["Cmd"] = cfg.Command
@@ -262,6 +293,140 @@ func (c *Client) List(ctx context.Context, label string) ([]map[string]string, e
 	return out, err
 }
 
+// File is something to put into a container: a directory if Data is nil.
+type File struct {
+	Path     string
+	Mode     int64
+	UID, GID int
+	Data     []byte
+}
+
+// Put creates files in a container that has not started. It works for images
+// without a shell. A directory that exists takes on the given mode and owner.
+func (c *Client) Put(ctx context.Context, name string, files ...File) error {
+	var b bytes.Buffer
+	w := tar.NewWriter(&b)
+	for _, f := range files {
+		h := &tar.Header{Typeflag: tar.TypeReg, Name: strings.TrimPrefix(f.Path, "/"), Mode: f.Mode, Uid: f.UID, Gid: f.GID,
+			Size: int64(len(f.Data)), ModTime: time.Now()}
+		if f.Data == nil {
+			h.Typeflag, h.Name = tar.TypeDir, h.Name+"/"
+		}
+		if err := w.WriteHeader(h); err != nil {
+			return err
+		}
+		if _, err := w.Write(f.Data); err != nil {
+			return err
+		}
+	}
+	if err := w.Close(); err != nil {
+		return err
+	}
+	return c.do(ctx, "PUT", "/containers/"+name+"/archive", url.Values{"path": {"/"}}, &b, nil)
+}
+
+// Exec starts another program in a running container and connects to its input
+// and output. What it writes as errors is lost. Closing the connection closes
+// its input.
+func (c *Client) Exec(ctx context.Context, name string, command ...string) (io.ReadWriteCloser, error) {
+	var x struct{ ID string }
+	if err := c.do(ctx, "POST", "/containers/"+name+"/exec", nil, map[string]any{
+		"AttachStdin": true, "AttachStdout": true, "AttachStderr": true, "Cmd": command}, &x); err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", "http://runtime/exec/"+x.ID+"/start", strings.NewReader(`{"Detach":false,"Tty":false}`))
+	if err != nil {
+		return nil, err
+	}
+	req.Header = http.Header{"Content-Type": {"application/json"}, "Connection": {"Upgrade"}, "Upgrade": {"tcp"}}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("container runtime at %s: %w", c.socket, err)
+	}
+	conn, ok := resp.Body.(io.ReadWriteCloser)
+	if resp.StatusCode != http.StatusSwitchingProtocols || !ok {
+		defer resp.Body.Close()
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+		return nil, &Error{resp.StatusCode, "could not start a program in the container: " + strings.TrimSpace(string(msg))}
+	}
+	return &attached{demux{src: bufio.NewReader(conn), only: 1, close: conn.Close}, conn}, nil
+}
+
+type attached struct {
+	demux
+	io.Writer
+}
+
+// DiskUsed is how many bytes a container has written, outside its volumes. It
+// also returns their names, which include those that its image asks for.
+func (c *Client) DiskUsed(ctx context.Context, name string) (written int64, volumes []string, err error) {
+	var r struct {
+		SizeRw int64
+		Mounts []struct{ Type, Name string }
+	}
+	err = c.do(ctx, "GET", "/containers/"+name+"/json", url.Values{"size": {"1"}}, nil, &r)
+	for _, m := range r.Mounts {
+		if m.Type == "volume" {
+			volumes = append(volumes, m.Name)
+		}
+	}
+	return r.SizeRw, volumes, err
+}
+
+// CPUUsed is how much processor time a container has used since it started.
+func (c *Client) CPUUsed(ctx context.Context, name string) (time.Duration, error) {
+	var r struct {
+		CPU struct {
+			Usage struct {
+				Total uint64 `json:"total_usage"`
+			} `json:"cpu_usage"`
+		} `json:"cpu_stats"`
+	}
+	err := c.do(ctx, "GET", "/containers/"+name+"/stats", url.Values{"stream": {"false"}, "one-shot": {"true"}}, nil, &r)
+	return time.Duration(r.CPU.Usage.Total), err
+}
+
+// MakeVolume creates a volume. It does nothing if there is one by that name.
+func (c *Client) MakeVolume(ctx context.Context, name string, labels map[string]string) error {
+	return c.do(ctx, "POST", "/volumes/create", nil, map[string]any{"Name": name, "Labels": labels}, nil)
+}
+
+// RemoveVolume deletes a volume and everything in it.
+func (c *Client) RemoveVolume(ctx context.Context, name string) error {
+	err := c.do(ctx, "DELETE", "/volumes/"+name, nil, nil, nil)
+	if NotFound(err) {
+		return nil
+	}
+	return err
+}
+
+// VolumeSizes is how many bytes each volume holds.
+func (c *Client) VolumeSizes(ctx context.Context) (map[string]int64, error) {
+	var r struct {
+		Volumes []struct {
+			Name      string
+			UsageData *struct{ Size int64 }
+		}
+	}
+	err := c.do(ctx, "GET", "/system/df", url.Values{"type": {"volume"}}, nil, &r)
+	out := map[string]int64{}
+	for _, v := range r.Volumes {
+		if v.UsageData != nil {
+			out[v.Name] = v.UsageData.Size
+		}
+	}
+	return out, err
+}
+
+// CopyOut returns a directory of the container as a tar archive.
+func (c *Client) CopyOut(ctx context.Context, name, dir string) (io.ReadCloser, error) {
+	resp, err := c.call(ctx, "GET", "/containers/"+name+"/archive", url.Values{"path": {dir}}, nil)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Body, nil
+}
+
 // Logs returns everything the container has written so far, from its first
 // byte. Output and errors are merged in order.
 func (c *Client) Logs(ctx context.Context, name string) (io.ReadCloser, error) {
@@ -276,6 +441,7 @@ func (c *Client) Logs(ctx context.Context, name string) (io.ReadCloser, error) {
 type demux struct {
 	src   *bufio.Reader
 	left  uint32
+	only  byte // Keep only this kind of output: 1 is normal, 2 is errors, 0 means both.
 	close func() error
 }
 
@@ -286,6 +452,12 @@ func (d *demux) Read(p []byte) (int, error) {
 			return 0, err // A clean end is io.EOF; a torn header is not.
 		}
 		d.left = binary.BigEndian.Uint32(h[4:])
+		if d.only != 0 && h[0] != d.only {
+			if _, err := io.CopyN(io.Discard, d.src, int64(d.left)); err != nil {
+				return 0, err
+			}
+			d.left = 0
+		}
 	}
 	if uint32(len(p)) > d.left {
 		p = p[:d.left]

@@ -1,0 +1,354 @@
+package server
+
+import (
+	"errors"
+	"net"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"compufab/internal/api"
+)
+
+// This file is the part of the API about people, projects and signing in.
+
+// The __Host- prefix makes browsers refuse the cookie unless it is Secure
+// and belongs to exactly this host.
+const cookieName = "__Host-cfab"
+
+var errSignIn = &api.Error{Status: 401, Message: "sign in first: the session or API token is missing, wrong or expired"}
+
+func remoteAddress(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// identify finds out who is asking. A request that relies on a cookie must
+// come from the portal itself, because browsers attach cookies to requests
+// that other sites make too.
+func (s *Server) identify(r *http.Request) (u user, err error) {
+	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+		u, err = s.store.userByToken(token)
+	} else if c, cookieErr := r.Cookie(cookieName); cookieErr == nil {
+		if err := http.NewCrossOriginProtection().Check(r); err != nil {
+			return u, &api.Error{Status: 403, Message: "refused, because another website sent this request"}
+		}
+		u, err = s.store.userBySession(c.Value)
+	} else {
+		return u, errSignIn
+	}
+	if errors.Is(err, errNotFound) {
+		return u, errSignIn
+	}
+	u.address = remoteAddress(r)
+	return u, err
+}
+
+func setCookie(w http.ResponseWriter, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: value, Path: "/", MaxAge: maxAge,
+		Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+}
+
+// throttle slows down guessing. It counts recent failures per name and
+// address, and limits how many passwords are checked at once.
+type throttle struct {
+	mu    sync.Mutex
+	fails map[string][]time.Time
+	busy  chan struct{}
+}
+
+const maxFails, failWindow = 10, 15 * time.Minute
+
+func (t *throttle) allow(key string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.fails[key] = slices.DeleteFunc(t.fails[key], func(at time.Time) bool { return time.Since(at) > failWindow })
+	if len(t.fails[key]) == 0 {
+		delete(t.fails, key)
+	}
+	return len(t.fails[key]) < maxFails
+}
+
+func (t *throttle) failed(key string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if len(t.fails) > 10_000 { // Someone is trying many names. Start over rather than grow.
+		clear(t.fails)
+	}
+	t.fails[key] = append(t.fails[key], time.Now())
+}
+
+// check compares a password without revealing whether the user exists.
+func (s *Server) checkPassword(name, password string) (bool, error) {
+	entry, err := s.store.passwordEntryFor(name)
+	if err != nil {
+		return false, err
+	}
+	s.signIns.busy <- struct{}{}
+	defer func() { <-s.signIns.busy }()
+	if entry == "" {
+		passwordEntry(password, make([]byte, 16), passwordRounds) // Take as long as a real check.
+		return false, nil
+	}
+	return passwordMatches(entry, password), nil
+}
+
+func (s *Server) signIn(w http.ResponseWriter, r *http.Request) error {
+	if err := http.NewCrossOriginProtection().Check(r); err != nil {
+		return &api.Error{Status: 403, Message: "refused, because another website sent this request"}
+	}
+	var req api.SignIn
+	if err := read(w, r, &req); err != nil {
+		return err
+	}
+	if len(req.Password) > 1024 || len(req.User) > 100 || len(req.TokenName) > 100 {
+		return &api.Error{Status: 400, Message: "too long"}
+	}
+	by := actor{req.User, remoteAddress(r)}
+	how, mayReset := "a password", false
+	key := by.name + "\x00" + by.address
+	if req.Code != "" {
+		key = "\x00" + by.address
+	}
+	if !s.signIns.allow(key) {
+		return &api.Error{Status: 429, Message: "too many failed attempts; try again in 15 minutes"}
+	}
+	if req.Code != "" {
+		name, reset, err := s.store.useCode(req.Code)
+		if errors.Is(err, errNotFound) {
+			s.signIns.failed(key)
+			return &api.Error{Status: 401, Message: "this sign-in link is wrong, expired or already used"}
+		} else if err != nil {
+			return err
+		}
+		by.name, mayReset, how = name, reset, "a sign-in link"
+	} else if ok, err := s.checkPassword(req.User, req.Password); err != nil {
+		return err
+	} else if !ok {
+		s.signIns.failed(key)
+		if err := s.store.noteFailedSignIn(by); err != nil {
+			return err
+		}
+		return &api.Error{Status: 401, Message: "the user name or password is wrong"}
+	}
+	if req.TokenName != "" {
+		t, err := s.store.newToken(by, req.TokenName)
+		if err != nil {
+			return err
+		}
+		return send(w, 201, t)
+	}
+	session, err := s.store.newSession(by, mayReset, how)
+	if err != nil {
+		return err
+	}
+	setCookie(w, session, int(sessionLifetime.Seconds()))
+	u, err := s.store.user(by.name)
+	if err != nil {
+		return err
+	}
+	return send(w, 200, api.Me{User: u, ChoosePassword: mayReset || !u.Password})
+}
+
+func (s *Server) signOut(w http.ResponseWriter, r *http.Request, u user) error {
+	if err := s.store.endSession(u); err != nil {
+		return err
+	}
+	setCookie(w, "", -1)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, u user) error {
+	var req api.PasswordChange
+	if err := read(w, r, &req); err != nil {
+		return err
+	}
+	if n := len([]rune(req.New)); n < 10 || len(req.New) > 1024 {
+		return &api.FieldError{Field: "new", Message: "must have at least 10 characters"}
+	}
+	if u.Password && !u.mayReset {
+		key := u.Name + "\x00" + u.address
+		if !s.signIns.allow(key) {
+			return &api.Error{Status: 429, Message: "too many failed attempts; try again in 15 minutes"}
+		}
+		if ok, err := s.checkPassword(u.Name, req.Current); err != nil {
+			return err
+		} else if !ok {
+			s.signIns.failed(key)
+			return &api.FieldError{Field: "current", Message: "is wrong"}
+		}
+	}
+	entry, err := hashPassword(req.New)
+	if err != nil {
+		return err
+	}
+	if err := s.store.setPassword(u, entry); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) addToken(w http.ResponseWriter, r *http.Request, u user) error {
+	var req api.NewToken
+	if err := read(w, r, &req); err != nil {
+		return err
+	}
+	if req.Name = strings.TrimSpace(req.Name); req.Name == "" || len(req.Name) > 100 {
+		return &api.FieldError{Field: "name", Message: "must be 1 to 100 characters"}
+	}
+	t, err := s.store.newToken(u.actor(), req.Name)
+	if err != nil {
+		return err
+	}
+	return send(w, 201, t)
+}
+
+// Names end up in web addresses and command lines, so keep them plain.
+var plainName = regexp.MustCompile(`^[a-z0-9][a-z0-9._@-]{0,62}$`)
+
+func checkName(name string) error {
+	if !plainName.MatchString(name) {
+		return &api.FieldError{Field: "name", Message: "must be 1 to 63 lowercase letters, digits, or . _ @ -, and start with a letter or digit"}
+	}
+	return nil
+}
+
+func (s *Server) addUser(w http.ResponseWriter, r *http.Request, u user) error {
+	req := api.NewUser{Role: api.Member}
+	if err := read(w, r, &req); err != nil {
+		return err
+	}
+	if err := checkName(req.Name); err != nil {
+		return err
+	}
+	if req.Role != api.Admin && req.Role != api.Member {
+		return &api.FieldError{Field: "role", Message: `must be "member" or "admin"`}
+	}
+	switch err := s.store.addUser(u.actor(), req); {
+	case errors.Is(err, errTaken):
+		return &api.Error{Status: 409, Field: "name", Message: err.Error()}
+	case errors.Is(err, errNotFound):
+		return &api.FieldError{Field: "projects", Message: "one of these does not exist"}
+	case err != nil:
+		return err
+	}
+	c, err := s.store.newCode(u.actor(), req.Name, true, inviteLifetime)
+	if err != nil {
+		return err
+	}
+	return send(w, 201, c)
+}
+
+func (s *Server) changeUser(w http.ResponseWriter, r *http.Request, u user) error {
+	var c api.UserChange
+	if err := read(w, r, &c); err != nil {
+		return err
+	}
+	name := r.PathValue("name")
+	if name == u.Name && (c.Role != nil || c.Disabled != nil) { // This also guarantees that one administrator always remains.
+		return &api.Error{Status: 400, Message: "you cannot change your own role or disable yourself; ask another administrator"}
+	}
+	if c.Role != nil && *c.Role != api.Admin && *c.Role != api.Member {
+		return &api.FieldError{Field: "role", Message: `must be "member" or "admin"`}
+	}
+	if c.Identity != nil && c.Identity.UID != 0 {
+		if err := c.Identity.Check(); err != nil {
+			return err
+		}
+	}
+	if err := s.store.changeUser(u.actor(), name, c); err != nil {
+		return err
+	}
+	x, err := s.store.user(name)
+	if err != nil {
+		return err
+	}
+	return send(w, 200, x)
+}
+
+func (s *Server) listProjects(w http.ResponseWriter, r *http.Request, u user) error {
+	ps, err := s.store.projects(u)
+	if err != nil {
+		return err
+	}
+	rs, err := s.store.runs(`WHERE r.` + active)
+	if err != nil {
+		return err
+	}
+	for i := range ps {
+		p := &ps[i]
+		var used usage
+		for _, x := range rs {
+			if x.Project == p.Name && x.State == api.Queued {
+				p.Queued++
+			} else if x.Project == p.Name {
+				used.add(claimOf(x, time.Now()).need)
+			}
+		}
+		p.Used = api.Quota{CPUs: float64(used.cpus) / 1000, Memory: api.Bytes(used.mem), Runs: used.runs}
+	}
+	return send(w, 200, ps)
+}
+
+func checkQuota(q api.Quota) error {
+	switch {
+	case !(q.CPUs >= 0 && q.CPUs < 1e9):
+		return &api.FieldError{Field: "cpus", Message: "must be 0 for no limit, or more"}
+	case q.Memory < 0:
+		return &api.FieldError{Field: "memory", Message: "must be 0 for no limit, or more"}
+	case q.Runs < 0:
+		return &api.FieldError{Field: "runs", Message: "must be 0 for no limit, or more"}
+	}
+	return nil
+}
+
+func (s *Server) addProject(w http.ResponseWriter, r *http.Request, u user) error {
+	var req api.NewProject
+	if err := read(w, r, &req); err != nil {
+		return err
+	}
+	if err := errors.Join(checkName(req.Name), checkQuota(req.Quota)); err != nil {
+		return err
+	}
+	err := s.store.addProject(u.actor(), req)
+	if errors.Is(err, errTaken) {
+		return &api.Error{Status: 409, Field: "name", Message: err.Error()}
+	} else if err != nil {
+		return err
+	}
+	return send(w, 201, api.Project{Name: req.Name, Quota: req.Quota, Members: []string{}})
+}
+
+func (s *Server) changeQuota(w http.ResponseWriter, r *http.Request, u user) error {
+	var q api.Quota
+	if err := read(w, r, &q); err != nil {
+		return err
+	}
+	if err := checkQuota(q); err != nil {
+		return err
+	}
+	if err := s.store.setQuota(u.actor(), r.PathValue("project"), q); err != nil {
+		return err
+	}
+	s.place()
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) setMember(in bool) handler {
+	return func(w http.ResponseWriter, r *http.Request, u user) error {
+		if err := s.store.setMember(u.actor(), r.PathValue("project"), r.PathValue("user"), in); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}
+}

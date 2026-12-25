@@ -3,6 +3,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -14,9 +15,9 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
-	"compufab/internal/api"
 	"compufab/internal/pki"
 	"compufab/internal/tunnel"
 )
@@ -40,30 +41,47 @@ func Init(dir string) (token, fingerprint string, err error) {
 	if err := store.setup(); err != nil {
 		return "", "", err
 	}
-	if token, err = store.newToken("admin", "first login"); err != nil {
+	t, err := store.newToken(actor{name: "admin"}, "first login")
+	if err != nil {
 		return "", "", err
 	}
 	ca, err := pki.CreateCA(dir)
 	if err != nil {
 		return "", "", err
 	}
-	return token, ca.Fingerprint(), nil
+	return t.Token, ca.Fingerprint(), nil
 }
 
 // AdminToken makes another administrator token, for when the first is lost.
 func AdminToken(dir string) (token, fingerprint string, err error) {
-	s, err := Open(dir, nil, slog.New(slog.DiscardHandler))
+	s, err := Open(dir, Options{Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		return "", "", err
 	}
 	defer s.store.db.Close()
-	token, err = s.store.newToken("admin", "created on the server")
-	return token, s.ca.Fingerprint(), err
+	t, err := s.store.newToken(actor{name: "admin"}, "created on the server")
+	return t.Token, s.ca.Fingerprint(), err
+}
+
+// Options are the settings of a server. Zero values mean the defaults.
+type Options struct {
+	Version string
+	Hosts   []string // Extra names for the built-in certificate.
+	// Cert and Key are files with a certificate for browsers. Agents and
+	// pinned clients always use the built-in one.
+	Cert, Key  string
+	LostAfter  time.Duration // How long a node may be away before its rerunnable work moves.
+	MaxOutputs int64         // Bytes kept per run.
+	// Every app is served at one of AppListeners, or if AppDomain is set, at a
+	// host name of its own below that. With neither, apps cannot be opened.
+	AppListeners []net.Listener
+	AppDomain    string
+	Log          *slog.Logger
 }
 
 type Server struct {
+	Options
 	dir   string
-	hosts []string
 	store *Store
 	ca    *pki.CA
 	log   *slog.Logger
@@ -71,53 +89,101 @@ type Server struct {
 	ctx  context.Context // Ends when the server shuts down.
 	stop context.CancelFunc
 
-	certMu sync.Mutex
-	cert   *tls.Certificate
+	certMu    sync.Mutex
+	cert      *tls.Certificate // Built in.
+	ownCert   *tls.Certificate // From Options.Cert, if set.
+	ownLoaded time.Time
 
 	renewBelow time.Duration
+	lostAfter  time.Duration
+	began      time.Time
 
 	mu       sync.Mutex
-	sessions map[string]*session // By node ID.
-	placing  sync.Mutex
+	sessions map[string]*session  // By node ID.
+	gone     map[string]time.Time // When each node that was here left.
+
+	placing sync.Mutex
+	board   atomic.Pointer[board]
+	signIns throttle
+	gate    *gateway
+	used    activity
 }
 
-// Open loads the server in dir. Hosts are extra names for its certificate.
-func Open(dir string, hosts []string, log *slog.Logger) (*Server, error) {
+// Open loads the server in dir.
+func Open(dir string, o Options) (*Server, error) {
 	ca, err := pki.LoadCA(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("no CompuFab server in %s; create one with: cfab server init --data %s", dir, dir)
 	} else if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Join(dir, "logs"), 0o700); err != nil {
+	if err := errors.Join(os.MkdirAll(filepath.Join(dir, "logs"), 0o700), os.MkdirAll(filepath.Join(dir, "outputs"), 0o700)); err != nil {
 		return nil, err
 	}
 	store, err := openStore(dir)
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{dir: dir, hosts: hosts, store: store, ca: ca, log: log, renewBelow: pki.NodeRenewBelow, sessions: map[string]*session{}}
+	s := &Server{Options: o, dir: dir, store: store, ca: ca, log: o.Log, renewBelow: pki.NodeRenewBelow,
+		lostAfter: cmp.Or(o.LostAfter, 5*time.Minute), began: time.Now(),
+		sessions: map[string]*session{}, gone: map[string]time.Time{}}
+	s.MaxOutputs = cmp.Or(s.MaxOutputs, 10<<30)
+	s.signIns = throttle{fails: map[string][]time.Time{}, busy: make(chan struct{}, 2)}
+	s.used.last = map[string]time.Time{}
+	s.gate = newGateway(s)
+	if s.gate.domain != "" {
+		s.Hosts = append(slices.Clone(s.Hosts), "*."+s.gate.domain)
+	}
+	if err := store.addBuiltIn(); err != nil {
+		store.db.Close()
+		return nil, err
+	}
 	s.ctx, s.stop = context.WithCancel(context.Background())
+	if o.Cert != "" {
+		if _, err := s.browserCert(); err != nil {
+			store.db.Close()
+			return nil, err
+		}
+	}
 	return s, nil
 }
 
-// Serve accepts browsers, clients and agents on one listener until ctx ends.
+// Serve accepts browsers, clients and agents on one listener, and browsers
+// that use apps on the listeners for those, until ctx ends.
 func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	defer s.store.db.Close()
 	p := new(http.Protocols)
 	p.SetHTTP1(true)
 	p.SetHTTP2(true)
-	srv := &http.Server{
-		Handler: s.routes(), Protocols: p,
-		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
-		TLSConfig:    &tls.Config{MinVersion: tls.VersionTLS12, GetConfigForClient: s.tlsFor},
-		TLSNextProto: map[string]func(*http.Server, *tls.Conn, http.Handler){tunnel.Proto: s.acceptNode},
-		ErrorLog:     slog.NewLogLogger(s.log.Handler(), slog.LevelDebug),
+	newServer := func(h http.Handler) *http.Server {
+		return &http.Server{
+			Handler: h, Protocols: p,
+			ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
+			TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, GetConfigForClient: s.tlsFor},
+			ErrorLog:  slog.NewLogLogger(s.log.Handler(), slog.LevelDebug),
+		}
 	}
-	failed := make(chan error, 1)
+	routes := s.routes()
+	srv, apps := newServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := s.gate.label(r.Host); ok {
+			s.gate.ServeHTTP(w, r)
+			return
+		}
+		routes.ServeHTTP(w, r)
+	})), newServer(s.gate)
+	srv.TLSNextProto = map[string]func(*http.Server, *tls.Conn, http.Handler){tunnel.Proto: s.acceptNode}
+	failed := make(chan error, 1+len(s.AppListeners))
 	go func() { failed <- srv.ServeTLS(l, "", "") }()
+	for _, l := range s.AppListeners {
+		go func() { failed <- apps.ServeTLS(l, "", "") }()
+	}
 	s.log.Info("server ready", "address", l.Addr().String())
 	s.place()
+	var watching sync.WaitGroup
+	watching.Go(s.watchNodes)
+	watching.Go(s.watchIdle)
+	watching.Go(s.gate.sweep)
+	defer watching.Wait()
 	var err error
 	select {
 	case err = <-failed:
@@ -126,9 +192,15 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	s.stop()
 	grace, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if srv.Shutdown(grace) != nil {
-		srv.Close()
+	var ending sync.WaitGroup
+	for _, srv := range []*http.Server{srv, apps} {
+		ending.Go(func() {
+			if srv.Shutdown(grace) != nil {
+				srv.Close()
+			}
+		})
 	}
+	ending.Wait()
 	for _, x := range s.connected() {
 		<-x.ended
 	}
@@ -138,12 +210,16 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 // tlsFor demands a node certificate from anyone asking for the tunnel, and
 // none from anyone else.
 func (s *Server) tlsFor(h *tls.ClientHelloInfo) (*tls.Config, error) {
-	cert, err := s.serverCert()
+	get := s.serverCert
+	if s.Cert != "" && h.ServerName != pki.ServerName {
+		get = s.browserCert
+	}
+	cert, err := get()
 	if err != nil {
 		return nil, err
 	}
 	c := &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{*cert}, NextProtos: []string{"h2", "http/1.1"}}
-	if slices.Contains(h.SupportedProtos, tunnel.Proto) {
+	if slices.Contains(h.SupportedProtos, tunnel.Proto) { // The listeners for apps have no use for this, and hang up.
 		c.MinVersion, c.NextProtos = tls.VersionTLS13, []string{tunnel.Proto}
 		c.ClientAuth, c.ClientCAs, c.SessionTicketsDisabled = tls.RequireAndVerifyClientCert, s.ca.Pool(), true
 	}
@@ -154,13 +230,33 @@ func (s *Server) serverCert() (*tls.Certificate, error) {
 	s.certMu.Lock()
 	defer s.certMu.Unlock()
 	if s.cert == nil || time.Until(s.cert.Leaf.NotAfter) < 30*24*time.Hour {
-		c, err := s.ca.ServerCert(s.hosts)
+		c, err := s.ca.ServerCert(s.Hosts)
 		if err != nil {
 			return nil, err
 		}
 		s.cert = c
 	}
 	return s.cert, nil
+}
+
+// browserCert loads the operator's certificate, and again now and then, so
+// that a renewed one is picked up without a restart.
+func (s *Server) browserCert() (*tls.Certificate, error) {
+	s.certMu.Lock()
+	defer s.certMu.Unlock()
+	if s.ownCert == nil || time.Since(s.ownLoaded) > time.Minute {
+		s.ownLoaded = time.Now()
+		c, err := tls.LoadX509KeyPair(s.Cert, s.Key)
+		switch {
+		case err == nil:
+			s.ownCert = &c
+		case s.ownCert == nil:
+			return nil, err
+		default:
+			s.log.Error("reloading the certificate; keeping the old one", "error", err)
+		}
+	}
+	return s.ownCert, nil
 }
 
 func (s *Server) acceptNode(_ *http.Server, c *tls.Conn, _ http.Handler) {
@@ -187,7 +283,11 @@ func (s *Server) acceptNode(_ *http.Server, c *tls.Conn, _ http.Handler) {
 	x.serve()
 	s.mu.Lock()
 	delete(s.sessions, id)
+	if x.reported {
+		s.gone[id] = time.Now()
+	}
 	s.mu.Unlock()
+	go s.place() // Refresh the reasons that name this node.
 	close(x.ended)
 }
 
@@ -208,86 +308,4 @@ func (s *Server) session(nodeID string) *session {
 }
 
 // online reports whether a node is connected and has reported its state.
-func (s *Server) online(nodeID string) bool {
-	x := s.session(nodeID)
-	return x != nil && x.info() != nil
-}
-
-// place gives queued runs to nodes, oldest first. A run that fits nowhere
-// right now makes later ones wait too, so that large runs are not starved. A
-// run too large for every connected node is passed over.
-func (s *Server) place() {
-	s.placing.Lock()
-	defer s.placing.Unlock()
-	if err := s.tryPlace(); err != nil && s.ctx.Err() == nil {
-		s.log.Error("placing runs", "error", err)
-	}
-}
-
-func (s *Server) tryPlace() error {
-	queue, err := s.store.runs(`WHERE r.state = 'queued' ORDER BY r.seq`)
-	if err != nil || len(queue) == 0 {
-		return err
-	}
-	busy, err := s.store.runs(`WHERE r.` + active + ` AND r.node_id IS NOT NULL`)
-	if err != nil {
-		return err
-	}
-	type room struct {
-		x         *session
-		cpus, mem int64
-		info      api.NodeInfo
-	}
-	var rooms []*room
-	for _, x := range s.connected() {
-		if info := x.info(); info != nil {
-			r := &room{x, int64(info.CPUs) * 1000, int64(info.Memory), *info}
-			for _, b := range busy {
-				if b.nodeID == x.nodeID {
-					r.cpus -= b.Spec.MilliCPUs()
-					r.mem -= int64(b.Spec.Memory)
-				}
-			}
-			rooms = append(rooms, r)
-		}
-	}
-	slices.SortFunc(rooms, func(a, b *room) int { return int(a.cpus - b.cpus) }) // Fullest first.
-	blocked := false
-	for _, q := range queue {
-		cpus, mem := q.Spec.MilliCPUs(), int64(q.Spec.Memory)
-		needs := fmt.Sprintf("needs %g CPUs and %s", q.Spec.CPUs, q.Spec.Memory.Human())
-		possible, reason := false, ""
-		var chosen *room
-		for _, r := range rooms {
-			possible = possible || cpus <= int64(r.info.CPUs)*1000 && mem <= int64(r.info.Memory)
-			if chosen == nil && cpus <= r.cpus && mem <= r.mem {
-				chosen = r
-			}
-		}
-		switch {
-		case len(rooms) == 0:
-			reason = "waiting for a node to connect"
-		case !possible:
-			reason = "no connected node is large enough: " + needs
-		case blocked:
-			reason = "waiting behind an earlier run"
-		case chosen == nil:
-			reason, blocked = "waiting for capacity: "+needs, true
-		default:
-			if err := s.store.assign(q.ID, chosen.x.nodeID); errors.Is(err, errNotFound) {
-				continue // It was cancelled a moment ago.
-			} else if err != nil {
-				return err
-			}
-			s.log.Info("assigned", "run", q.ID, "node", chosen.x.nodeID)
-			chosen.cpus -= cpus
-			chosen.mem -= mem
-			chosen.x.nudge()
-			continue
-		}
-		if err := s.store.setReason(q.ID, reason); err != nil {
-			return err
-		}
-	}
-	return nil
-}
+func (s *Server) online(nodeID string) bool { return s.goneSince(nodeID) == nil }

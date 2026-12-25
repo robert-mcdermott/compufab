@@ -23,25 +23,53 @@ import (
 	"compufab/internal/tunnel"
 )
 
-// world is a server and one node, each of which can be stopped and started.
+// world is a server and its nodes, each of which can be stopped and started.
+// Most tests need only the first node, which is part of the world itself.
 type world struct {
+	*machine
 	t          *testing.T
 	dir        string
-	addr       string // Guarded by addrMu, because the wire reads it too.
+	addr       string // Guarded by addrMu, because the wires read it too.
 	addrMu     sync.Mutex
+	appPorts   int // How many addresses for apps to open.
 	token      string
 	hc         *http.Client
-	rt         *fakeRuntime
-	wire       *wire
 	srv        *Server
+	opts       Options
 	stopServer func()
-	stopAgent  func()
 	renewBelow time.Duration
 }
 
-func newWorld(t *testing.T) *world {
+// machine is one node.
+type machine struct {
+	w         *world
+	name      string
+	rt        *fakeRuntime
+	wire      *wire
+	stopAgent func()
+}
+
+func (w *world) machineNamed(name string) *machine {
+	m := &machine{w: w, name: name, rt: newFake()}
+	m.wire = newWire(w.t, func() string {
+		w.addrMu.Lock()
+		defer w.addrMu.Unlock()
+		return w.addr
+	})
+	w.t.Cleanup(func() {
+		if m.stopAgent != nil {
+			m.stopAgent()
+		}
+	})
+	return m
+}
+
+func newWorld(t *testing.T, change ...func(*world)) *world {
 	t.Parallel()
-	w := &world{t: t, dir: t.TempDir(), rt: newFake()}
+	w := &world{t: t, dir: t.TempDir()}
+	for _, c := range change {
+		c(w)
+	}
 	token, fp, err := Init(filepath.Join(w.dir, "server"))
 	if err != nil {
 		t.Fatal(err)
@@ -53,19 +81,12 @@ func newWorld(t *testing.T) *world {
 	}
 	w.hc = &http.Client{Transport: &http.Transport{TLSClientConfig: cfg, DisableKeepAlives: true}}
 	w.startServer()
-	w.wire = newWire(t, func() string {
-		w.addrMu.Lock()
-		defer w.addrMu.Unlock()
-		return w.addr
-	})
 	t.Cleanup(func() {
-		if w.stopAgent != nil {
-			w.stopAgent()
-		}
 		if w.stopServer != nil {
 			w.stopServer()
 		}
 	})
+	w.machine = w.machineNamed("node-1")
 	return w
 }
 
@@ -81,7 +102,16 @@ func (x testWriter) Write(p []byte) (int, error) {
 }
 
 func (w *world) startServer() {
-	s, err := Open(filepath.Join(w.dir, "server"), nil, w.logger("server"))
+	w.opts.Log = w.logger("server")
+	w.opts.AppListeners = nil
+	for range w.appPorts {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		w.opts.AppListeners = append(w.opts.AppListeners, l)
+	}
+	s, err := Open(filepath.Join(w.dir, "server"), w.opts)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -101,30 +131,66 @@ func (w *world) startServer() {
 	w.stopServer = func() { cancel(); <-done; w.stopServer = nil }
 }
 
-func (w *world) agentDir() string { return filepath.Join(w.dir, "agent") }
+func (m *machine) agentDir() string { return filepath.Join(m.w.dir, m.name) }
 
-func (w *world) join() {
-	w.t.Helper()
+func (m *machine) join() {
+	m.w.t.Helper()
 	var t api.JoinToken
-	w.must("POST", "/join-tokens", nil, 201, &t)
-	if _, err := agent.Join(w.t.Context(), w.agentDir(), w.wire.addr, t.Token, "node-1"); err != nil {
-		w.t.Fatal(err)
+	m.w.must("POST", "/join-tokens", nil, 201, &t)
+	if _, err := agent.Join(m.w.t.Context(), m.agentDir(), m.wire.addr, t.Token, m.name); err != nil {
+		m.w.t.Fatal(err)
 	}
 }
 
-func (w *world) startAgent() {
-	w.t.Helper()
+func (m *machine) startAgent() {
+	m.w.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	a, err := agent.Open(ctx, w.agentDir(), w.rt, "test", w.logger("agent"))
+	a, err := agent.Open(ctx, m.agentDir(), m.rt, "test", m.w.logger(m.name))
 	if err != nil {
-		w.t.Fatal(err)
+		m.w.t.Fatal(err)
 	}
 	done := make(chan struct{})
 	go func() { a.Run(ctx); close(done) }()
-	w.stopAgent = func() { cancel(); <-done; w.stopAgent = nil }
+	m.stopAgent = func() { cancel(); <-done; m.stopAgent = nil }
 }
 
-func (w *world) up() *world { w.join(); w.startAgent(); return w }
+// offer writes the owner's offer file.
+func (m *machine) offer(o agent.Offer) {
+	m.w.t.Helper()
+	if err := o.Save(m.agentDir()); err != nil {
+		m.w.t.Fatal(err)
+	}
+}
+
+func (w *world) up() *world { w.join(); w.startAgent(); w.ready("node-1"); return w }
+
+// add starts another node.
+func (w *world) add(name string) *machine {
+	m := w.machineNamed(name)
+	m.join()
+	m.startAgent()
+	w.ready(name)
+	return m
+}
+
+func (w *world) nodeNamed(name string) api.Node {
+	w.t.Helper()
+	var ns []api.Node
+	w.must("GET", "/nodes", nil, 200, &ns)
+	for _, n := range ns {
+		if n.Name == name {
+			return n
+		}
+	}
+	w.t.Fatal("no node ", name)
+	return api.Node{}
+}
+
+func (w *world) ready(name string) { w.t.Helper(); w.nodeState(name, api.NodeReady) }
+func (w *world) nodeState(name string, want api.NodeState) {
+	w.t.Helper()
+	w.eventually(name+" to be "+string(want), func() bool { return w.nodeNamed(name).State == want })
+}
 
 func (w *world) call(method, path string, body any, header ...string) (int, []byte) {
 	w.t.Helper()
@@ -170,9 +236,6 @@ func (w *world) submit(spec api.RunSpec) api.Run {
 	if spec.Image == "" {
 		spec.Image = "img"
 	}
-	w.rt.mu.Lock()
-	w.rt.images[spec.Image] = w.rt.images[spec.Image] || spec.Image == "img"
-	w.rt.mu.Unlock()
 	var r api.Run
 	w.must("POST", "/projects/default/runs", spec, 201, &r)
 	return r
@@ -213,11 +276,7 @@ func (w *world) log(id string) string {
 	return string(b)
 }
 
-func (w *world) nodeID() string {
-	var ns []api.Node
-	w.must("GET", "/nodes", nil, 200, &ns)
-	return ns[0].ID
-}
+func (w *world) nodeID() string { return w.nodeNamed("node-1").ID }
 
 // wire is a network between agent and server that can be cut.
 type wire struct {
@@ -432,25 +491,27 @@ func TestContainerDisappears(t *testing.T) {
 func TestQueue(t *testing.T) {
 	w := newWorld(t)
 	early := w.submit(script("wait:never"))
-	if early.State != api.Queued || early.Reason != "waiting for a node to connect" {
+	if early.State != api.Queued || early.Reason != "waiting for a node to join the pool" {
 		t.Fatalf("%+v", early)
 	}
 	w.up()
 	w.until(early.ID, api.Running)
 	big := w.submit(api.RunSpec{CPUs: 4, Command: []string{"say:big"}})
-	if big.State != api.Queued || !strings.HasPrefix(big.Reason, "waiting for capacity: needs 4 CPUs") {
-		t.Fatalf("%+v", big)
+	if big.State != api.Queued || !strings.HasPrefix(big.Reason, "first in line for capacity: needs 4 CPUs") ||
+		len(big.Waiting.Nodes) != 1 || !strings.HasPrefix(big.Waiting.Nodes[0].Why, "3 CPUs and ") {
+		t.Fatalf("%+v %+v", big, big.Waiting)
 	}
 	small := w.submit(script("say:small"))
-	if small.State != api.Queued || small.Reason != "waiting behind an earlier run" {
+	if small.State != api.Queued || !strings.HasPrefix(small.Reason, "waiting behind an earlier run") {
 		t.Fatalf("a small run overtook a large one: %+v", small)
 	}
-	huge := w.submit(api.RunSpec{CPUs: 64})
-	if !strings.HasPrefix(huge.Reason, "no connected node is large enough") {
-		t.Fatalf("%+v", huge)
+	status, body := w.call("POST", "/projects/default/runs", api.RunSpec{Image: "img", CPUs: 64})
+	if status != 400 || !strings.Contains(string(body), "no machine in the pool offers that much. The largest offers 4 CPUs") {
+		t.Fatalf("%d %s", status, body)
 	}
-	w.must("POST", "/runs/"+huge.ID+"/stop", nil, 202, nil)
-	if got := w.get(huge.ID); got.State != api.Cancelled {
+	gone := w.submit(script())
+	w.must("POST", "/runs/"+gone.ID+"/stop", nil, 202, nil)
+	if got := w.get(gone.ID); got.State != api.Cancelled {
 		t.Fatalf("%+v", got)
 	}
 	w.must("POST", "/runs/"+early.ID+"/stop", nil, 202, nil)
@@ -475,16 +536,23 @@ func TestSubmitTwice(t *testing.T) {
 func TestBadRequests(t *testing.T) {
 	w := newWorld(t)
 	for body, field := range map[string]string{
-		`{}`:                              "image",
-		`{"image":"a","gpus":1}`:          "gpus",
-		`{"image":"a","memory":"lots"}`:   "memory",
-		`{"image":"a","memory":"1KiB"}`:   "memory",
-		`{"image":"a","cpus":-1}`:         "cpus",
-		`{"image":"a","cpus":"two"}`:      "cpus",
-		`{"image":"a","env":{"A=B":"x"}}`: "env",
-		`{"image":"a?fromImage=b"}`:       "image",
-		`{"image":"a"} {"image":"b"}`:     "",
-		`not json`:                        "",
+		`{}`:                                 "image",
+		`{"image":"a","gpus":1}`:             "gpus",
+		`{"image":"a","memory":"lots"}`:      "memory",
+		`{"image":"a","memory":"1KiB"}`:      "memory",
+		`{"image":"a","cpus":-1}`:            "cpus",
+		`{"image":"a","cpus":"two"}`:         "cpus",
+		`{"image":"a","env":{"A=B":"x"}}`:    "env",
+		`{"image":"a","time_limit":"soon"}`:  "time_limit",
+		`{"image":"a","time_limit":"5ms"}`:   "time_limit",
+		`{"image":"a","on_node_loss":"cry"}`: "on_node_loss",
+		`{"image":"a","outputs":"results"}`:  "outputs",
+		`{"image":"a","outputs":"/a/../b"}`:  "outputs",
+		`{"image":"a","outputs":"/"}`:        "outputs",
+		`{"image":"a","outputs":"/proc/1"}`:  "outputs",
+		`{"image":"a?fromImage=b"}`:          "image",
+		`{"image":"a"} {"image":"b"}`:        "",
+		`not json`:                           "",
 	} {
 		status, b := w.call("POST", "/projects/default/runs", body)
 		var e api.Error
@@ -505,16 +573,14 @@ func TestBadRequests(t *testing.T) {
 func TestOrdinaryUsers(t *testing.T) {
 	w := newWorld(t)
 	r := w.submit(script())
-	if _, err := w.srv.store.db.Exec(`INSERT INTO users(name, role, created_at) VALUES('ann', 'member', 0)`); err != nil {
-		t.Fatal(err)
+	admin := w.token
+	w.become("ann", "default")
+	w.must("GET", "/nodes", nil, 200, nil)
+	for _, x := range [][2]string{{"POST", "/join-tokens"}, {"GET", "/users"}, {"POST", "/users"}, {"PATCH", "/users/ann"}, {"POST", "/users/admin/code"},
+		{"POST", "/projects"}, {"PUT", "/projects/default/quota"}, {"PUT", "/projects/default/members/ann"}, {"DELETE", "/projects/default/members/admin"},
+		{"POST", "/nodes/x/drain"}, {"POST", "/nodes/x/resume"}, {"DELETE", "/nodes/x"}, {"GET", "/audit"}} {
+		w.must(x[0], x[1], nil, 403, nil)
 	}
-	token, err := w.srv.store.newToken("ann", "test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.token = token
-	w.must("GET", "/nodes", nil, 403, nil)
-	w.must("POST", "/join-tokens", nil, 403, nil)
 	w.must("GET", "/runs/"+r.ID, nil, 404, nil)
 	w.must("GET", "/runs/"+r.ID+"/logs", nil, 404, nil)
 	w.must("POST", "/runs/"+r.ID+"/stop", nil, 404, nil)
@@ -522,6 +588,35 @@ func TestOrdinaryUsers(t *testing.T) {
 	if w.must("GET", "/runs", nil, 200, &rs); len(rs) != 0 {
 		t.Fatal("sees someone else's runs")
 	}
+	// A project one is not in looks as if it does not exist.
+	mine := w.submit(script())
+	ann := w.token
+	w.token = admin
+	w.must("POST", "/projects", api.NewProject{Name: "secret"}, 201, nil)
+	w.must("DELETE", "/projects/default/members/ann", nil, 204, nil)
+	w.token = ann
+	w.must("POST", "/projects/secret/runs", api.RunSpec{Image: "a"}, 404, nil)
+	w.must("POST", "/projects/default/runs", api.RunSpec{Image: "a"}, 404, nil)
+	w.get(mine.ID) // Still theirs.
+	var ps []api.Project
+	if w.must("GET", "/projects", nil, 200, &ps); len(ps) != 0 {
+		t.Fatalf("%+v", ps)
+	}
+	w.token = admin
+	w.must("PATCH", "/users/ann", `{"disabled":true}`, 200, nil)
+	w.token = ann
+	w.must("GET", "/runs", nil, 401, nil)
+}
+
+// become adds a user and acts as them from now on.
+func (w *world) become(name string, projects ...string) {
+	w.t.Helper()
+	var c api.SignInCode
+	w.must("POST", "/users", map[string]any{"name": name, "projects": projects}, 201, &c)
+	var tok api.Token
+	w.token = ""
+	w.must("POST", "/sign-in", api.SignIn{Code: c.Code, TokenName: "test"}, 201, &tok)
+	w.token = tok.Token
 }
 
 func TestJoining(t *testing.T) {
