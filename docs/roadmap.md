@@ -1,0 +1,88 @@
+# Roadmap
+
+Each milestone ends with something that works from start to finish. The order puts the riskiest parts first and has
+no dates. Milestone 1 is built; milestone 2 is next. See [architecture](architecture.md) for the design behind it.
+
+## M1: One job on one machine (built)
+
+The whole path at its narrowest: server, agent, tunnel and container.
+
+- `cfab server` with SQLite storage and a first administrator account
+- Join tokens, node certificates and the outbound tunnel, including reconnecting
+- Agent runs a container through Docker or Podman with CPU and memory limits
+- Submit, follow logs, cancel and get the exit code from the CLI
+- Automated tests and builds for Linux on x86-64 and ARM
+
+**Done when** a job submitted from a laptop runs on a Linux worker that has no open inbound ports, and restarting
+either the server or the agent partway through loses neither the job nor its result.
+
+This passes with a Linux ARM worker on Podman. Still to be confirmed: Docker, x86-64, and a worker on a separate machine.
+Automated checks for the first two are written but have not run yet. Private image registries that need a login are
+not supported.
+
+## M2: A shared pool
+
+- Several nodes, each with an owner's offer, and reservations that add up correctly
+- Queue, project quotas, fair ordering and reasons for waiting
+- Node health, drain, pause and handling of lost nodes
+- Job outputs that can be downloaded
+- First portal: nodes, runs, logs and capacity
+- Audit log
+
+**Done when** two people compete for a full pool, the second sees exactly what they are waiting for, and their job
+starts when the first one ends. Unplugging a worker never causes a job to run twice unless it opted in.
+
+## M3: Open an app
+
+- Versioned templates and a catalog in the portal
+- App gateway with a port per session (or a hostname, where wildcard DNS exists), one-time tickets and WebSocket support
+- Readiness checks and an **Open** button
+- Shared and local workspaces, using the user's own file permissions
+- Idle shutdown with a warning and an extend option, and a lock for runs that must not be stopped
+- JupyterLab as the first template
+
+**Done when** a user opens a notebook from the portal, saves a file, stops it, launches again and finds the file. A
+second user who has the link cannot open it.
+
+## M4: GPUs
+
+- GPU model, memory and health in the node inventory
+- Whole-GPU requests, by count, model or memory
+- GPU usage per run
+- A GPU notebook template
+
+**Done when** a user opens a GPU notebook, a second request queues and names the GPU as the reason, and it starts when
+the first session ends.
+
+Needs a Linux machine with an NVIDIA GPU for testing.
+
+## M5: Ready for a pilot (0.1)
+
+- Sign-in through OpenID Connect
+- Linux packages, a service file, and tested upgrade, backup and restore
+- Installation without internet access
+- Metrics endpoint covering queue time, startup time, use and failures by cause
+- Operator and user guides
+- Security review of the gateway, enrollment and agent
+
+**Done when** someone outside the project installs CompuFab from the guide and completes both the job and GPU notebook
+workflows without help.
+
+## After the pilot
+
+Not in order. Pilot users should decide what comes first.
+
+- **Shared workstations:** lend capacity only on a schedule or when the owner is away, and give it back quickly
+- **GPU sharing:** hardware partitions first
+- **Templates from Git,** so teams can review and share them
+- **Shared sessions** with named users
+- **Hibernate:** stop an app but keep its place and settings
+- **Agent access:** a small set of tools for AI assistants (MCP)
+- **More platforms:** macOS and Windows workers, AMD and Intel GPUs
+- **High availability** for the server
+- **Desktops** in the browser
+
+## Not planned for now
+
+Workloads that span machines, live migration, joining several sites into one pool, and renting cloud machines on
+demand. Each would change the design substantially.
