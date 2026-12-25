@@ -61,9 +61,9 @@ real wildcard certificate, shared storage on several machines, and a wider range
 **Done when** a user opens a GPU notebook, a second request queues and names the GPU as the reason, and it starts when
 the first session ends.
 
-This is checked automatically with pretend GPUs and Docker on x86-64 and ARM. It was tried by hand on an ARM machine whose
-GPU shares the machine's memory, with PyTorch in the notebook and the server on another computer. Still to be confirmed:
-GPUs with their own memory, machines with several, and Podman with real GPUs.
+This is checked automatically with pretend GPUs and Docker on x86-64 and ARM. It was tried by hand with Docker, PyTorch and
+the server on another computer: on an ARM machine whose GPU shares the machine's memory, and on an x86-64 machine with
+two GPUs of 48 GiB, also with one job on both. Still to be confirmed: Podman with real GPUs.
 
 ## M5: Ready for a pilot (0.1)
 

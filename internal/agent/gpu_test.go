@@ -245,3 +245,21 @@ func TestGPUTrouble(t *testing.T) {
 		}
 	}
 }
+
+func TestNextLook(t *testing.T) {
+	pause := time.Second
+	for i, x := range []struct{ took, want time.Duration }{
+		{3 * time.Second, 2 * time.Second}, // Asleep, and the run has only begun.
+		{100 * time.Millisecond, 2 * time.Second},
+		{300 * time.Millisecond, 3 * time.Second},
+		{3 * time.Second, 6 * time.Second}, // Asleep again.
+		{3 * time.Second, 12 * time.Second},
+		{3 * time.Second, 15 * time.Second},
+		{3 * time.Second, 15 * time.Second},
+		{50 * time.Millisecond, 2 * time.Second},
+	} {
+		if pause = nextLook(pause, x.took); pause != x.want {
+			t.Fatalf("%d: %v, not %v", i, pause, x.want)
+		}
+	}
+}

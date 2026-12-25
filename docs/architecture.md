@@ -273,6 +273,8 @@ agent says why. A GPU that reports a fault gets no new runs.
   hand out all GPUs by default. A run cannot change that with the variable `NVIDIA_VISIBLE_DEVICES`, which is refused.
 - **Use** is measured every few seconds: how busy the GPUs were and how much of their memory was taken. An app whose GPU
   is busy counts as used.
+- **Sleeping GPUs.** On some machines, unused GPUs fall asleep and take seconds to wake up, which delays the start of each run.
+  NVIDIA's persistence mode keeps them awake: `sudo nvidia-smi -pm 1`, until the machine restarts.
 - **Shared memory.** Some GPUs, such as those in small ARM machines, use the memory of their machine. There, the GPU memory
   that a run asks for is reserved on top of its ordinary memory, and Docker and Podman do not count what it takes on the
   GPU. The agent adds up both and stops a run that exceeds the total. It looks every few seconds, so this limit is weaker,
