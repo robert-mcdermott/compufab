@@ -187,11 +187,10 @@ func (a *app) agentOffer(args []string) error {
 	if _, err := parse(fs, args, 0); err != nil {
 		return err
 	}
-	o, err := agent.LoadOffer(*dir)
+	o, changed, err := ownOffer(*dir)
 	if err != nil {
 		return err
 	}
-	changed := false
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "cpus":
@@ -261,11 +260,20 @@ func (a *app) agentResume(args []string) error {
 	return nil
 }
 
-func changePause(dir string, paused, evict bool) error {
-	if _, err := os.Stat(dir); err != nil {
-		return err // Otherwise a wrong --state would look as if it had worked.
+// ownOffer reads the offer of the agent in dir. If its file is gone, that is
+// the time to make a new one.
+func ownOffer(dir string) (o agent.Offer, missing bool, err error) {
+	if o, err = agent.LoadOffer(dir); !errors.Is(err, os.ErrNotExist) {
+		return o, false, err
 	}
-	o, err := agent.LoadOffer(dir)
+	if _, err := os.Stat(dir); err != nil { // Perhaps a wrong --state.
+		return o, false, fmt.Errorf("no agent has joined from here: %w", err)
+	}
+	return agent.Offer{}, true, nil
+}
+
+func changePause(dir string, paused, evict bool) error {
+	o, _, err := ownOffer(dir)
 	if err != nil {
 		return err
 	}

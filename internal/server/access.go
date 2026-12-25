@@ -153,7 +153,7 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return send(w, 200, u)
+	return send(w, 200, api.Me{User: u, ChoosePassword: mayReset || !u.Password})
 }
 
 func (s *Server) signOut(w http.ResponseWriter, r *http.Request, u user) error {

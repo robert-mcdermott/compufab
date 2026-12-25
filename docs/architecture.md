@@ -2,7 +2,6 @@
 
 This is the design CompuFab is being built to. The [roadmap](roadmap.md) says which parts exist.
 
-
 It is meant for a pool of up to about 100 machines run by one organization, with users who are trusted not to
 attack each other. Larger pools, hostile tenants and workloads that span machines are outside the first release.
 
@@ -61,7 +60,7 @@ The server is a single process. The gateway can move to its own process later, b
 
 ## Connecting a node
 
-1. An operator creates a join token in the portal. It expires quickly and works once.
+1. An administrator creates a join token in the portal or with `cfab nodes token`. It expires quickly and works once.
 2. On the worker, `cfab agent join <server> --token <token>` checks the server against a fingerprint carried in the token.
 3. The agent creates its own private key and sends a signing request. The server's built-in certificate authority
    returns a certificate valid for 90 days, which is renewed over the connection while a month remains.
@@ -84,25 +83,28 @@ end. Sites that put one in front of the portal can give agents a separate port.
 
 ## What an owner controls
 
-The offer lives in a file on the worker, for example:
+The offer is a small file on the worker, `offer.json`, which `cfab agent offer`, `pause` and `resume` edit:
 
-```yaml
-offer:
-  cpus: 8
-  memory: 32GiB
-  disk: 200GiB
-  gpus: all
-allow_images: ["registry.example.org/*"]
-allow_mounts: ["/shared/data"]
+```json
+{
+  "cpus": 8,
+  "memory": "32GiB",
+  "allow_images": ["registry.example.org/*"]
+}
 ```
 
-- The server can use less than the offer, never more. It cannot change this file.
-- CPU and memory limits apply to all CompuFab containers together, through one Linux control group, as well as to each run.
-- The agent checks every assignment against this policy, even though the server has already done so.
-- `cfab agent pause` stops new work at once. `cfab agent pause --evict` also stops what is running.
+- The server can use less than the offer, never more. It is told what the file says but cannot change it.
+- The agent checks every assignment against the file, even though the server has already done so. It can decline one,
+  which then goes back to the queue.
+- Every run has hard CPU and memory limits, and the agent never accepts more than fits, so all runs together
+  stay within the offer. Lowering the offer leaves runs that have already started alone.
+- `cfab agent pause` stops new work at once. `cfab agent pause --evict` also stops what is running, even when the
+  server cannot be reached.
+- If the file is missing or has a mistake in it, the machine takes no new work. It never falls back to offering everything.
 
-**Disk is weaker.** Many filesystems cannot enforce a size limit per container. Where that is the case, the agent
-measures usage and stops runs that exceed their limit, so a short overshoot is possible.
+Disk, GPUs and allowed mounts join the offer when runs can use them. **Disk will be weaker:** many filesystems cannot
+enforce a size limit per container, so the agent will have to measure usage and stop runs that exceed their limit.
+Until then, nothing limits how much disk a run fills.
 
 Sharing a workstation only when its owner is idle comes after the first release. The offer file is where that rule will go.
 
@@ -128,7 +130,15 @@ position, so an interrupted copy continues where it stopped.
 
 **When a node disappears**, its runs become unreachable, their routes close and their resources stay reserved. CompuFab
 does not start a second copy by default, because the first may still be running. A job can opt in to
-`on_node_loss: rerun` if repeating it is safe. When the node returns, any superseded copy is stopped.
+`on_node_loss: rerun` if repeating it is safe. It is then put back in the queue once its node has been away for five
+minutes (`--lost-after`), or as soon as the node reports that the container is gone.
+
+Each start of a run has a number, and the agent and its containers are known by run and number together. So a node that
+returns with an old copy cannot be confused with the new one: the old copy is stopped and deleted. If the node returns
+before a second copy has started, the first simply continues. A run that loses three nodes is given up, in case it
+is the cause.
+
+A run can have a **time limit**, which the agent enforces.
 
 ## Scheduling
 
@@ -136,20 +146,25 @@ The scheduler first removes nodes that cannot run a request, then picks the full
 keeps large gaps open for large requests.
 
 - **Reservations, not measurements.** A run holds what it asked for until it ends, even when idle.
-- **Order.** Projects using the least of the pool go first, then the oldest request.
-- **No starvation.** Smaller requests may pass a large one only if they do not delay it. This relies on time limits, so
-  a run without one counts as never ending.
-- **Reasons.** Every filter returns why a node was rejected, and the request shows the summary:
+- **Order.** The project using the least of the pool goes first, and within it the person using the least, then the oldest request.
+- **Quotas.** A project can be limited in CPUs, memory and number of runs at once. When one of its runs has to wait for
+  the quota, its later ones wait behind it.
+- **No starvation.** The first request that has to wait for room gets one node held for it. Others may use that node only
+  if their time limit ensures that they are gone in time, or if there is room for both. A run without a time limit counts as never ending.
+- **Reasons.** Every request says what it is waiting for, and why it is not on each node:
 
 ```text
-Waiting for memory: needs 1 GPU and 32 GiB.
-  gpu-01   GPU free, 12 GiB of memory available
-  gpu-02   GPU in use
-  4 nodes  no GPU
+Reason         first in line for capacity: needs 2 CPUs and 1 GiB. lab-1 is being kept for it and has 0.5 CPUs and 1.5 GiB free so far
+Place in line  1
+  desk-3       too small: offers 1 CPU and 1 GiB
+  lab-1        0.5 CPUs and 1.5 GiB free
+  lab-2        0.5 CPUs and 2 GiB free
 ```
 
 A request that no node could ever satisfy is refused when it is submitted, with the same explanation. The portal
-shows both the pool's total free capacity and the largest single request that would fit now.
+shows both the pool's total free capacity and the most that one run could get now.
+
+A **drained** node takes no new work and waits for what it has, for as long as that takes.
 
 ## Opening an app
 
@@ -195,6 +210,11 @@ both Docker and Podman; the fallback is a loopback port plus a secret for each s
 | Local workspace | One node | Pools with no shared storage. Later runs that use it must go to the same node |
 | Outputs | Copied to the server when a job ends | Results to download |
 
+Every run gets an empty directory, `/outputs` unless it asks for another, whose files are kept when it ends, also when it
+fails. The server copies them before the container is deleted. It keeps only plain files and directories, up to 10 GiB per
+run, and always sends them as downloads, so that nothing a job wrote can act as part of the portal. Nothing deletes
+old outputs or logs yet.
+
 Operators mount shared filesystems themselves. CompuFab checks which nodes have each one and schedules accordingly.
 Runs that use shared storage run with the user's own numeric user and group IDs, so existing file permissions apply.
 
@@ -208,11 +228,20 @@ Dividing a GPU comes later, starting with hardware partitioning (MIG), which kee
 
 ## Access
 
-- **Sign-in:** local accounts to begin with, then any OpenID Connect provider.
-- **Roles:** operators manage nodes, templates and projects. Members submit runs in their projects.
-- **Sessions are private.** Only the person who started an app can open it. Operators can stop it, but not open it.
+- **Sign-in:** local accounts to begin with, then any OpenID Connect provider. An administrator adds someone and sends
+  them a link that works once and lets them choose a password. `cfab portal` makes such a link for oneself.
+- **Roles:** administrators manage nodes, templates, projects and people. Members submit runs in their projects.
+- **What members see:** their own runs, and the pool's machines and free capacity. Administrators see all runs.
+- **Sessions are private.** Only the person who started an app can open it. Administrators can stop it, but not open it.
 - **API tokens** are named, expire and are stored only as hashes. A user can have several.
-- **Audit:** sign-ins, launches, stops and changes to nodes, quotas or access are recorded.
+- **Audit:** sign-ins, failed ones too, submitted and stopped runs, and changes to nodes, quotas or access are recorded, in the same
+  transaction as the change itself. The values of a run's variables are not.
+
+The portal is an ordinary client of the API. Its pages may load nothing from elsewhere, show everything that comes from
+jobs or people as plain text, and hold their session in a cookie that scripts and other sites cannot use.
+
+The server's built-in certificate is for agents and the CLI, which know its fingerprint. Browsers do not trust it, so
+give them another with `--cert` and `--key`. Agents keep using the built-in one.
 
 ## Security limits
 
@@ -225,33 +254,37 @@ trusted like any other administrator service. Rootless Podman lowers that risk a
 
 ## API
 
-One JSON API under `/api/v1`, described by an OpenAPI document. The portal and CLI use nothing else.
+One JSON API under `/api/v1`. The portal and CLI use nothing else. An OpenAPI document for it is still to be written.
 
 ```text
 POST   /api/v1/projects/{project}/runs     submit a job or launch an app
+GET    /api/v1/runs                        newest first; by project, state, mine=1
 GET    /api/v1/runs/{id}                   state, placement, waiting reason
 POST   /api/v1/runs/{id}/stop
 GET    /api/v1/runs/{id}/logs              plain text; follow=1 continues until the run ends
-GET    /api/v1/runs/{id}/outputs
-GET    /api/v1/templates
+GET    /api/v1/runs/{id}/outputs           the list; add a path for one file
+GET    /api/v1/runs/{id}/outputs.tar       all of them
+GET    /api/v1/pool                        what is offered, reserved and free
 GET    /api/v1/nodes
-POST   /api/v1/nodes/{id}/drain
+POST   /api/v1/nodes/{name}/drain          and resume
+GET    /api/v1/projects                    limits, use and members
+GET    /api/v1/users
+GET    /api/v1/audit
 ```
 
 Unknown or misplaced fields are errors, never ignored. Submitting twice with the same idempotency key creates one run.
 
 ## Dependencies
 
-Use the standard library unless a package saves significant, risky work. Expected third-party packages:
+Use the standard library unless a package saves significant, risky work.
 
 | Need | Package | Why not write it |
 |---|---|---|
 | Database | A pure-Go SQLite driver | Keeps the binary static and easy to cross-compile |
-| Template files | A YAML parser | Go does not include one |
-| Password hashing | `golang.org/x/crypto` | Never write your own |
-| OpenID Connect | One small client library | Token checking is easy to get wrong |
+| OpenID Connect, later | One small client library | Token checking is easy to get wrong |
 
-So far only the SQLite driver is in use.
+Only the SQLite driver is in use. Passwords are hashed with PBKDF2 from Go's standard library. Files that people edit are
+JSON, so there is no YAML parser; templates may change that.
 
 The agent talks to Docker or Podman over plain HTTP on the local socket, which avoids a large client library. The
 portal is plain JavaScript modules with no build step, to be reconsidered if it outgrows that.
@@ -260,4 +293,4 @@ portal is plain JavaScript modules with no build step, to be reconsidered if it 
 
 - **Who the first users are**, and which job and app they will bring. This decides the first templates.
 - **How long an idle app may hold a GPU.** The proposal is a limit per template, with a warning and an option to extend.
-- **Whether a drained node should stop its runs after a deadline** or wait for them indefinitely.
+- **Whether a drained node should stop its runs after a deadline.** For now it waits for them.

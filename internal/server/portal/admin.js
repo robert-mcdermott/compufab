@@ -1,0 +1,132 @@
+// Projects, people, the audit log, and one's own account.
+import { h, api, path, bytes, size, round, count, moment, ago, button, copyable, show, ask, dialog, table, live, field, form } from './lib.js';
+import { bar } from './pool.js';
+
+const input = (name, props) => h('input', { name, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'none', ...props });
+
+function openForm(title, about, options) {
+  const d = dialog(title, about && h('p', {}, about), form({ ...options, cancel: () => d.close(), submit: async (v) => { await options.submit(v); d.close(); } }));
+}
+
+const limits = (q = {}) => [
+  h('div', { class: 'pair' },
+    field('CPUs', input('cpus', { value: q.cpus || '', inputmode: 'decimal', placeholder: 'No limit' })),
+    field('Memory', input('memory', { value: q.memory && bytes(q.memory) ? q.memory : '', placeholder: 'No limit' })),
+    field('Runs', input('runs', { value: q.runs || '', inputmode: 'numeric', placeholder: 'No limit' }))),
+];
+const quota = (v) => ({ cpus: Number(v.cpus) || 0, memory: v.memory.trim() || 0, runs: Number(v.runs) || 0 });
+
+export function projectsPage({ signal, user }) {
+  const admin = user.role === 'admin';
+  const use = (used, limit, text) => (limit
+    ? h('div', { class: 'meter' }, bar({ used, offered: limit, total: Math.max(limit, used), largest: Math.max(limit, used), label: `${text(used)} of ${text(limit)} in use` }), h('span', { class: 'num' }, `${text(used)} of ${text(limit)}`))
+    : h('span', { class: 'num' }, text(used)));
+  const region = live(signal, (o) => api('GET', '/projects', null, o), (ps) => table(['Project', 'CPUs', 'Memory', 'Runs', 'Waiting', 'People', ...(admin ? [''] : [])], ps.map((p) => [
+    p.name, use(p.used.cpus, p.quota.cpus, round), use(bytes(p.used.memory), bytes(p.quota.memory), size), use(p.used.runs, p.quota.runs, String), String(p.queued),
+    h('div', { class: 'chips' }, p.members.map((m) => h('span', {}, m, admin && button('×', () => ask(`Take ${m} out of ${p.name}?`, 'They cannot start new runs there. Their current ones continue.', 'Take out', () => api('DELETE', path('projects', p.name, 'members', m)).then(region.refresh)),
+      { 'aria-label': `Take ${m} out of ${p.name}`, 'data-key': `${p.name} ${m}` }))), !p.members.length && 'Nobody'),
+    ...(admin ? [h('div', { class: 'buttons' },
+      button('Add person', () => person(p), { 'data-key': p.name + '+' }),
+      button('Limits', () => openForm(`Limits of ${p.name}`, 'What all its runs together may use at once.', { fields: limits(p.quota), action: 'Save limits', submit: (v) => api('PUT', path('projects', p.name, 'quota'), quota(v)).then(region.refresh) }), { 'data-key': p.name + 'q' }))] : []),
+  ]), { label: 'Projects', empty: 'You are not in any project yet. An administrator can add you to one.', wide: true }));
+  async function person(p) {
+    const others = (await api('GET', '/users')).filter((u) => !p.members.includes(u.name) && !u.disabled);
+    if (!others.length) return show(`Add someone to ${p.name}`, h('p', {}, 'Everyone is in it already.'));
+    openForm(`Add someone to ${p.name}`, null, {
+      fields: [field('Person', h('select', { name: 'user' }, others.map((u) => h('option', {}, u.name))))], action: 'Add person',
+      submit: (v) => api('PUT', path('projects', p.name, 'members', v.user)).then(region.refresh),
+    });
+  }
+  return [
+    h('div', { class: 'title' }, h('h1', {}, 'Projects'), admin && button('Add a project', () => openForm('Add a project', null, {
+      fields: [field('Name', input('name', { required: true }), 'Lowercase letters, digits and dashes.'), h('p', {}, 'What all its runs together may use at once:'), limits()], action: 'Add project',
+      submit: (v) => api('POST', '/projects', { name: v.name.trim(), quota: quota(v) }).then(region.refresh),
+    }))),
+    h('p', { class: 'lead' }, 'When the pool is full, the project that uses the least goes first, and within it the person who uses the least.'),
+    region,
+  ];
+}
+
+function invite(code, fresh) {
+  show(fresh ? `${code.user} is added` : `A new link for ${code.user}`,
+    h('p', {}, `Send them this link. It signs them in and lets them choose a password.`),
+    copyable(`${location.origin}/#code=${code.code}`),
+    h('p', { class: 'hint' }, 'It works once, until ', moment(code.expires_at), '. Whoever has it can sign in as them.'));
+}
+
+export function peoplePage({ signal, user }) {
+  const change = (u, body) => api('PATCH', path('users', u.name), body).then(() => region.refresh());
+  const region = live(signal, (o) => api('GET', '/users', null, o), (us) => table(['Person', 'Role', 'Projects', 'Access', ''], us.map((u) => [
+    u.name, u.role === 'admin' ? 'Administrator' : 'Member', u.projects.join(', ') || '–',
+    u.disabled ? 'Disabled' : u.password ? 'Has a password' : 'No password yet',
+    h('div', { class: 'buttons' },
+      !u.disabled && button('New link', () => api('POST', path('users', u.name, 'code')).then((c) => invite(c)), { 'data-key': u.name + 'l', 'aria-label': `Make a sign-in link for ${u.name}` }),
+      u.name !== user.name && !u.disabled && (u.role === 'admin'
+        ? button('Make member', () => ask(`Make ${u.name} a member?`, 'They keep their projects, but no longer manage the pool.', 'Make member', () => change(u, { role: 'member' })), { 'data-key': u.name + 'r' })
+        : button('Make administrator', () => ask(`Make ${u.name} an administrator?`, 'They can see all runs and manage machines, projects and people.', 'Make administrator', () => change(u, { role: 'admin' })), { 'data-key': u.name + 'r' })),
+      u.name !== user.name && (u.disabled
+        ? button('Enable', () => change(u, { disabled: false }), { 'data-key': u.name + 'd' })
+        : button('Disable', () => ask(`Disable ${u.name}?`, 'Their sessions and tokens stop working. Their runs continue.', 'Disable', () => change(u, { disabled: true })), { 'data-key': u.name + 'd' }))),
+  ]), { label: 'People', wide: true }));
+  async function add() {
+    const projects = await api('GET', '/projects');
+    openForm('Add a person', null, {
+      fields: [field('Name', input('name', { required: true }), 'Lowercase. They sign in with it.'),
+        field('Project', h('select', { name: 'project' }, projects.map((p) => h('option', { selected: p.name === 'default' }, p.name)), h('option', { value: '' }, 'None yet'))),
+        field('Administrator', input('admin', { type: 'checkbox' }), 'Can see all runs and manage machines, projects and people.')],
+      action: 'Add person',
+      submit: async (v) => {
+        const c = await api('POST', '/users', { name: v.name.trim(), role: v.admin ? 'admin' : 'member', projects: v.project ? [v.project] : [] });
+        region.refresh();
+        invite(c, true);
+      },
+    });
+  }
+  return [h('div', { class: 'title' }, h('h1', {}, 'People'), button('Add a person', add)), region];
+}
+
+export function auditPage({ signal, query }) {
+  const before = query.get('before');
+  return [
+    h('h1', {}, 'Audit log'),
+    live(signal, (o) => api('GET', '/audit' + (before ? `?before=${encodeURIComponent(before)}` : ''), null, o), (log) => [
+      table(['When', 'Who', 'What', 'To', 'Detail', 'From'], log.map((e) => [moment(e.at), e.user || 'The server', h('code', {}, e.action), e.target || '', e.detail || '', e.from || '']), { label: 'Audit log', wide: true }),
+      h('p', { class: 'pages' }, before && h('a', { href: '#/audit' }, 'Newest'), log.length >= 100 && h('a', { href: `#/audit?before=${log.at(-1).seq}` }, 'Older')),
+    ], { every: 10000 }),
+  ];
+}
+
+export function passwordForm(user, after) {
+  return form({
+    fields: [
+      h('input', { name: 'username', autocomplete: 'username', value: user.name, class: 'hidden', tabindex: '-1', 'aria-hidden': 'true', readonly: true }), // For password managers.
+      !user.choose_password && field('Current password', input('current', { type: 'password', autocomplete: 'current-password', required: true })),
+      field('New password', input('new', { type: 'password', autocomplete: 'new-password', required: true, minlength: 10 }), 'At least 10 characters.'),
+    ].filter(Boolean),
+    action: user.password ? 'Change password' : 'Set password',
+    submit: async (v) => { await api('POST', '/me/password', { current: v.current || '', new: v.new }); after(); },
+  });
+}
+
+export function accountPage({ signal, user, signOut, again }) {
+  const region = live(signal, (o) => api('GET', '/me/tokens', null, o), (ts) => table(['Token', 'Made', 'Last used', 'Works until', ''], ts.map((t) => [
+    t.name, moment(t.created_at), t.last_used_at ? ago(t.last_used_at) : 'Never', moment(t.expires_at),
+    button('Revoke', () => ask(`Revoke ${t.name}?`, 'Whatever uses it is signed out.', 'Revoke', () => api('DELETE', path('me', 'tokens', t.id)).then(region.refresh)), { 'data-key': t.id, 'aria-label': `Revoke ${t.name}` }),
+  ]), { label: 'Tokens', empty: 'No tokens yet.', wide: true }), { every: 15000 });
+  return [
+    h('div', { class: 'title' }, h('div', {}, h('h1', {}, user.name), h('p', { class: 'sub' }, user.role === 'admin' ? 'Administrator' : 'Member', user.projects.length ? `, in ${user.projects.join(', ')}` : '')), button('Sign out', signOut)),
+    h('section', { class: 'narrow' }, h('h2', {}, 'Password'),
+      !user.password && h('p', {}, 'You have none yet. With one, you can sign in without a link.'),
+      passwordForm(user, async () => { await again(); show('Password saved', h('p', {}, 'Any other browsers you were signed in on are signed out.')); })),
+    h('div', { class: 'title' }, h('h2', {}, 'Command line'), button('Make a token', () => openForm('Make a token', 'A token lets the cfab command, or a script, act as you.', {
+      fields: [field('Name', input('name', { required: true, placeholder: 'laptop' }), 'What it is for.')], action: 'Make token',
+      submit: async (v) => {
+        const [t, server] = await Promise.all([api('POST', '/me/tokens', { name: v.name }), api('GET', '/server')]);
+        region.refresh();
+        show('Sign in from the command line', h('p', {}, 'Run this where you use cfab. The token is shown only now.'),
+          copyable(`cfab login ${location.origin} --fingerprint ${server.fingerprint} --token ${t.token}`));
+      },
+    }))),
+    region,
+  ];
+}

@@ -61,7 +61,7 @@ func (s *Server) routes() http.Handler {
 		if err != nil {
 			return err
 		}
-		return send(w, 200, x)
+		return send(w, 200, api.Me{User: x, ChoosePassword: u.mayReset || !x.Password})
 	})
 	handle("POST /api/v1/me/password", s.changePassword)
 	handle("POST /api/v1/me/code", func(w http.ResponseWriter, r *http.Request, u user) error {

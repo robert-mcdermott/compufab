@@ -100,6 +100,14 @@ type User struct {
 	Created  *time.Time `json:"created_at,omitempty"`
 }
 
+// Me is the signed-in user.
+type Me struct {
+	User
+	// ChoosePassword is whether they may set a password without giving the
+	// current one: they have none, or came with a link from an administrator.
+	ChoosePassword bool `json:"choose_password"`
+}
+
 type NewUser struct {
 	Name     string   `json:"name"`
 	Role     string   `json:"role"`

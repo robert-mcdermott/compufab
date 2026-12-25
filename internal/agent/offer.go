@@ -9,13 +9,17 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"time"
 
 	"compufab/internal/api"
 	"compufab/internal/pki"
 )
 
 // Offer is the file in which a machine's owner says what the pool may use.
-// The server can read it but never change it.
+// The server is told what it says but can never change it. Joining a pool
+// creates it. An agent that does not find it takes no work, because a file
+// that is being replaced can be missing for a moment, and offering the whole
+// machine then would be the opposite of what its owner wants.
 type Offer struct {
 	CPUs   float64   `json:"cpus,omitempty"`   // 0 means all of them.
 	Memory api.Bytes `json:"memory,omitempty"` // 0 means all but a tenth.
@@ -28,12 +32,19 @@ type Offer struct {
 
 func OfferPath(dir string) string { return filepath.Join(dir, "offer.json") }
 
-// LoadOffer reads the owner's offer. No file means the default offer.
+// LoadOffer reads the owner's offer.
 func LoadOffer(dir string) (Offer, error) {
 	var o Offer
 	data, err := os.ReadFile(OfferPath(dir))
+	for range 3 {
+		if !errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond) // It may be being replaced.
+		data, err = os.ReadFile(OfferPath(dir))
+	}
 	if errors.Is(err, os.ErrNotExist) {
-		return o, nil
+		return o, fmt.Errorf("%w (to make a new one: cfab agent offer)", err)
 	} else if err != nil {
 		return o, err
 	}

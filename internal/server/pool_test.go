@@ -144,6 +144,14 @@ func TestOwnerDecides(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.nodeState("node-1", api.NodeProblem)
+	// Nor may a missing one, which editors can leave for a moment.
+	w.offer(agent.Offer{Paused: true})
+	w.nodeState("node-1", api.NodePaused)
+	os.Remove(agent.OfferPath(w.agentDir()))
+	w.nodeState("node-1", api.NodeProblem)
+	if r := w.get(c.ID); r.State != api.Queued || r.Waiting.Nodes[0].Why != "its offer file cannot be read" {
+		t.Fatalf("%+v", r)
+	}
 	w.offer(agent.Offer{})
 	w.until(c.ID, api.Running)
 	w.rt.release("b")

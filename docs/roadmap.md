@@ -1,7 +1,7 @@
 # Roadmap
 
 Each milestone ends with something that works from start to finish. The order puts the riskiest parts first and has
-no dates. Milestone 1 is built; milestone 2 is next. See [architecture](architecture.md) for the design behind it.
+no dates. Milestones 1 and 2 are built; milestone 3 is next. See [architecture](architecture.md) for the design behind it.
 
 ## M1: One job on one machine (built)
 
@@ -16,11 +16,10 @@ The whole path at its narrowest: server, agent, tunnel and container.
 **Done when** a job submitted from a laptop runs on a Linux worker that has no open inbound ports, and restarting
 either the server or the agent partway through loses neither the job nor its result.
 
-This passes with a Linux ARM worker on Podman. Still to be confirmed: Docker, x86-64, and a worker on a separate machine.
-Automated checks for the first two are written but have not run yet. Private image registries that need a login are
-not supported.
+This is checked automatically with Docker on x86-64 and ARM, and by hand with Podman on ARM. Still to be confirmed: a worker
+on a separate machine. Private image registries that need a login are not supported.
 
-## M2: A shared pool
+## M2: A shared pool (built)
 
 - Several nodes, each with an owner's offer, and reservations that add up correctly
 - Queue, project quotas, fair ordering and reasons for waiting
@@ -32,12 +31,16 @@ not supported.
 **Done when** two people compete for a full pool, the second sees exactly what they are waiting for, and their job
 starts when the first one ends. Unplugging a worker never causes a job to run twice unless it opted in.
 
+This is checked automatically with two workers whose agents are killed partway through. Still to be confirmed: several
+separate machines, and real use by several people. Disk use is not limited yet.
+
 ## M3: Open an app
 
 - Versioned templates and a catalog in the portal
 - App gateway with a port per session (or a hostname, where wildcard DNS exists), one-time tickets and WebSocket support
 - Readiness checks and an **Open** button
 - Shared and local workspaces, using the user's own file permissions
+- Limits on the disk space a run may use
 - Idle shutdown with a warning and an extend option, and a lock for runs that must not be stopped
 - JupyterLab as the first template
 
@@ -59,6 +62,8 @@ Needs a Linux machine with an NVIDIA GPU for testing.
 ## M5: Ready for a pilot (0.1)
 
 - Sign-in through OpenID Connect
+- Rules for how long logs and outputs are kept
+- An OpenAPI document
 - Linux packages, a service file, and tested upgrade, backup and restore
 - Installation without internet access
 - Metrics endpoint covering queue time, startup time, use and failures by cause

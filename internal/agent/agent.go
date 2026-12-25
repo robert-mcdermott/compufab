@@ -81,6 +81,11 @@ func Join(ctx context.Context, dir, server, token, name string) (Config, error) 
 	}
 	cfg = Config{Server: server, NodeID: ok.NodeID}
 	data, _ := json.MarshalIndent(cfg, "", "  ")
+	if _, err := LoadOffer(dir); errors.Is(err, os.ErrNotExist) {
+		if err := (Offer{}).Save(dir); err != nil {
+			return cfg, err
+		}
+	}
 	// The config goes last: its presence means joining is complete.
 	return cfg, errors.Join(
 		pki.WriteFile(caPath(dir), []byte(ok.CA)),
@@ -180,8 +185,9 @@ func (a *Agent) policy() (api.Offer, error) {
 	offer, err := LoadOffer(a.dir)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.offer, a.offerErr = offer, err
-	if err != nil {
+	if a.offerErr = err; err == nil {
+		a.offer = offer
+	} else {
 		return api.Offer{}, errors.New("the machine's offer file cannot be read")
 	}
 	return offer.on(a.machine), nil
