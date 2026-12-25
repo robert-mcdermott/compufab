@@ -246,13 +246,16 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 			x.log.Info("the node still had a run that was queued again", "run", name)
 			freed = true
 		}
-		if !r.State.Final() && (st.State != r.State || st.Reason != r.Reason) {
+		if !r.State.Final() && (st.State != r.State || st.Reason != r.Reason || st.ReadyAt != nil && r.readyAt == nil) {
 			if err := x.s.store.report(x.nodeID, name, attempt, st); err != nil {
 				return freed, err
 			}
 			x.log.Info("run changed", "run", id, "state", st.State, "reason", st.Reason)
 			freed = freed || final || st.State == api.Running // Now its end can be foreseen.
 			r.State = st.State
+		}
+		if st.Busy {
+			x.s.used.touch(name)
 		}
 		if !final && (r.State.Final() || r.stopRequested) {
 			try("POST", "/v1/runs/"+id+"/stop")
@@ -293,7 +296,7 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 		case r.stopRequested:
 			st.State, st.FinishedAt = api.Cancelled, &now
 		default:
-			spec, err := json.Marshal(r.Spec)
+			spec, err := json.Marshal(r.assignment())
 			if err != nil {
 				return freed, err
 			}
@@ -329,6 +332,21 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 		}
 		x.log.Warn("closed a run the node does not have", "run", id, "state", st.State, "reason", st.Reason)
 		freed = true
+	}
+
+	gone, err := x.s.store.doomed(x.nodeID)
+	if err != nil {
+		return freed, err
+	}
+	for _, id := range gone {
+		_, err := x.call(ctx, "DELETE", "/v1/volumes/"+volumeOf(id), nil)
+		if refused(err, http.StatusConflict) {
+			continue // What is left of its last run is still being collected.
+		}
+		if err == nil {
+			err = x.s.store.purged(id)
+		}
+		errs = append(errs, err)
 	}
 	return freed, errors.Join(errs...)
 }

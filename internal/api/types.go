@@ -3,14 +3,14 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
-	"path"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 )
 
 // State is where a run is in its life.
@@ -42,6 +42,10 @@ type RunSpec struct {
 	Env     map[string]string `json:"env,omitempty"`
 	CPUs    float64           `json:"cpus,omitempty"`
 	Memory  Bytes             `json:"memory,omitempty"`
+	// Disk is how much the run may write on its machine, counting its
+	// workspace if that is there too. The agent measures it now and then, so a
+	// fast writer can briefly exceed it.
+	Disk Bytes `json:"disk,omitempty"`
 
 	// TimeLimit stops the run after this long. Runs with one can start sooner,
 	// because the scheduler knows when they will be gone.
@@ -51,6 +55,13 @@ type RunSpec struct {
 	OnNodeLoss string `json:"on_node_loss,omitempty"`
 	// Outputs is the directory whose files are kept when the run ends.
 	Outputs string `json:"outputs,omitempty"`
+
+	// Workspace names files that outlive the run, and WorkspacePath is where
+	// the container finds them.
+	Workspace     string `json:"workspace,omitempty"`
+	WorkspacePath string `json:"workspace_path,omitempty"`
+
+	App *App `json:"app,omitempty"` // Set by the server when launching a template.
 }
 
 // MilliCPUs is the CPU request in thousandths, so that sums stay exact.
@@ -61,7 +72,23 @@ type FieldError struct{ Field, Message string }
 
 func (e *FieldError) Error() string { return e.Field + ": " + e.Message }
 
-const minMemory = 16 << 20
+// Explain turns a decoding error about one of this package's types into one
+// that names the field and says what belongs there.
+func Explain(err error) error {
+	var wrong *json.UnmarshalTypeError
+	if !errors.As(err, &wrong) || wrong.Field == "" {
+		return err
+	}
+	switch wrong.Type {
+	case reflect.TypeFor[Bytes]():
+		return &FieldError{wrong.Field, `must be a size such as "512MiB"`}
+	case reflect.TypeFor[Duration]():
+		return &FieldError{wrong.Field, `must be a duration such as "90m" or "2h"`}
+	}
+	return &FieldError{wrong.Field, "has the wrong type"}
+}
+
+const minMemory = 16 << 20 // Also the least disk.
 
 // Values for RunSpec.OnNodeLoss, and the default for RunSpec.Outputs.
 const (
@@ -69,14 +96,6 @@ const (
 	Rerun          = "rerun"
 	DefaultOutputs = "/outputs"
 )
-
-func outputsPath(p string) bool {
-	if len(p) > 1000 || !path.IsAbs(p) || path.Clean(p) != p || p == "/" || strings.ContainsFunc(p, unicode.IsControl) {
-		return false
-	}
-	top := strings.SplitN(p, "/", 3)[1]
-	return top != "proc" && top != "sys" && top != "dev"
-}
 
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]*$`)
 
@@ -87,6 +106,9 @@ func (s *RunSpec) Normalize() error {
 	}
 	if s.Memory == 0 {
 		s.Memory = 1 << 30
+	}
+	if s.Disk == 0 {
+		s.Disk = 5 << 30
 	}
 	switch {
 	case s.Image == "" || strings.ContainsAny(s.Image, " \t\r\n?#") || strings.HasPrefix(s.Image, "-"):
@@ -109,8 +131,16 @@ func (s *RunSpec) Normalize() error {
 		return &FieldError{"on_node_loss", `must be "wait" or "rerun"`}
 	case s.TimeLimit < 0 || s.TimeLimit > 0 && time.Duration(s.TimeLimit) < time.Second:
 		return &FieldError{"time_limit", "must be at least 1s"}
-	case !outputsPath(s.Outputs):
+	case !ownDirectory(s.Outputs):
 		return &FieldError{"outputs", "must be an absolute path to a directory of its own, such as /outputs"}
+	}
+	if err := s.normalizeFiles(); err != nil {
+		return err
+	}
+	if s.App != nil {
+		if err := s.App.normalize(); err != nil {
+			return err
+		}
 	}
 	for k, v := range s.Env {
 		if !envName.MatchString(k) || strings.ContainsRune(v, 0) {
@@ -132,6 +162,8 @@ type Run struct {
 	Node       string     `json:"node,omitempty"`
 	Attempt    int        `json:"attempt,omitempty"`
 	Outputs    *Outputs   `json:"outputs,omitempty"`
+	App        *AppStatus `json:"app,omitempty"`       // While an app is running.
+	LockedBy   string     `json:"locked_by,omitempty"` // Who asked that it not be stopped.
 	ExitCode   *int       `json:"exit_code,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
 	AssignedAt *time.Time `json:"assigned_at,omitempty"`
@@ -149,6 +181,7 @@ type Node struct {
 	Info       NodeInfo   `json:"info"`
 	Reserved   Amount     `json:"reserved"`
 	ActiveRuns int        `json:"active_runs"`
+	Workspaces int        `json:"workspaces"` // How many live there.
 	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
 }
 
@@ -163,7 +196,14 @@ type NodeInfo struct {
 
 	Offer   Offer  `json:"offer"`
 	Problem string `json:"problem,omitempty"` // Why it cannot take work.
+
+	Level  int    `json:"level,omitempty"`   // What the agent knows how to do. See AgentLevel.
+	NoApps string `json:"no_apps,omitempty"` // Why it cannot run apps, if so.
 }
+
+// AgentLevel goes up when runs can ask for something that older agents would
+// silently leave out. Level 1 brought apps, workspaces and disk limits.
+const AgentLevel = 1
 
 // Snapshot is everything an agent knows. Agents send a full one every time
 // something changes, so a missed message never leaves the server wrong.
@@ -180,6 +220,8 @@ type RunStatus struct {
 	Lost       bool       `json:"lost,omitempty"` // It failed because of the node, not by itself.
 	ExitCode   *int       `json:"exit_code,omitempty"`
 	StartedAt  *time.Time `json:"started_at,omitempty"`
+	ReadyAt    *time.Time `json:"ready_at,omitempty"` // When an app first answered.
+	Busy       bool       `json:"busy,omitempty"`     // An app has just been computing something.
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 }
 
@@ -269,16 +311,17 @@ func (b Bytes) MarshalJSON() ([]byte, error) { return json.Marshal(b.String()) }
 
 func (b *Bytes) UnmarshalJSON(data []byte) error {
 	var s string
+	bad := &json.UnmarshalTypeError{Value: string(data), Type: reflect.TypeFor[Bytes]()} // See Explain.
 	if err := json.Unmarshal(data, &s); err != nil {
 		var n json.Number
 		if json.Unmarshal(data, &n) != nil {
-			return &FieldError{"memory", "must be a size such as \"512MiB\""}
+			return bad
 		}
 		s = n.String()
 	}
 	v, err := ParseBytes(s)
 	if err != nil {
-		return &FieldError{"memory", err.Error()}
+		return bad
 	}
 	*b = v
 	return nil

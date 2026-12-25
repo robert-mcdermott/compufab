@@ -1,17 +1,33 @@
 // The frame around the pages: signing in, navigation and errors.
-import { h, api, ApiError, button, field, form, sentence } from './lib.js';
+import { h, api, ApiError, button, field, form, sentence, live } from './lib.js';
 import { poolPage } from './pool.js';
+import { appsPage, launchPage, templatePage, stopsSoon } from './apps.js';
 import { runsPage, runPage, newRunPage } from './runs.js';
 import { projectsPage, peoplePage, auditPage, accountPage, passwordForm } from './admin.js';
 
-const top = document.getElementById('top'), main = document.getElementById('main');
+const top = document.getElementById('top'), main = document.getElementById('main'), notices = document.getElementById('notices');
 let user = null, leave = new AbortController();
+let watching = null; // Whose apps the notices are about, and how to stop that.
 
+// A third entry limits who finds a page in the navigation, or who may see it.
 const pages = {
-  '': ['Pool', poolPage], runs: ['Runs', runsPage], projects: ['Projects', projectsPage],
+  '': ['Pool', poolPage], apps: ['Apps', appsPage], runs: ['Runs', runsPage], projects: ['Projects', projectsPage],
   people: ['People', peoplePage, 'admin'], audit: ['Audit log', auditPage, 'admin'],
   account: ['Account', accountPage, 'hidden'], new: ['New run', newRunPage, 'hidden'],
+  launch: ['Launch', launchPage, 'hidden'], template: ['App', templatePage, 'hidden'],
 };
+const parents = { new: 'runs', launch: 'apps', template: 'apps' };
+
+// watchApps shows on every page when an app is about to stop.
+function watchApps() {
+  if (watching?.name === user?.name) return;
+  watching?.stop.abort();
+  watching = user && { name: user.name, stop: new AbortController() };
+  if (!user) return notices.replaceChildren();
+  const region = live(watching.stop.signal, async (o) => (await api('GET', '/runs?apps=1&mine=1&state=active', null, o)).filter((r) => r.app?.stops_at),
+    (rs) => rs.map((r) => stopsSoon(r, () => region.refresh())), { every: 15000 });
+  notices.replaceChildren(region);
+}
 
 function frame(current) {
   const brand = h('a', { class: 'brand', href: '#/' }, 'CompuFab');
@@ -29,16 +45,17 @@ function display(title, content) {
 
 // route shows the page that the address names.
 async function route() {
-  if (location.hash.startsWith('#code=')) return signInByLink(location.hash.slice(6));
+  if (location.hash.startsWith('#code=')) return signInByLink(new URLSearchParams(location.hash.slice(1)));
   leave.abort();
   leave = new AbortController();
   document.querySelectorAll('dialog').forEach((d) => d.close());
+  watchApps();
   if (!user) return signIn();
   const { signal } = leave;
   const [where, search] = location.hash.replace(/^#\/?/, '').split('?');
   const [id, ...args] = where.split('/').map(decodeURIComponent);
   const [title, page, needs] = pages[id] || ['Not found'];
-  frame(id === 'new' ? 'runs' : id);
+  frame(parents[id] || id);
   if (!page || (needs === 'admin' && user.role !== 'admin')) return display(title, [h('h1', {}, 'This page does not exist'), h('p', {}, h('a', { href: '#/' }, 'Go to the pool'))]);
   try {
     const again = async () => { await whoami(); await route(); };
@@ -78,16 +95,21 @@ function signIn() {
 
 // A link signs in only after a click, because mail scanners open links too,
 // and nobody should be signed in as someone else without noticing.
-function signInByLink(code) {
+function signInByLink(link) {
+  const code = link.get('code'), run = link.get('run'); // With a run, it goes on to that app.
   history.replaceState(null, '', location.pathname); // Out of the address bar and the history.
   leave.abort();
   frame();
   display('Sign in', h('div', { class: 'sign-in' }, h('h1', {}, 'You have a sign-in link'),
     h('p', {}, user ? `You are signed in as ${user.name}. The link may be for someone else.` : 'It works once.'),
     form({
-      fields: [], action: 'Sign in with this link', cancel: user && route,
+      fields: [], action: run ? 'Sign in and open the app' : 'Sign in with this link', cancel: user && route,
       submit: async () => {
         user = await api('POST', '/sign-in', { code });
+        if (run) {
+          history.replaceState(null, '', `#/runs/${encodeURIComponent(run)}`);
+          return location.assign(`/open/${encodeURIComponent(run)}`);
+        }
         if (!user.choose_password) { location.hash = '#/'; return route(); }
         frame();
         display('Choose a password', h('div', { class: 'sign-in' }, h('h1', {}, `Welcome, ${user.name}`), h('p', {}, 'Choose a password, so that you can sign in without a link next time.'),

@@ -233,7 +233,7 @@ func (s *Store) noteFailedSignIn(by actor) error {
 
 func (s *Store) users(where string, args ...any) ([]api.User, error) {
 	rows, err := s.db.Query(`SELECT name, role, disabled_at IS NOT NULL, password IS NOT NULL, created_at,
-		(SELECT json_group_array(p.name) FROM members m JOIN projects p ON p.id = m.project_id WHERE m.user_id = users.id)
+		(SELECT json_group_array(p.name) FROM members m JOIN projects p ON p.id = m.project_id WHERE m.user_id = users.id), coalesce(identity, 'null')
 		FROM users `+where, args...)
 	if err != nil {
 		return nil, err
@@ -242,12 +242,12 @@ func (s *Store) users(where string, args ...any) ([]api.User, error) {
 	out := []api.User{}
 	for rows.Next() {
 		var u api.User
-		var projects string
+		var projects, identity string
 		var created sql.NullInt64
-		if err := rows.Scan(&u.Name, &u.Role, &u.Disabled, &u.Password, &created, &projects); err != nil {
+		if err := rows.Scan(&u.Name, &u.Role, &u.Disabled, &u.Password, &created, &projects, &identity); err != nil {
 			return nil, err
 		}
-		if err := json.Unmarshal([]byte(projects), &u.Projects); err != nil {
+		if err := errors.Join(json.Unmarshal([]byte(projects), &u.Projects), json.Unmarshal([]byte(identity), &u.Identity)); err != nil {
 			return nil, err
 		}
 		u.Created = fromMillis(created)
@@ -296,6 +296,11 @@ func (s *Store) changeUser(by actor, name string, c api.UserChange) error {
 				return err
 			}
 			if err := audit(tx, by, "user.role", name, "now %s", *c.Role); err != nil {
+				return err
+			}
+		}
+		if c.Identity != nil {
+			if err := setIdentity(tx, by, name, c.Identity); err != nil {
 				return err
 			}
 		}
@@ -413,7 +418,7 @@ func (s *Store) quotas() (map[string]limits, error) {
 	ps, err := s.projects(user{User: api.User{Role: api.Admin}})
 	out := map[string]limits{}
 	for _, p := range ps {
-		out[p.Name] = limits{size{api.Amount{CPUs: p.Quota.CPUs}.MilliCPUs(), int64(p.Quota.Memory)}, p.Quota.Runs}
+		out[p.Name] = limits{size{api.Amount{CPUs: p.Quota.CPUs}.MilliCPUs(), int64(p.Quota.Memory), 0}, p.Quota.Runs}
 	}
 	return out, err
 }

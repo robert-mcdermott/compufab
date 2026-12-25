@@ -15,13 +15,13 @@ var t0 = time.Date(2030, 1, 1, 12, 0, 0, 0, time.UTC)
 const gib = 1 << 30
 
 func node(name string, cpus int64) slot {
-	return slot{id: name, name: name, offer: size{cpus * 1000, 64 * gib}}
+	return slot{id: name, name: name, offer: size{cpus * 1000, 64 * gib, plenty}}
 }
 
 // want is a run by "project/user" asking for whole CPUs.
 func want(id, who string, cpus int64) claim {
 	project, user, _ := strings.Cut(who, "/")
-	return claim{id: id, project: project, user: user, image: "img", need: size{cpus * 1000, gib}}
+	return claim{id: id, project: project, user: user, image: "img", need: size{cpus * 1000, gib, 0}}
 }
 
 func (c claim) on(node string, ends time.Time) claim { c.node, c.ends = node, ends; return c }
@@ -102,8 +102,8 @@ func TestScheduleHoldsANodeForLargeRuns(t *testing.T) {
 }
 
 func TestScheduleExplains(t *testing.T) {
-	slots := []slot{node("a", 4), node("b", 2), {id: "c", name: "c", offer: size{8000, 64 * gib}, closed: "paused by its owner"},
-		{id: "d", name: "d", offer: size{8000, 64 * gib}, images: []string{"registry.example.org/*"}}}
+	slots := []slot{node("a", 4), node("b", 2), {id: "c", name: "c", offer: size{8000, 64 * gib, plenty}, closed: "paused by its owner"},
+		{id: "d", name: "d", offer: size{8000, 64 * gib, plenty}, images: []string{"registry.example.org/*"}}}
 	active := []claim{want("x", "z/z", 3).on("a", in(time.Hour))}
 	c := want("r", "p/u", 4)
 	b := schedule(t0, slots, active, []claim{c, want("s", "p/u", 1), want("huge", "q/u", 99)}, nil)
@@ -206,5 +206,75 @@ func TestScheduleSimulation(t *testing.T) {
 			}
 			t.Logf("%d runs on %d nodes; the longest wait was %d minutes", id, len(slots), most)
 		})
+	}
+}
+
+func TestScheduleDisk(t *testing.T) {
+	small, unknown := node("a", 8), node("b", 8)
+	small.offer.disk = 10 * gib
+	disk := func(c claim, n int64) claim { c.need.disk = n * gib; return c }
+	b := schedule(t0, []slot{small}, []claim{disk(want("x", "p/u", 1), 7).on("a", time.Time{})},
+		[]claim{disk(want("r1", "p/u", 1), 4), disk(want("r2", "q/u", 1), 3), disk(want("r3", "q/u", 1), 99)}, nil)
+	expect(t, b, "r2@a")
+	if got := b.waiting["r1"].Summary; !strings.Contains(got, "4 GiB of disk") || !strings.Contains(got, "0 B of disk free") {
+		t.Error(got)
+	}
+	if got := b.waiting["r3"].Summary; !strings.Contains(got, "99 GiB of disk") {
+		t.Error(got)
+	}
+	// A node that does not say how much disk it has is not ruled out for it.
+	b = schedule(t0, []slot{small, unknown}, nil, []claim{disk(want("r", "p/u", 1), 500)}, nil)
+	expect(t, b, "r@b")
+}
+
+func TestScheduleWorkspaces(t *testing.T) {
+	uses := func(c claim, workspace, pin string) claim {
+		c.workspace, c.workspaceName, c.pin = "id-"+workspace, workspace, pin
+		return c
+	}
+	slots := []slot{node("a", 4), node("b", 8)}
+	busy := []claim{want("x", "z/z", 1).on("a", time.Time{})}
+	// A new workspace goes where the most room is, and its other runs follow.
+	b := schedule(t0, slots, busy, []claim{uses(want("r1", "p/u", 1), "main", ""), uses(want("r2", "p/u", 1), "main", "")}, nil)
+	expect(t, b, "r1@b", "r2@b")
+	// One that has files waits for its machine, though there is room elsewhere.
+	b = schedule(t0, slots, busy, []claim{uses(want("r", "p/u", 4), "main", "a")}, nil)
+	expect(t, b)
+	if got := b.waiting["r"]; !strings.Contains(got.Summary, "needs 4 CPUs") || got.Node != "a" {
+		t.Errorf("%+v", got)
+	}
+	// Where that machine is gone, nothing else will do.
+	b = schedule(t0, slots, nil, []claim{uses(want("r", "p/u", 1), "main", "c")}, nil)
+	expect(t, b)
+	if got := b.waiting["r"].Summary; !strings.Contains(got, "has the workspace main") {
+		t.Error(got)
+	}
+}
+
+func TestScheduleNeedsTheRightMachine(t *testing.T) {
+	share, app := want("share", "p/u", 1), want("app", "q/u", 1)
+	share.share, app.app = "lab", true
+	old, none, has := node("old", 8), node("none", 8), node("has", 2)
+	old.old, old.shares = true, []string{"lab"}
+	none.noApps = "its agent is not a static program"
+	has.shares = []string{"lab", "other"}
+	b := schedule(t0, []slot{old, none, has}, nil, []claim{share, app}, nil)
+	expect(t, b, "share@has", "app@has")
+	b = schedule(t0, []slot{old, none}, nil, []claim{share, app}, nil)
+	expect(t, b)
+	for _, x := range []struct {
+		c    claim
+		want []string
+	}{
+		{share, []string{"none: does not have the shared storage lab", "old: its agent is too old for this"}},
+		{app, []string{"none: cannot run apps: its agent is not a static program", "old: its agent is too old for this"}},
+	} {
+		var got []string
+		for _, v := range b.verdicts(x.c) {
+			got = append(got, v.Node+": "+v.Why)
+		}
+		if slices.Sort(got); !slices.Equal(got, x.want) {
+			t.Errorf("%q", got)
+		}
 	}
 }

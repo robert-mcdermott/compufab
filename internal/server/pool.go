@@ -1,9 +1,11 @@
 package server
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"time"
 
 	"compufab/internal/api"
@@ -55,19 +57,28 @@ func (s *Server) survey() ([]api.Node, []run, error) {
 			n.ActiveRuns++
 			n.Reserved.CPUs = float64(n.Reserved.MilliCPUs()+r.Spec.MilliCPUs()) / 1000
 			n.Reserved.Memory += r.Spec.Memory
+			n.Reserved.Disk += r.Spec.Disk
 		}
 	}
 	return nodes, held, nil
 }
 
 func slotOf(n api.Node) slot {
-	return slot{id: n.ID, name: n.Name, images: n.Info.Offer.Images, closed: n.Reason,
-		offer: size{n.Info.Offer.MilliCPUs(), int64(n.Info.Offer.Memory)}}
+	o := n.Info.Offer
+	return slot{id: n.ID, name: n.Name, images: o.Images, shares: o.Shares, closed: n.Reason, old: n.Info.Level < 1, noApps: n.Info.NoApps,
+		offer: size{o.MilliCPUs(), int64(o.Memory), cmp.Or(int64(o.Disk), plenty)}}
 }
 
+func sizeOf(s api.RunSpec) size { return size{s.MilliCPUs(), int64(s.Memory), int64(s.Disk)} }
+
 func claimOf(r run, now time.Time) claim {
-	c := claim{id: r.ID, project: r.Project, user: r.User, image: r.Spec.Image,
-		need: size{r.Spec.MilliCPUs(), int64(r.Spec.Memory)}, limit: time.Duration(r.Spec.TimeLimit)}
+	c := claim{id: r.ID, project: r.Project, user: r.User, image: r.Spec.Image, app: r.Spec.App != nil,
+		need: sizeOf(r.Spec), limit: time.Duration(r.Spec.TimeLimit)}
+	if share, ok := strings.CutPrefix(r.Spec.Workspace, api.SharedPrefix); ok {
+		c.share = share
+	} else {
+		c.workspace, c.workspaceName, c.pin = r.workspaceID, r.Spec.Workspace, r.workspaceNode
+	}
 	if r.State != api.Queued {
 		c.node = r.nodeID
 		if c.limit > 0 {
@@ -133,20 +144,20 @@ func (s *Server) tryPlace() error {
 	return nil
 }
 
-// impossibleNow explains why no node in the pool could ever run spec, or
-// returns "" if one could. Nodes that are away or closed count, since they
-// may come back.
-func (s *Server) impossibleNow(spec api.RunSpec, quota api.Quota) (string, error) {
-	need := size{spec.MilliCPUs(), int64(spec.Memory)}
-	if quota.CPUs > 0 && spec.CPUs > quota.CPUs || quota.Memory > 0 && spec.Memory > quota.Memory {
-		return fmt.Sprintf("this needs %s, more than the project may ever use at once", need), nil
+// impossibleNow explains why no node in the pool could ever run x, or returns
+// "" if one could. Nodes that are away or closed count, since they may come
+// back.
+func (s *Server) impossibleNow(x run, quota api.Quota) (string, error) {
+	c := claimOf(x, time.Now())
+	if quota.CPUs > 0 && x.Spec.CPUs > quota.CPUs || quota.Memory > 0 && x.Spec.Memory > quota.Memory {
+		return fmt.Sprintf("this needs %s, more than the project may ever use at once", c.need), nil
 	}
 	nodes, err := s.store.nodes()
 	if err != nil || len(nodes) == 0 {
 		return "", err
 	}
 	var largest size
-	big := false
+	var no *mismatch // From a node that is large enough.
 	for _, n := range nodes {
 		if x := s.session(n.ID); x != nil && x.info() != nil {
 			n.Info = *x.info()
@@ -155,20 +166,30 @@ func (s *Server) impossibleNow(spec api.RunSpec, quota api.Quota) (string, error
 		if n.Info.CPUs == 0 { // It has not told us yet.
 			return "", nil
 		}
-		if need.fits(sl.offer) {
-			big = true
-			if sl.allows(spec.Image) {
+		why := sl.refuses(&c)
+		if c.pin == n.ID {
+			if why != nil {
+				return fmt.Sprintf("%s has the workspace %s, but %s", n.Name, c.workspaceName, why.here), nil
+			} else if !c.need.fits(sl.offer) {
+				need, offer := c.need.against(sl.offer)
+				return fmt.Sprintf("this needs %s, and %s, which has the workspace %s, offers only %s", need, n.Name, c.workspaceName, offer), nil
+			}
+			return "", nil
+		}
+		if c.need.fits(sl.offer) {
+			if no = why; why == nil {
 				return "", nil
 			}
 		}
-		if sl.offer.cpus > largest.cpus {
+		if sl.offer.cpus > largest.cpus || sl.offer.cpus == largest.cpus && sl.offer.disk > largest.disk {
 			largest = sl.offer
 		}
 	}
-	if big {
-		return "no machine that is large enough allows the image " + spec.Image, nil
+	if no != nil {
+		return "no machine that is large enough " + no.needed, nil
 	}
-	return fmt.Sprintf("this needs %s, and no machine in the pool offers that much. The largest offers %s", need, largest), nil
+	need, most := c.need.against(largest)
+	return fmt.Sprintf("this needs %s, and no machine in the pool offers that much. The largest offers %s", need, most), nil
 }
 
 // goneSince returns when a node was last connected, or nil if it is now. The
@@ -232,6 +253,9 @@ func (s *Server) view(x run) api.Run {
 			x.Reason = "its node was lost, so it will start again: " + x.Reason
 		}
 	case x.State.Final():
+		if x.State == api.Cancelled && x.Reason == "" {
+			x.Reason = x.stopReason
+		}
 		if !x.outputsDone {
 			x.Outputs = &api.Outputs{State: "pending"}
 			if !s.online(x.nodeID) {
@@ -247,7 +271,12 @@ func (s *Server) view(x run) api.Run {
 				x.Reason += fmt.Sprintf(". It will start again elsewhere if the node stays away until %s", at.Add(s.lostAfter).UTC().Format("15:04 MST"))
 			}
 		case x.stopRequested:
-			x.State = api.Stopping
+			x.State, x.Reason = api.Stopping, x.stopReason
+		case x.Spec.App != nil && x.State == api.Running:
+			x.App = &api.AppStatus{Ready: x.readyAt != nil, ReadyAt: x.readyAt}
+			if at := s.stopsAt(x); at != nil && time.Until(*at) < warning(time.Duration(x.Spec.App.IdleAfter)) {
+				x.App.StopsAt = at
+			}
 		}
 	}
 	return x.Run
@@ -271,13 +300,17 @@ func (s *Server) pool() (api.Pool, error) {
 		return api.Pool{}, err
 	}
 	p := api.Pool{Nodes: len(nodes)}
+	disk := true // Whether every node has measured its own.
 	var offered, reserved, largest size
 	for _, n := range nodes {
 		if n.State != api.NodeReady {
 			continue
 		}
 		p.Ready++
-		offer, used := slotOf(n).offer, size{n.Reserved.MilliCPUs(), int64(n.Reserved.Memory)}
+		offer, used := slotOf(n).offer, size{n.Reserved.MilliCPUs(), int64(n.Reserved.Memory), int64(n.Reserved.Disk)}
+		if n.Info.Offer.Disk == 0 {
+			offer.disk, disk = 0, false
+		}
 		offered, reserved = offered.plus(offer), reserved.plus(used)
 		free := offer.minus(used)
 		if free.cpus > largest.cpus || free.cpus == largest.cpus && free.mem > largest.mem {
@@ -285,7 +318,11 @@ func (s *Server) pool() (api.Pool, error) {
 		}
 	}
 	amount := func(a size) api.Amount {
-		return api.Amount{CPUs: float64(max(0, a.cpus)) / 1000, Memory: api.Bytes(max(0, a.mem))}
+		out := api.Amount{CPUs: float64(max(0, a.cpus)) / 1000, Memory: api.Bytes(max(0, a.mem)), Disk: api.Bytes(max(0, a.disk))}
+		if !disk {
+			out.Disk = 0
+		}
+		return out
 	}
 	p.Offered, p.Reserved, p.Free, p.Largest = amount(offered), amount(reserved), amount(offered.minus(reserved)), amount(largest)
 	return p, s.store.db.QueryRow(`SELECT count(*) FROM runs WHERE state = 'queued'`).Scan(&p.Queued)

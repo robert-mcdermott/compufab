@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -19,6 +21,7 @@ import (
 	"compufab/internal/api"
 	"compufab/internal/container"
 	"compufab/internal/pki"
+	"compufab/internal/tunnel"
 )
 
 const (
@@ -41,14 +44,22 @@ type Runtime interface {
 	Remove(ctx context.Context, name string) error
 	List(ctx context.Context, label string) ([]map[string]string, error)
 	Logs(ctx context.Context, name string) (io.ReadCloser, error)
-	MakeDir(ctx context.Context, name, dir string) error
+	Put(ctx context.Context, name string, files ...container.File) error
 	CopyOut(ctx context.Context, name, dir string) (io.ReadCloser, error)
+	Exec(ctx context.Context, name string, command ...string) (io.ReadWriteCloser, error)
+	DiskUsed(ctx context.Context, name string) (written int64, volumes []string, err error)
+	CPUUsed(ctx context.Context, name string) (time.Duration, error)
+	MakeVolume(ctx context.Context, name string, labels map[string]string) error
+	RemoveVolume(ctx context.Context, name string) error
+	VolumeSizes(ctx context.Context) (map[string]int64, error)
 }
+
+var volumeName = regexp.MustCompile(`^cfab-[a-z0-9-]{1,60}$`)
 
 // record is what the agent remembers about a run across restarts.
 type record struct {
 	api.RunStatus
-	Spec api.RunSpec `json:"spec"`
+	Spec api.Assignment `json:"spec"`
 	// Launched is saved just before the container starts. From then on a
 	// missing container means its work is lost, never that it should be
 	// started again.
@@ -57,12 +68,17 @@ type record struct {
 	StopRequested bool   `json:"stop_requested"`
 	Evicted       bool   `json:"evicted,omitempty"`
 	TimedOut      bool   `json:"timed_out,omitempty"`
+
+	DiskUsed api.Bytes `json:"disk_used,omitempty"` // Set if it was too much.
 }
 
 type run struct {
 	id   string
 	rec  record        // Guarded by Manager.mu.
 	stop chan struct{} // Closed when it has to end early.
+
+	linking sync.Mutex
+	peer    *tunnel.Peer // To the helper in an app's container. Guarded by linking.
 }
 
 // Manager owns every run on this node.
@@ -73,7 +89,10 @@ type Manager struct {
 	nodeID string
 	log    *slog.Logger
 	policy func() (api.Offer, error) // What the owner allows at this moment.
+	shares func(name, user string) (path string, err error)
 	boot   string
+
+	volumes volumeSizes
 
 	wg       sync.WaitGroup
 	mu       sync.Mutex
@@ -84,9 +103,11 @@ type Manager struct {
 
 // NewManager loads saved runs, finds their containers again and carries on
 // with them. Work continues until ctx ends; containers outlive it.
-func NewManager(ctx context.Context, rt Runtime, dir, nodeID string, policy func() (api.Offer, error), log *slog.Logger) (*Manager, error) {
-	m := &Manager{ctx: ctx, rt: rt, dir: dir, nodeID: nodeID, log: log, policy: policy, boot: bootID(),
-		runs: map[string]*run{}, declined: map[string]error{}, changed: make(chan struct{})}
+func NewManager(ctx context.Context, rt Runtime, dir, nodeID string, policy func() (api.Offer, error),
+	shares func(name, user string) (string, error), log *slog.Logger) (*Manager, error) {
+	m := &Manager{ctx: ctx, rt: rt, dir: dir, nodeID: nodeID, log: log, policy: policy, shares: shares, boot: bootID(),
+		volumes: volumeSizes{busy: make(chan struct{}, 1)},
+		runs:    map[string]*run{}, declined: map[string]error{}, changed: make(chan struct{})}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -151,6 +172,18 @@ func (m *Manager) start(r *run) {
 	m.wg.Go(func() { m.drive(r) })
 }
 
+// idle reports whether no run is unfinished.
+func (m *Manager) idle() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, r := range m.runs {
+		if !r.rec.State.Final() {
+			return false
+		}
+	}
+	return true
+}
+
 // Wait returns when all background work has stopped after ctx ended.
 func (m *Manager) Wait() { m.wg.Wait() }
 
@@ -171,6 +204,7 @@ var (
 	errUnknown   = errors.New("no such run on this node")
 	errNoOutputs = errors.New("the run left no outputs")
 	errBusy      = errors.New("the run has not finished")
+	errNoApp     = errors.New("no app is running here")
 )
 
 // decline is the owner's "no" to an assignment.
@@ -180,7 +214,7 @@ func (e *decline) Error() string { return e.why }
 
 // allowed checks a new run against the owner's offer. The server has already
 // done so, but the owner's word must not depend on the server.
-func (m *Manager) allowed(spec api.RunSpec) error {
+func (m *Manager) allowed(spec api.Assignment) error {
 	offer, err := m.policy()
 	switch {
 	case err != nil:
@@ -189,26 +223,51 @@ func (m *Manager) allowed(spec api.RunSpec) error {
 		return &decline{"the machine's owner has paused it"}
 	case !offer.Allows(spec.Image):
 		return &decline{"the machine's owner does not allow this image"}
+	case spec.Share != "" && !slices.Contains(offer.Shares, spec.Share):
+		return &decline{"the machine does not have the shared storage " + spec.Share}
 	}
-	cpus, mem := spec.MilliCPUs(), spec.Memory
+	if spec.App != nil {
+		if _, err := Helper(); err != nil {
+			return &decline{err.Error()}
+		}
+	}
+	cpus, mem, disk := spec.MilliCPUs(), spec.Memory, spec.Disk
 	for _, r := range m.runs {
 		if !r.rec.State.Final() {
-			cpus, mem = cpus+r.rec.Spec.MilliCPUs(), mem+r.rec.Spec.Memory
+			cpus, mem, disk = cpus+r.rec.Spec.MilliCPUs(), mem+r.rec.Spec.Memory, disk+r.rec.Spec.Disk
 		}
 	}
 	if cpus > offer.MilliCPUs() || mem > offer.Memory {
 		return &decline{fmt.Sprintf("this would take more than the machine's owner offers (%g CPUs, %s)", offer.CPUs, offer.Memory.Human())}
 	}
+	if offer.Disk > 0 && disk > offer.Disk {
+		return &decline{fmt.Sprintf("this would take more disk space than the machine's owner offers (%s)", offer.Disk.Human())}
+	}
 	return nil
 }
 
 // Ensure accepts a run. Asking again for the same one changes nothing.
-func (m *Manager) Ensure(id string, spec api.RunSpec) error {
+func (m *Manager) Ensure(id string, spec api.Assignment) error {
 	if _, _, ok := api.ParseAssignment(id); !ok {
 		return errors.New("bad run id")
 	}
 	if err := spec.Normalize(); err != nil {
 		return err
+	}
+	// Someone's files must never quietly go somewhere that is deleted later,
+	// or be written under the wrong IDs.
+	switch {
+	case (spec.Workspace != "") != (spec.Volume != "" || spec.Share != ""), spec.Volume != "" && spec.Share != "":
+		return &api.FieldError{Field: "workspace", Message: "the server did not say where it is"}
+	case spec.Volume != "" && !volumeName.MatchString(spec.Volume):
+		return &api.FieldError{Field: "workspace", Message: "bad volume name"}
+	case spec.Share != "" && spec.Identity == nil:
+		return &api.FieldError{Field: "workspace", Message: "shared storage needs a user ID"}
+	}
+	if spec.Identity != nil {
+		if err := spec.Identity.Check(); err != nil {
+			return err
+		}
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -520,13 +579,15 @@ func (m *Manager) step(r *run) (done bool, err error) {
 		case rec.Launched && rebooted: // It may have run before the restart.
 			return m.finish(r, ending{state: api.Failed, lost: true, reason: "the machine restarted"})
 		}
-		if rec.Spec.Outputs == "" { // Accepted before outputs existed.
-			err = nil
-		} else {
-			err = m.rt.MakeDir(m.ctx, name, rec.Spec.Outputs)
+		files, err := m.files(rec)
+		if err != nil {
+			return m.finish(r, ending{state: api.Failed, reason: err.Error()})
+		}
+		if len(files) > 0 {
+			err = m.rt.Put(m.ctx, name, files...)
 		}
 		if container.Refused(err) {
-			return m.finish(r, ending{state: api.Failed, reason: "could not create " + rec.Spec.Outputs + ": " + err.Error()})
+			return m.finish(r, ending{state: api.Failed, reason: "could not prepare the container: " + err.Error()})
 		} else if err != nil {
 			return false, err
 		}
@@ -553,7 +614,7 @@ func (m *Manager) step(r *run) (done bool, err error) {
 	}
 
 	rec = m.get(r)
-	killed := st.ExitCode == 137 && !rec.StopRequested && !rec.Evicted && !rec.TimedOut && !rebooted
+	killed := st.ExitCode == 137 && !rec.StopRequested && !rec.Evicted && !rec.TimedOut && rec.DiskUsed == 0 && !rebooted
 	for try := 0; killed && !st.OOMKilled && try < 5; try++ {
 		time.Sleep(200 * time.Millisecond) // Docker may learn the cause after the fact.
 		if again, err := m.rt.Inspect(m.ctx, name); err == nil {
@@ -569,6 +630,8 @@ func (m *Manager) step(r *run) (done bool, err error) {
 		e.lost, e.reason = true, evicted
 	case rec.TimedOut:
 		e.reason = "reached its time limit (" + rec.Spec.TimeLimit.String() + ")"
+	case rec.DiskUsed > 0:
+		e.reason = fmt.Sprintf("used %s of disk space (limit %s)", rec.DiskUsed.Human(), rec.Spec.Disk.Human())
 	case st.OOMKilled:
 		e.reason = "ran out of memory" + limit
 	case rebooted && st.ExitCode != 0:
@@ -616,22 +679,50 @@ func (m *Manager) create(r *run, rec record) (bool, error) {
 		}
 	}
 	id, attempt, _ := api.ParseAssignment(rec.ID)
-	env := []string{"CFAB_RUN_ID=" + id, fmt.Sprintf("CFAB_ATTEMPT=%d", attempt), "CFAB_OUTPUTS=" + rec.Spec.Outputs}
-	for k, v := range rec.Spec.Env {
+	vars := map[string]string{"CFAB_RUN_ID": id, "CFAB_ATTEMPT": fmt.Sprint(attempt), "CFAB_OUTPUTS": rec.Spec.Outputs}
+	if rec.Spec.Workspace != "" {
+		vars["CFAB_WORKSPACE"] = rec.Spec.WorkspacePath
+	}
+	if rec.Spec.Identity != nil {
+		vars["HOME"] = homePath
+	}
+	maps.Copy(vars, rec.Spec.Env)
+	var env []string
+	for k, v := range vars {
 		env = append(env, k+"="+v)
 	}
 	slices.Sort(env)
+	cfg := container.Config{
+		Name: containerName(rec.ID), Image: rec.Spec.Image, Command: rec.Spec.Command, Env: env,
+		MilliCPUs: rec.Spec.MilliCPUs(), Memory: int64(rec.Spec.Memory),
+	}
+	switch {
+	case rec.Spec.Volume != "":
+		if err := m.rt.MakeVolume(ctx, rec.Spec.Volume, map[string]string{nodeLabel: m.nodeID, "cfab.workspace": rec.Spec.User + "/" + rec.Spec.Workspace}); err != nil {
+			return fail("could not create the workspace", err)
+		}
+		cfg.Mounts = append(cfg.Mounts, container.Mount{Type: "volume", Source: rec.Spec.Volume, Target: rec.Spec.WorkspacePath})
+	case rec.Spec.Share != "":
+		path, err := m.shares(rec.Spec.Share, rec.Spec.User)
+		if err != nil {
+			return m.finish(r, ending{state: api.Failed, reason: err.Error()})
+		}
+		cfg.Mounts = append(cfg.Mounts, container.Mount{Type: "bind", Source: path, Target: rec.Spec.WorkspacePath})
+	}
+	if who := rec.Spec.Identity; who != nil {
+		cfg.User = fmt.Sprintf("%d:%d", who.UID, who.GID)
+		for _, g := range who.Groups {
+			cfg.Groups = append(cfg.Groups, fmt.Sprint(g))
+		}
+	}
 	public := rec.Spec
 	public.Env = nil // Often secret, and not needed to pick the run up again.
 	spec, err := json.Marshal(public)
 	if err != nil {
 		return false, err
 	}
-	err = m.rt.Create(ctx, container.Config{
-		Name: containerName(rec.ID), Image: rec.Spec.Image, Command: rec.Spec.Command, Env: env,
-		Labels:    map[string]string{runLabel: rec.ID, nodeLabel: m.nodeID, specLabel: string(spec)},
-		MilliCPUs: rec.Spec.MilliCPUs(), Memory: int64(rec.Spec.Memory),
-	})
+	cfg.Labels = map[string]string{runLabel: rec.ID, nodeLabel: m.nodeID, specLabel: string(spec)}
+	err = m.rt.Create(ctx, cfg)
 	if err != nil && !container.Conflict(err) { // A conflict means it exists already.
 		return fail("could not create the container", err)
 	}
@@ -645,6 +736,22 @@ func (m *Manager) waitOrStop(r *run, name string, started time.Time) error {
 	ctx, cancel := context.WithCancel(m.ctx)
 	defer cancel()
 	go func() { exited <- m.rt.Wait(ctx, name) }()
+	diskFull := make(chan api.Bytes, 1)
+	if m.get(r).Spec.Disk > 0 {
+		m.wg.Go(func() {
+			if n, over := m.watchDisk(ctx, r); over {
+				diskFull <- n
+			}
+		})
+	}
+	if app := m.get(r).Spec.App; app != nil {
+		if m.get(r).ReadyAt == nil {
+			m.wg.Go(func() { m.awaitReady(ctx, r) })
+		}
+		if app.IdleAfter > 0 {
+			m.wg.Go(func() { m.watchBusy(ctx, r) })
+		}
+	}
 	var timeUp <-chan time.Time
 	if limit := time.Duration(m.get(r).Spec.TimeLimit); limit > 0 {
 		t := time.NewTimer(time.Until(started.Add(limit)))
@@ -656,6 +763,10 @@ func (m *Manager) waitOrStop(r *run, name string, started time.Time) error {
 		return err
 	case <-timeUp:
 		if err := m.update(r, func(rec *record) { rec.TimedOut = true }); err != nil {
+			return err
+		}
+	case n := <-diskFull:
+		if err := m.update(r, func(rec *record) { rec.DiskUsed = n }); err != nil {
 			return err
 		}
 	case <-r.stop:

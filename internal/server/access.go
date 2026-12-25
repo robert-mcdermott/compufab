@@ -253,11 +253,16 @@ func (s *Server) changeUser(w http.ResponseWriter, r *http.Request, u user) erro
 		return err
 	}
 	name := r.PathValue("name")
-	if name == u.Name { // This also guarantees that one administrator always remains.
+	if name == u.Name && (c.Role != nil || c.Disabled != nil) { // This also guarantees that one administrator always remains.
 		return &api.Error{Status: 400, Message: "you cannot change your own role or disable yourself; ask another administrator"}
 	}
 	if c.Role != nil && *c.Role != api.Admin && *c.Role != api.Member {
 		return &api.FieldError{Field: "role", Message: `must be "member" or "admin"`}
+	}
+	if c.Identity != nil && c.Identity.UID != 0 {
+		if err := c.Identity.Check(); err != nil {
+			return err
+		}
 	}
 	if err := s.store.changeUser(u.actor(), name, c); err != nil {
 		return err

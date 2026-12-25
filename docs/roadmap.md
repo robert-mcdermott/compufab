@@ -1,7 +1,7 @@
 # Roadmap
 
 Each milestone ends with something that works from start to finish. The order puts the riskiest parts first and has
-no dates. Milestones 1 and 2 are built; milestone 3 is next. See [architecture](architecture.md) for the design behind it.
+no dates. Milestones 1 to 3 are built; milestone 4 is next. See [architecture](architecture.md) for the design behind it.
 
 ## M1: One job on one machine (built)
 
@@ -32,9 +32,9 @@ on a separate machine. Private image registries that need a login are not suppor
 starts when the first one ends. Unplugging a worker never causes a job to run twice unless it opted in.
 
 This is checked automatically with two workers whose agents are killed partway through. Still to be confirmed: several
-separate machines, and real use by several people. Disk use is not limited yet.
+separate machines, and real use by several people.
 
-## M3: Open an app
+## M3: Open an app (built)
 
 - Versioned templates and a catalog in the portal
 - App gateway with a port per session (or a hostname, where wildcard DNS exists), one-time tickets and WebSocket support
@@ -46,6 +46,10 @@ separate machines, and real use by several people. Disk use is not limited yet.
 
 **Done when** a user opens a notebook from the portal, saves a file, stops it, launches again and finds the file. A
 second user who has the link cannot open it.
+
+This is checked automatically with JupyterLab and Docker on x86-64 and ARM, and by hand in a browser with Podman on ARM.
+Shared storage was tried on one machine with Podman. Still to be confirmed: apps over slow networks, host names with a
+real wildcard certificate, shared storage on several machines, and a wider range of apps.
 
 ## M4: GPUs
 

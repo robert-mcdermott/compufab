@@ -7,9 +7,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -183,6 +185,9 @@ func (a *app) agentOffer(args []string) error {
 	var images listFlag
 	fs.Float64Var(&change.CPUs, "cpus", 0, "CPUs the pool may use; 0 means all")
 	sizeFlag(fs, &change.Memory, "memory", "`memory` the pool may use, such as 32GiB; 0 means all but a tenth")
+	sizeFlag(fs, &change.Disk, "disk", "disk `space` the pool may use, such as 200GiB; 0 means most of what is free")
+	var shares listFlag
+	fs.Var(&shares, "share", "`NAME=DIRECTORY` of storage that this machine shares with others; may be repeated. {user} in it stands for the user's name. 'none' takes all away")
 	fs.Var(&images, "allow-image", "`pattern` of images that may run, such as 'registry.example.org/*'; may be repeated. 'any' lifts the restriction")
 	if _, err := parse(fs, args, 0); err != nil {
 		return err
@@ -197,6 +202,17 @@ func (a *app) agentOffer(args []string) error {
 			o.CPUs, changed = change.CPUs, true
 		case "memory":
 			o.Memory, changed = change.Memory, true
+		case "disk":
+			o.Disk, changed = change.Disk, true
+		case "share":
+			o.Shares, changed = map[string]string{}, true
+			for _, s := range shares {
+				if name, path, ok := strings.Cut(s, "="); ok {
+					o.Shares[name] = path
+				} else if s != "none" {
+					o.Shares[s] = "" // Saving explains what is wrong with it.
+				}
+			}
 		case "allow-image":
 			if o.Images, changed = images, true; len(images) == 1 && images[0] == "any" {
 				o.Images = nil
@@ -208,7 +224,17 @@ func (a *app) agentOffer(args []string) error {
 			return err
 		}
 	}
-	cpus, memory, allowed, state := "all", "all but a tenth", "any", "taking work"
+	cpus, memory, disk, shared, allowed, state := "all", "all but a tenth", "most of what is free", "none", "any", "taking work"
+	if o.Disk > 0 {
+		disk = o.Disk.Human()
+	}
+	if len(o.Shares) > 0 {
+		var each []string
+		for _, name := range slices.Sorted(maps.Keys(o.Shares)) {
+			each = append(each, name+"="+o.Shares[name])
+		}
+		shared = strings.Join(each, ", ")
+	}
 	if o.CPUs > 0 {
 		cpus = fmt.Sprintf("%g", o.CPUs)
 	}
@@ -221,8 +247,8 @@ func (a *app) agentOffer(args []string) error {
 	if o.Paused {
 		state = "paused"
 	}
-	fmt.Fprintf(a.out, "CPUs:    %s\nMemory:  %s\nImages:  %s\nState:   %s\n\nThis is %s, which you can also edit by hand.\n",
-		cpus, memory, allowed, state, agent.OfferPath(*dir))
+	fmt.Fprintf(a.out, "CPUs:    %s\nMemory:  %s\nDisk:    %s\nShares:  %s\nImages:  %s\nState:   %s\n\nThis is %s, which you can also edit by hand.\n",
+		cpus, memory, disk, shared, allowed, state, agent.OfferPath(*dir))
 	if changed {
 		fmt.Fprintln(a.out, "Work that is already running keeps what it has.")
 	}

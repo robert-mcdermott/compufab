@@ -72,7 +72,11 @@ type Options struct {
 	Cert, Key  string
 	LostAfter  time.Duration // How long a node may be away before its rerunnable work moves.
 	MaxOutputs int64         // Bytes kept per run.
-	Log        *slog.Logger
+	// Every app is served at one of AppListeners, or if AppDomain is set, at a
+	// host name of its own below that. With neither, apps cannot be opened.
+	AppListeners []net.Listener
+	AppDomain    string
+	Log          *slog.Logger
 }
 
 type Server struct {
@@ -101,6 +105,8 @@ type Server struct {
 	placing sync.Mutex
 	board   atomic.Pointer[board]
 	signIns throttle
+	gate    *gateway
+	used    activity
 }
 
 // Open loads the server in dir.
@@ -123,6 +129,15 @@ func Open(dir string, o Options) (*Server, error) {
 		sessions: map[string]*session{}, gone: map[string]time.Time{}}
 	s.MaxOutputs = cmp.Or(s.MaxOutputs, 10<<30)
 	s.signIns = throttle{fails: map[string][]time.Time{}, busy: make(chan struct{}, 2)}
+	s.used.last = map[string]time.Time{}
+	s.gate = newGateway(s)
+	if s.gate.domain != "" {
+		s.Hosts = append(slices.Clone(s.Hosts), "*."+s.gate.domain)
+	}
+	if err := store.addBuiltIn(); err != nil {
+		store.db.Close()
+		return nil, err
+	}
 	s.ctx, s.stop = context.WithCancel(context.Background())
 	if o.Cert != "" {
 		if _, err := s.browserCert(); err != nil {
@@ -133,25 +148,41 @@ func Open(dir string, o Options) (*Server, error) {
 	return s, nil
 }
 
-// Serve accepts browsers, clients and agents on one listener until ctx ends.
+// Serve accepts browsers, clients and agents on one listener, and browsers
+// that use apps on the listeners for those, until ctx ends.
 func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	defer s.store.db.Close()
 	p := new(http.Protocols)
 	p.SetHTTP1(true)
 	p.SetHTTP2(true)
-	srv := &http.Server{
-		Handler: s.routes(), Protocols: p,
-		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
-		TLSConfig:    &tls.Config{MinVersion: tls.VersionTLS12, GetConfigForClient: s.tlsFor},
-		TLSNextProto: map[string]func(*http.Server, *tls.Conn, http.Handler){tunnel.Proto: s.acceptNode},
-		ErrorLog:     slog.NewLogLogger(s.log.Handler(), slog.LevelDebug),
+	newServer := func(h http.Handler) *http.Server {
+		return &http.Server{
+			Handler: h, Protocols: p,
+			ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
+			TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, GetConfigForClient: s.tlsFor},
+			ErrorLog:  slog.NewLogLogger(s.log.Handler(), slog.LevelDebug),
+		}
 	}
-	failed := make(chan error, 1)
+	routes := s.routes()
+	srv, apps := newServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := s.gate.label(r.Host); ok {
+			s.gate.ServeHTTP(w, r)
+			return
+		}
+		routes.ServeHTTP(w, r)
+	})), newServer(s.gate)
+	srv.TLSNextProto = map[string]func(*http.Server, *tls.Conn, http.Handler){tunnel.Proto: s.acceptNode}
+	failed := make(chan error, 1+len(s.AppListeners))
 	go func() { failed <- srv.ServeTLS(l, "", "") }()
+	for _, l := range s.AppListeners {
+		go func() { failed <- apps.ServeTLS(l, "", "") }()
+	}
 	s.log.Info("server ready", "address", l.Addr().String())
 	s.place()
 	var watching sync.WaitGroup
 	watching.Go(s.watchNodes)
+	watching.Go(s.watchIdle)
+	watching.Go(s.gate.sweep)
 	defer watching.Wait()
 	var err error
 	select {
@@ -161,9 +192,15 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	s.stop()
 	grace, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if srv.Shutdown(grace) != nil {
-		srv.Close()
+	var ending sync.WaitGroup
+	for _, srv := range []*http.Server{srv, apps} {
+		ending.Go(func() {
+			if srv.Shutdown(grace) != nil {
+				srv.Close()
+			}
+		})
 	}
+	ending.Wait()
 	for _, x := range s.connected() {
 		<-x.ended
 	}
@@ -182,7 +219,7 @@ func (s *Server) tlsFor(h *tls.ClientHelloInfo) (*tls.Config, error) {
 		return nil, err
 	}
 	c := &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{*cert}, NextProtos: []string{"h2", "http/1.1"}}
-	if slices.Contains(h.SupportedProtos, tunnel.Proto) {
+	if slices.Contains(h.SupportedProtos, tunnel.Proto) { // The listeners for apps have no use for this, and hang up.
 		c.MinVersion, c.NextProtos = tls.VersionTLS13, []string{tunnel.Proto}
 		c.ClientAuth, c.ClientCAs, c.SessionTicketsDisabled = tls.RequireAndVerifyClientCert, s.ca.Pool(), true
 	}

@@ -31,26 +31,32 @@ function machines(nodes, admin, refresh) {
     button('Remove', () => remove(n, refresh), { 'data-key': n.id + 'r', 'aria-label': `Remove ${n.name}` }));
   const heads = ['Machine', 'State', 'CPUs', 'Memory', 'Runs'];
   return table(admin ? [...heads, ''] : heads, nodes.map((n) => [
-    h('div', {}, n.name, h('small', {}, n.info.os ? `${n.info.os}/${n.info.arch}` : '')),
+    h('div', {}, n.name, h('small', {}, n.info.os ? `${n.info.os}/${n.info.arch}` : ''), h('small', {}, disk(n))),
     h('div', {}, state(n.state), h('small', {}, about(n))),
     cell(n, 'cpus', (x) => round(x)), cell(n, 'memory', size), String(n.active_runs),
     ...(admin ? [actions(n)] : []),
   ]), { label: 'Machines', wide: true });
 }
 
+function disk(n) {
+  const offered = bytes(n.info.offer?.disk);
+  return offered ? `${size(Math.max(0, offered - bytes(n.reserved.disk)))} of disk free` : '';
+}
+
 function about(n) {
   if (n.state === 'problem') return sentence(n.reason);
   if (n.state === 'offline') return n.last_seen_at ? ['Last seen ', ago(n.last_seen_at)] : 'Never connected';
   if (n.state === 'paused') return 'By its owner';
-  const only = n.info.offer?.allow_images;
-  return only?.length ? `Only allows ${only.join(', ')}` : '';
+  const { allow_images: only, shares } = n.info.offer || {};
+  return [only?.length && `Only allows ${only.join(', ')}`, shares?.length && `Has shared storage: ${shares.join(', ')}`, n.info.no_apps && `Cannot run apps: ${n.info.no_apps}`].filter(Boolean).join('. ');
 }
 
 function remove(n, refresh) {
-  const busy = n.active_runs > 0;
-  ask(`Remove ${n.name}?`, busy
-    ? `It has ${count(n.active_runs, 'unfinished run')}. Those that may run again elsewhere will move; the others are marked as failed. Containers still going on the machine are not stopped.`
-    : 'It leaves the pool. To bring it back, it has to join again.', 'Remove machine',
+  const busy = n.active_runs > 0 || n.workspaces > 0;
+  ask(`Remove ${n.name}?`, [
+    n.active_runs > 0 && `It has ${count(n.active_runs, 'unfinished run')}. Those that may run again elsewhere will move; the others are marked as failed. Containers still going on the machine are not stopped.`,
+    n.workspaces > 0 && `It has the files of ${count(n.workspaces, 'workspace')}. They stay on the machine, but nobody can use them from here any more.`,
+    'To bring it back, it has to join again.'].filter(Boolean).join(' '), 'Remove machine',
   () => api('DELETE', path('nodes', n.name) + (busy ? '?force=1' : '')).then(refresh));
 }
 

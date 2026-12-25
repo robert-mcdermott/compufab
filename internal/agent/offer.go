@@ -9,6 +9,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"compufab/internal/api"
@@ -23,6 +25,11 @@ import (
 type Offer struct {
 	CPUs   float64   `json:"cpus,omitempty"`   // 0 means all of them.
 	Memory api.Bytes `json:"memory,omitempty"` // 0 means all but a tenth.
+	Disk   api.Bytes `json:"disk,omitempty"`   // 0 means most of what is free.
+	// Shares are directories that this machine has in common with others, such
+	// as a mounted network filesystem, by a name that all of them use. In the
+	// path "{user}" stands for the name of the user whose run it is.
+	Shares map[string]string `json:"shares,omitempty"`
 	// Images limits what may run here, with patterns such as
 	// "registry.example.org/*". Empty means any image.
 	Images []string `json:"allow_images,omitempty"`
@@ -51,7 +58,7 @@ func LoadOffer(dir string) (Offer, error) {
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields() // A misspelled limit must not be ignored.
 	if err := d.Decode(&o); err != nil {
-		return Offer{}, fmt.Errorf("%s: %w", OfferPath(dir), err)
+		return Offer{}, fmt.Errorf("%s: %w", OfferPath(dir), api.Explain(err))
 	}
 	if d.Decode(new(any)) != io.EOF {
 		return Offer{}, fmt.Errorf("%s: unexpected data at the end", OfferPath(dir))
@@ -62,6 +69,14 @@ func LoadOffer(dir string) (Offer, error) {
 func (o Offer) check() error {
 	if o.CPUs < 0 || o.CPUs != 0 && o.CPUs < 0.01 {
 		return errors.New("the offer's cpus must be at least 0.01")
+	}
+	for name, path := range o.Shares {
+		if !api.ShareName.MatchString(name) {
+			return fmt.Errorf("the offer has a bad name for a share, %q; use lowercase letters, digits, - and _", name)
+		}
+		if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" || strings.Count(path, userMark) != strings.Count(path, "{") {
+			return fmt.Errorf("the share %s needs an absolute path, not %q", name, path)
+		}
 	}
 	for _, p := range o.Images {
 		if _, err := path.Match(p, ""); err != nil || p == "" {
@@ -82,8 +97,31 @@ func (o Offer) Save(dir string) error {
 	return pki.WriteFile(OfferPath(dir), append(data, '\n'))
 }
 
-// on limits the offer to what the machine really has.
-func (o Offer) on(machine api.NodeInfo) api.Offer {
+const userMark = "{user}"
+
+// sharePath is where a share is for one user.
+func (o Offer) sharePath(name, user string) (string, error) {
+	path, ok := o.Shares[name]
+	switch {
+	case !ok:
+		return "", fmt.Errorf("the machine no longer has the shared storage %s", name)
+	case user == "" || user[0] == '.' || strings.ContainsAny(user, `/\`):
+		return "", fmt.Errorf("%q cannot be part of a path", user)
+	}
+	return strings.ReplaceAll(path, userMark, user), nil
+}
+
+// shareRoot is the part of a share's path that is the same for everyone.
+func shareRoot(path string) string {
+	if before, _, ok := strings.Cut(path, userMark); ok {
+		return filepath.Dir(before + "x")
+	}
+	return path
+}
+
+// on limits the offer to what the machine really has. Disk is what runs could
+// use, and shares are those that are there.
+func (o Offer) on(machine api.NodeInfo, disk api.Bytes, shares []string) api.Offer {
 	cpus, mem := float64(machine.CPUs), machine.Memory/10*9
 	if o.CPUs > 0 {
 		cpus = min(cpus, o.CPUs)
@@ -91,5 +129,9 @@ func (o Offer) on(machine api.NodeInfo) api.Offer {
 	if o.Memory > 0 {
 		mem = min(machine.Memory, o.Memory)
 	}
-	return api.Offer{Amount: api.Amount{CPUs: cpus, Memory: mem}, Images: o.Images, Paused: o.Paused}
+	if o.Disk > 0 {
+		disk = o.Disk
+	}
+	shares = slices.DeleteFunc(slices.Clone(shares), func(s string) bool { return o.Shares[s] == "" })
+	return api.Offer{Amount: api.Amount{CPUs: cpus, Memory: mem, Disk: disk}, Images: o.Images, Shares: shares, Paused: o.Paused}
 }

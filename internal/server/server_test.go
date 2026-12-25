@@ -31,6 +31,7 @@ type world struct {
 	dir        string
 	addr       string // Guarded by addrMu, because the wires read it too.
 	addrMu     sync.Mutex
+	appPorts   int // How many addresses for apps to open.
 	token      string
 	hc         *http.Client
 	srv        *Server
@@ -63,9 +64,12 @@ func (w *world) machineNamed(name string) *machine {
 	return m
 }
 
-func newWorld(t *testing.T) *world {
+func newWorld(t *testing.T, change ...func(*world)) *world {
 	t.Parallel()
 	w := &world{t: t, dir: t.TempDir()}
+	for _, c := range change {
+		c(w)
+	}
 	token, fp, err := Init(filepath.Join(w.dir, "server"))
 	if err != nil {
 		t.Fatal(err)
@@ -99,6 +103,14 @@ func (x testWriter) Write(p []byte) (int, error) {
 
 func (w *world) startServer() {
 	w.opts.Log = w.logger("server")
+	w.opts.AppListeners = nil
+	for range w.appPorts {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		w.opts.AppListeners = append(w.opts.AppListeners, l)
+	}
 	s, err := Open(filepath.Join(w.dir, "server"), w.opts)
 	if err != nil {
 		w.t.Fatal(err)

@@ -54,13 +54,31 @@ function invite(code, fresh) {
     h('p', { class: 'hint' }, 'It works once, until ', moment(code.expires_at), '. Whoever has it can sign in as them.'));
 }
 
+// identity edits who someone is on shared storage.
+function identity(u, change) {
+  const id = u.identity || {};
+  openForm(`${u.name} on shared storage`, 'Runs that use shared storage run under these IDs, so that they can read and write what this person may.', {
+    fields: [h('div', { class: 'pair' }, field('User ID', input('uid', { value: id.uid, inputmode: 'numeric' })), field('Group ID', input('gid', { value: id.gid, inputmode: 'numeric' }))),
+      field('Other group IDs', input('groups', { value: id.groups?.join(', '), inputmode: 'numeric' }), 'Separated by commas. Leave everything empty to take away the use of shared storage.')],
+    action: 'Save',
+    submit: (v) => {
+      const id = (name, text) => {
+        if (!/^\d*$/.test(text.trim())) throw Object.assign(new Error('must be a number'), { field: name });
+        return Number(text);
+      };
+      return change(u, { identity: { uid: id('uid', v.uid), gid: id('gid', v.gid), groups: v.groups.split(',').filter((x) => x.trim()).map((x) => id('groups', x)) } });
+    },
+  });
+}
+
 export function peoplePage({ signal, user }) {
   const change = (u, body) => api('PATCH', path('users', u.name), body).then(() => region.refresh());
   const region = live(signal, (o) => api('GET', '/users', null, o), (us) => table(['Person', 'Role', 'Projects', 'Access', ''], us.map((u) => [
-    u.name, u.role === 'admin' ? 'Administrator' : 'Member', u.projects.join(', ') || '–',
+    h('div', {}, u.name, h('small', {}, u.identity ? `User ${u.identity.uid} on shared storage` : '')), u.role === 'admin' ? 'Administrator' : 'Member', u.projects.join(', ') || '–',
     u.disabled ? 'Disabled' : u.password ? 'Has a password' : 'No password yet',
     h('div', { class: 'buttons' },
       !u.disabled && button('New link', () => api('POST', path('users', u.name, 'code')).then((c) => invite(c)), { 'data-key': u.name + 'l', 'aria-label': `Make a sign-in link for ${u.name}` }),
+      !u.disabled && button('Storage IDs', () => identity(u, change), { 'data-key': u.name + 'i', 'aria-label': `Set the IDs of ${u.name} on shared storage` }),
       u.name !== user.name && !u.disabled && (u.role === 'admin'
         ? button('Make member', () => ask(`Make ${u.name} a member?`, 'They keep their projects, but no longer manage the pool.', 'Make member', () => change(u, { role: 'member' })), { 'data-key': u.name + 'r' })
         : button('Make administrator', () => ask(`Make ${u.name} an administrator?`, 'They can see all runs and manage machines, projects and people.', 'Make administrator', () => change(u, { role: 'admin' })), { 'data-key': u.name + 'r' })),

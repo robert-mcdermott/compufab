@@ -110,7 +110,17 @@ func (s *Server) routes() http.Handler {
 	admin("PUT /api/v1/projects/{project}/members/{user}", s.setMember(true))
 	admin("DELETE /api/v1/projects/{project}/members/{user}", s.setMember(false))
 
+	handle("GET /api/v1/templates", s.listTemplates)
+	handle("GET /api/v1/templates/{name}", s.templateHistory)
+	admin("PUT /api/v1/templates/{name}", s.saveTemplate)
+	admin("DELETE /api/v1/templates/{name}", s.retireTemplate)
+	handle("GET /api/v1/workspaces", s.listWorkspaces)
+	handle("POST /api/v1/workspaces", s.addWorkspace)
+	handle("DELETE /api/v1/workspaces/{name}", s.deleteWorkspace)
+	mux.HandleFunc("GET /open/{id}", s.openApp)
+
 	handle("POST /api/v1/projects/{project}/runs", s.submit)
+	handle("POST /api/v1/projects/{project}/apps", s.launch)
 	handle("GET /api/v1/runs", s.listRuns)
 	handle("GET /api/v1/runs/{id}", func(w http.ResponseWriter, r *http.Request, u user) error {
 		x, err := s.runFor(u, r.PathValue("id"))
@@ -120,6 +130,9 @@ func (s *Server) routes() http.Handler {
 		return send(w, 200, s.explain(x))
 	})
 	handle("POST /api/v1/runs/{id}/stop", s.stopRun)
+	handle("POST /api/v1/runs/{id}/extend", s.extend)
+	handle("POST /api/v1/runs/{id}/lock", s.lockRun(true))
+	handle("POST /api/v1/runs/{id}/unlock", s.lockRun(false))
 	handle("GET /api/v1/runs/{id}/logs", s.logs)
 	handle("GET /api/v1/runs/{id}/outputs", s.listOutputs)
 	handle("GET /api/v1/runs/{id}/outputs.tar", s.outputsTar)
@@ -211,12 +224,8 @@ func read(w http.ResponseWriter, r *http.Request, into any) error {
 		return nil
 	}
 	var field *api.FieldError
-	if errors.As(err, &field) {
+	if errors.As(api.Explain(err), &field) {
 		return field
-	}
-	var wrong *json.UnmarshalTypeError
-	if errors.As(err, &wrong) && wrong.Field != "" {
-		return &api.FieldError{Field: wrong.Field, Message: "has the wrong type"}
 	}
 	if name, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
 		return &api.FieldError{Field: strings.Trim(name, `"`), Message: "is not a known field"}
@@ -259,6 +268,14 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u user) error {
 	if err := read(w, r, &spec); err != nil {
 		return err
 	}
+	if spec.App != nil {
+		return &api.FieldError{Field: "app", Message: "cannot be set here; launch an app from the catalog instead"}
+	}
+	return s.enqueue(w, r, u, spec)
+}
+
+// enqueue checks a run and puts it into the queue of the project in the path.
+func (s *Server) enqueue(w http.ResponseWriter, r *http.Request, u user, spec api.RunSpec) error {
 	if err := spec.Normalize(); err != nil {
 		return err
 	}
@@ -277,7 +294,11 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u user) error {
 	} else if err != nil {
 		return err
 	}
-	if why, err := s.impossibleNow(spec, quota); err != nil {
+	x := run{Run: api.Run{Spec: spec}}
+	if x.workspaceID, x.workspaceNode, err = s.findWorkspace(u, spec.Workspace); err != nil {
+		return err
+	}
+	if why, err := s.impossibleNow(x, quota); err != nil {
 		return err
 	} else if why != "" {
 		return &api.Error{Status: 400, Message: why}
@@ -286,15 +307,14 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, u user) error {
 	if len(key) > 200 {
 		return &api.Error{Status: 400, Message: "the Idempotency-Key is too long"}
 	}
-	id, created, err := s.store.submit(u.actor(), u.id, project, key, spec)
+	id, created, err := s.store.submit(u.actor(), u.id, project, key, x.workspaceID, spec)
 	if errors.Is(err, errQueueFull) {
 		return &api.Error{Status: 429, Message: err.Error()}
 	} else if err != nil {
 		return err
 	}
 	s.place()
-	x, err := s.store.run(id)
-	if err != nil {
+	if x, err = s.store.run(id); err != nil {
 		return err
 	}
 	status := 200
@@ -314,12 +334,16 @@ func (s *Server) runFor(u user, id string) (run, error) {
 }
 
 // listRuns returns the newest runs first. It can be narrowed with project,
-// state (queued, active or finished), mine=1, and before=RUN for more.
+// state (queued, active, unfinished for both of those, or finished), mine=1,
+// apps=1, and before=RUN for more.
 func (s *Server) listRuns(w http.ResponseWriter, r *http.Request, u user) error {
 	q := r.URL.Query()
-	where := map[string]string{"": "1", "queued": "r.state = 'queued'", "active": "r." + placed, "finished": "NOT r." + active}[q.Get("state")]
+	where := map[string]string{"": "1", "queued": "r.state = 'queued'", "active": "r." + placed, "unfinished": "r." + active, "finished": "NOT r." + active}[q.Get("state")]
 	if where == "" {
-		return &api.FieldError{Field: "state", Message: "must be queued, active or finished"}
+		return &api.FieldError{Field: "state", Message: "must be queued, active, unfinished or finished"}
+	}
+	if q.Get("apps") == "1" {
+		where += " AND json_extract(r.spec, '$.app') IS NOT NULL"
 	}
 	rows, err := s.store.runs(`WHERE (? OR u.name = ?) AND (? = '' OR p.name = ?)
 		AND (? = '' OR r.seq < (SELECT seq FROM runs WHERE id = ?)) AND `+where+` ORDER BY r.seq DESC LIMIT 100`,
@@ -339,7 +363,9 @@ func (s *Server) stopRun(w http.ResponseWriter, r *http.Request, u user) error {
 	if err != nil {
 		return err
 	}
-	if err := s.store.requestStop(u.actor(), x.ID); err != nil {
+	if err := s.store.requestStop(u.actor(), x.ID, ""); errors.Is(err, errLocked) {
+		return &api.Error{Status: 409, Message: err.Error()}
+	} else if err != nil {
 		return err
 	}
 	if n := s.session(x.nodeID); n != nil {
@@ -438,7 +464,7 @@ func (s *Server) removeNode(w http.ResponseWriter, r *http.Request, u user) erro
 		return err
 	}
 	err = s.store.removeNode(u.actor(), id, name, r.URL.Query().Get("force") == "1")
-	if errors.Is(err, errNodeBusy) {
+	if errors.As(err, new(*errNodeBusy)) {
 		return &api.Error{Status: 409, Message: err.Error()}
 	} else if err != nil {
 		return err

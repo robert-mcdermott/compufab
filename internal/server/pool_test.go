@@ -437,7 +437,7 @@ func TestAudit(t *testing.T) {
 	for _, e := range slices.Backward(log) {
 		got = append(got, strings.TrimSpace(e.User+" "+e.Action))
 	}
-	want := []string{"admin token.create", "admin join-token.create", "node.join", "admin run.submit", "admin node.drain",
+	want := []string{"admin token.create", "template.save", "admin join-token.create", "node.join", "admin run.submit", "admin node.drain",
 		"admin user.add", "admin project.member-add", "admin sign-in-code.create", "ann token.create"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got  %q\nwant %q", got, want)
@@ -572,5 +572,25 @@ func TestUpgrade(t *testing.T) {
 	}
 	if ok, err := s.isMember("default", 1); !ok || err != nil {
 		t.Fatal(ok, err)
+	}
+	// Runs from before there were limits on disk space have none.
+	if r := rs[1]; r.Spec.Disk != 0 || r.Spec.App != nil || r.LockedBy != "" || r.port != 0 || r.readyAt != nil {
+		t.Fatalf("%+v", r)
+	}
+	if ts, err := s.templates(``); err != nil || len(ts) != 0 {
+		t.Fatal(ts, err)
+	}
+	if err := s.addBuiltIn(); err != nil {
+		t.Fatal(err)
+	}
+	if ts, err := s.templates(``); err != nil || len(ts) != len(builtIn) || ts[0].Version != 1 {
+		t.Fatal(ts, err)
+	}
+	s.db.Close()
+	if s, err = openStore(dir); err != nil { // Opening it again changes nothing.
+		t.Fatal(err)
+	}
+	if rs, err := s.runs(``); err != nil || len(rs) != 3 {
+		t.Fatal(rs, err)
 	}
 }

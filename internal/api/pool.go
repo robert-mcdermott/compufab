@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"path"
+	"reflect"
 	"strings"
 	"time"
 )
@@ -48,6 +49,7 @@ type OutputList struct {
 type Amount struct {
 	CPUs   float64 `json:"cpus"`
 	Memory Bytes   `json:"memory"`
+	Disk   Bytes   `json:"disk,omitempty"` // In an offer, 0 means not known and so not limited.
 }
 
 // MilliCPUs is the CPU amount in thousandths, so that sums stay exact.
@@ -57,6 +59,7 @@ func (a Amount) MilliCPUs() int64 { return int64(math.Round(a.CPUs * 1000)) }
 type Offer struct {
 	Amount
 	Images []string `json:"allow_images,omitempty"`
+	Shares []string `json:"shares,omitempty"` // Shared storages it has, by name.
 	Paused bool     `json:"paused,omitempty"`
 }
 
@@ -98,6 +101,7 @@ type User struct {
 	Password bool       `json:"password"` // Whether one is set.
 	Projects []string   `json:"projects"`
 	Created  *time.Time `json:"created_at,omitempty"`
+	Identity *Identity  `json:"identity,omitempty"` // For shared storage.
 }
 
 // Me is the signed-in user.
@@ -117,6 +121,9 @@ type NewUser struct {
 type UserChange struct {
 	Role     *string `json:"role"`
 	Disabled *bool   `json:"disabled"`
+	// Identity replaces the user's IDs for shared storage. A user ID of 0
+	// takes them away.
+	Identity *Identity `json:"identity"`
 }
 
 // SignInCode lets its holder sign in once as one user.
@@ -210,7 +217,7 @@ func (d Duration) MarshalJSON() ([]byte, error) { return json.Marshal(d.String()
 
 func (d *Duration) UnmarshalJSON(data []byte) error {
 	var s string
-	bad := &FieldError{"time_limit", `must be a duration such as "90m" or "2h"`}
+	bad := &json.UnmarshalTypeError{Value: string(data), Type: reflect.TypeFor[Duration]()} // See Explain.
 	if json.Unmarshal(data, &s) != nil {
 		return bad
 	}

@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math/rand/v2"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -115,14 +117,19 @@ type Agent struct {
 	mu       sync.Mutex
 	pending  *ecdsa.PrivateKey // The key for a certificate being renewed.
 	machine  api.NodeInfo      // As last read from the runtime.
+	disk     api.Bytes         // What runs could use, or 0 if that is not known.
+	shares   []string          // Those that are there, of the ones on offer.
 	offer    Offer
 	offerErr error
+
+	looking map[string]chan bool // Used only by findShares.
+	ownIDs  bool
 }
 
 // Open loads the identity in dir and picks up any runs already on this node.
 // It waits for the container runtime, which may still be starting.
 func Open(ctx context.Context, dir string, rt Runtime, version string, log *slog.Logger) (*Agent, error) {
-	a := &Agent{dir: dir, rt: rt, version: version, log: log, roots: x509.NewCertPool()}
+	a := &Agent{dir: dir, rt: rt, version: version, log: log, roots: x509.NewCertPool(), looking: map[string]chan bool{}}
 	data, err := os.ReadFile(configPath(dir))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, errors.New("this machine has not joined a server yet; run: cfab agent join <server> --token <token>")
@@ -142,7 +149,7 @@ func Open(ctx context.Context, dir string, rt Runtime, version string, log *slog
 	for {
 		a.policy()
 		if err = a.readMachine(ctx); err == nil {
-			a.runs, err = NewManager(ctx, rt, filepath.Join(dir, "runs"), a.cfg.NodeID, a.policy, log)
+			a.runs, err = NewManager(ctx, rt, filepath.Join(dir, "runs"), a.cfg.NodeID, a.policy, a.sharePath, log)
 		}
 		if err == nil || container.Refused(err) || !strings.HasPrefix(err.Error(), "container runtime") {
 			return a, err
@@ -161,6 +168,12 @@ func (a *Agent) readMachine(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	info, err := a.rt.Info(ctx)
+	free, known := a.freeDisk(info.DockerRootDir)
+	var shares []string
+	if a.ownIDs = info.OwnIDs(); a.ownIDs {
+		shares = a.findShares()
+	}
+	idle := a.runs == nil || a.runs.idle()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err != nil {
@@ -175,8 +188,74 @@ func (a *Agent) readMachine(ctx context.Context) error {
 		arch = "arm64"
 	}
 	a.machine = api.NodeInfo{CPUs: info.NCPU, Memory: api.Bytes(info.MemTotal), OS: info.OSType, Arch: arch,
-		Runtime: strings.TrimSpace(info.OperatingSystem + " / " + info.ServerVersion), Agent: a.version}
+		Runtime: strings.TrimSpace(info.OperatingSystem + " / " + info.ServerVersion), Agent: a.version, Level: api.AgentLevel}
+	if _, err := Helper(); err != nil {
+		a.machine.NoApps = err.Error()
+	}
+	a.shares = shares
+	if known {
+		if free < 1<<30 {
+			a.machine.Problem = "its disk is nearly full"
+		}
+		// What runs have written is no longer free, but it is already counted
+		// as theirs. So look only while there are none.
+		if idle || a.disk == 0 {
+			a.disk = max(1<<30, free/5*4) >> 30 << 30
+		}
+	}
 	return nil
+}
+
+// freeDisk looks where the runtime keeps its containers. That place may be out
+// of sight, for example if the agent runs in a container itself.
+func (a *Agent) freeDisk(root string) (free api.Bytes, known bool) {
+	if root == "" {
+		return 0, false
+	}
+	n, err := freeDisk(root)
+	if err != nil {
+		n, err = freeDisk(a.dir)
+	}
+	return api.Bytes(n), err == nil
+}
+
+// findShares checks which shares on offer exist. Looking at a network
+// filesystem whose server is gone can block for hours, so it waits only a
+// moment and never looks at the same place twice at once.
+func (a *Agent) findShares() []string {
+	a.mu.Lock()
+	want := maps.Clone(a.offer.Shares)
+	a.mu.Unlock()
+	var found []string
+	for _, name := range slices.Sorted(maps.Keys(want)) {
+		root := shareRoot(want[name])
+		look := a.looking[root]
+		if look == nil {
+			look = make(chan bool, 1)
+			a.looking[root] = look
+			go func() {
+				st, err := os.Stat(root)
+				look <- err == nil && st.IsDir()
+			}()
+		}
+		select {
+		case ok := <-look:
+			delete(a.looking, root)
+			if ok {
+				found = append(found, name)
+			}
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	return found
+}
+
+func (a *Agent) sharePath(name, user string) (string, error) {
+	offer, err := LoadOffer(a.dir)
+	if err != nil {
+		return "", err
+	}
+	return offer.sharePath(name, user)
 }
 
 // policy is the owner's offer at this moment. It reads the file each time, so
@@ -190,7 +269,7 @@ func (a *Agent) policy() (api.Offer, error) {
 	} else {
 		return api.Offer{}, errors.New("the machine's offer file cannot be read")
 	}
-	return offer.on(a.machine), nil
+	return offer.on(a.machine, a.disk, a.shares), nil
 }
 
 // describe is what the server is told about this machine.
@@ -198,7 +277,7 @@ func (a *Agent) describe() api.NodeInfo {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	n := a.machine
-	n.Offer = a.offer.on(n)
+	n.Offer = a.offer.on(n, a.disk, a.shares)
 	if a.offerErr != nil && n.Problem == "" {
 		n.Problem = "its offer file cannot be read"
 	}
@@ -208,6 +287,10 @@ func (a *Agent) describe() api.NodeInfo {
 // tend watches the machine and its owner's offer, connected or not.
 func (a *Agent) tend(ctx context.Context) {
 	last := ""
+	if a.mu.Lock(); len(a.offer.Shares) > 0 && !a.ownIDs {
+		a.log.Warn("shared storage is not offered, because this container runtime changes user IDs; it needs one that runs as root")
+	}
+	a.mu.Unlock()
 	for beat := 0; ; beat++ {
 		if beat%5 == 0 {
 			if err := a.readMachine(ctx); err != nil && ctx.Err() == nil {
@@ -290,7 +373,7 @@ func (a *Agent) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/watch", a.watch)
 	mux.HandleFunc("PUT /v1/runs/{id}", func(w http.ResponseWriter, r *http.Request) {
-		var spec api.RunSpec
+		var spec api.Assignment
 		if err := json.NewDecoder(r.Body).Decode(&spec); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -302,6 +385,17 @@ func (a *Agent) handler() http.Handler {
 	})
 	mux.HandleFunc("DELETE /v1/runs/{id}", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, a.runs.Forget(r.Context(), r.PathValue("id")))
+	})
+	mux.HandleFunc("POST /v1/runs/{id}/connect", func(w http.ResponseWriter, r *http.Request) {
+		c, err := a.runs.Dial(r.Context(), r.PathValue("id"))
+		if err != nil {
+			reply(w, err)
+			return
+		}
+		tunnel.Join(w, r, c)
+	})
+	mux.HandleFunc("DELETE /v1/volumes/{name}", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, a.runs.RemoveVolume(r.Context(), r.PathValue("name")))
 	})
 	mux.HandleFunc("GET /v1/runs/{id}/logs", a.logs)
 	mux.HandleFunc("GET /v1/runs/{id}/outputs", func(w http.ResponseWriter, r *http.Request) {
@@ -349,12 +443,14 @@ func reply(w http.ResponseWriter, err error) {
 	switch {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
-	case errors.Is(err, errUnknown), errors.Is(err, errNoOutputs):
+	case errors.Is(err, errUnknown), errors.Is(err, errNoOutputs), errors.Is(err, errNoApp):
 		http.Error(w, err.Error(), http.StatusNotFound)
 	case errors.As(err, new(*decline)):
 		http.Error(w, err.Error(), http.StatusForbidden)
 	case errors.Is(err, errBusy):
 		http.Error(w, err.Error(), http.StatusConflict)
+	case errors.As(err, new(*tunnel.Refused)):
+		http.Error(w, err.Error(), http.StatusBadGateway)
 	case errors.As(err, new(*api.FieldError)):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	default:

@@ -7,8 +7,9 @@
 #                                  testing the Linux worker from a Mac
 #
 # IMAGE must contain sh, seq, stat and tail. SOCKET is the Docker or Podman
-# socket as the agents see it. ENGINE is the matching command, used only for
-# clean-up.
+# socket as the agents see it. ENGINE is the matching command, used only to
+# download images and to clean up. JupyterLab is downloaded if it is not there
+# yet, about 400 MB; LAB=no leaves out what needs it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -17,6 +18,9 @@ AGENT=${AGENT:-native}
 ENGINE=${ENGINE:-docker}
 SOCKET=${SOCKET:-/var/run/docker.sock}
 PORT=${PORT:-18443}
+APP_PORTS=${APP_PORTS:-18500-18509}
+LAB=${LAB:-yes}
+LAB_IMAGE=$(sed -n 's/.*Image: *"\(.*jupyter.*\)",/\1/p' internal/server/templates.go)
 TMP=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/cfab-e2e.XXXXXX")" && pwd -P)
 BOX=cfab-e2e-agent-$$
 export CFAB_CONFIG=$TMP/login.json
@@ -39,6 +43,9 @@ cleanup() {
 	done
 	kill -9 $server_pid $pid_one $pid_two $(jobs -p) 2>/dev/null || true
 	containers | xargs -r "$ENGINE" rm -f >/dev/null 2>&1 || true
+	for n in one two; do
+		[ -z "$(node_id $n)" ] || "$ENGINE" volume ls -q --filter "label=cfab.node=$(node_id $n)" | xargs -r "$ENGINE" volume rm >/dev/null 2>&1 || true
+	done
 	if [ $status -ne 0 ]; then
 		echo "FAILED. Logs are in $TMP" >&2
 		tail -n 25 "$TMP"/*.log >&2 || true
@@ -55,11 +62,15 @@ same() { [ "$1" = "$2" ] || die "expected: $2 / got: $1"; }
 cfab() { "$TMP/cfab" "$@"; }
 flat() { tr '\n' ' '; }
 
+# Apps need a program without shared libraries, which their containers may lack.
+export CGO_ENABLED=0
+[ "$LAB" = no ] || "$ENGINE" image inspect "$LAB_IMAGE" >/dev/null 2>&1 || "$ENGINE" pull -q "$LAB_IMAGE" >"$TMP/pull.log" 2>&1 &
+download=$!
 go build -o "$TMP/cfab" ./cmd/cfab
-[ "$AGENT" = native ] || CGO_ENABLED=0 GOOS=linux go build -o "$TMP/cfab-linux" ./cmd/cfab
+[ "$AGENT" = native ] || GOOS=linux go build -o "$TMP/cfab-linux" ./cmd/cfab
 
 start_server() {
-	"$TMP/cfab" server --data "$TMP/server" --listen ":$PORT" --lost-after 3s 2>>"$TMP/server.log" &
+	"$TMP/cfab" server --data "$TMP/server" --listen ":$PORT" --app-ports "$APP_PORTS" --lost-after 3s 2>>"$TMP/server.log" &
 	server_pid=$!
 }
 kill_server() {
@@ -78,7 +89,7 @@ join_agent() {
 		"$ENGINE" create --name "$BOX-$1" --security-opt label=disable -v "$TMP:/t" -v "$SOCKET:/run.sock" \
 			--entrypoint /t/cfab-linux "$IMAGE" agent --state "/t/$1" --runtime /run.sock >/dev/null
 	fi
-	cfab agent offer --state "$TMP/$1" --cpus 1 --memory 1GiB >/dev/null
+	cfab agent offer --state "$TMP/$1" --cpus 1 --memory 1GiB --disk 20GiB >/dev/null
 }
 start_agent() {
 	if [ "$AGENT" = native ]; then
@@ -103,7 +114,7 @@ wait_for() { # COMMAND PATTERN
 	"$TMP/cfab" $1 >&2 || true
 	die "timed out waiting for '$2' in: cfab $1"
 }
-job() { cfab run -d --cpus 0.1 --memory 64MiB "$@"; }
+job() { cfab run -d --cpus 0.1 --memory 64MiB --disk 100MiB "$@"; }
 
 cfab server init --data "$TMP/server" >"$TMP/init"
 start_server
@@ -186,7 +197,9 @@ a=$!
 	grep -q 'out of memory (limit 32 MiB)' "$TMP/oom" || die "$(cat "$TMP/oom")"
 	! cfab run --memory 32MiB --cpus 0.1 --time-limit 2s "$IMAGE" sleep 60 >/dev/null 2>"$TMP/time" || die 'should have failed'
 	grep -q 'reached its time limit (2s)' "$TMP/time" || die "$(cat "$TMP/time")"
-) && say "CPU, memory and time limits are enforced" &
+	! cfab run --memory 64MiB --cpus 0.1 --disk 50MiB "$IMAGE" sh -c 'head -c 90000000 /dev/zero >/big; sleep 60' >/dev/null 2>"$TMP/disk" || die 'should have failed'
+	grep -q 'of disk space (limit 50 MiB)' "$TMP/disk" || die "$(cat "$TMP/disk")"
+) && say "CPU, memory, disk and time limits are enforced" &
 b=$!
 (
 	cfab run --memory 64MiB --cpus 0.1 "$IMAGE" seq 1 200000 2>/dev/null | cmp - <(seq 1 200000)
@@ -215,6 +228,60 @@ d=$!
 ) && say "files a job leaves can be downloaded" &
 e=$!
 for p in $a $b $c $d $e; do wait $p; done
+
+# A notebook, as two people's browsers would use it.
+web() { # PERSON, then arguments for curl. Prints the status, and leaves the answer in $TMP/answer.
+	local who=$1
+	shift
+	curl -sk -m 20 -b "$TMP/$who.jar" -c "$TMP/$who.jar" -o "$TMP/answer" -w '%{http_code}' "$@"
+}
+person() { # Adds someone and signs them in.
+	local code
+	code=$(cfab users add "$1" | sed -n 's/.*#code=//p')
+	same "$(web "$1" --json "{\"code\":\"$code\"}" "https://localhost:$PORT/api/v1/sign-in")" 200
+}
+launch() { # Launches JupyterLab for ann, and sets run once it is ready.
+	same "$(web ann --json '{"template":"jupyterlab","cpus":0.8,"memory":"600MiB","disk":"1GiB"}' "https://localhost:$PORT/api/v1/projects/default/apps")" 201
+	run=$(sed -n 's/^{"id":"\([a-z0-9]*\)".*/\1/p' "$TMP/answer")
+	wait_for "show $run" '^Ready  '
+}
+enter() { # Opens it as ann, and sets ticket and app, which is its address.
+	ticket=$(curl -sk -b "$TMP/ann.jar" -o /dev/null -w '%{redirect_url}' "https://localhost:$PORT/open/$run")
+	app=${ticket%%/.cfab*}
+	same "$(web ann "$ticket")" 303
+	same "$(web ann "$app/lab")" 200
+}
+xsrf() { awk '$6 == "_xsrf" {print $7}' "$TMP/ann.jar"; }
+if [ "$LAB" != no ]; then
+	wait $download || die "could not download $LAB_IMAGE: $(cat "$TMP/pull.log")"
+	person ann
+	person bob
+	launch
+	enter
+	same "$(web ann -X PUT -H "X-XSRFToken: $(xsrf)" --json '{"type":"file","format":"text","content":"still here"}' "$app/api/contents/kept.txt")" 201
+	# A WebSocket stays open, so curl is made to give up on it.
+	same "$(web ann -m 2 --http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H "Origin: $app" -H 'Sec-WebSocket-Version: 13' \
+		-H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$app/api/events/subscribe" || true)" 101
+	say "a notebook opens from the portal, saves a file and has its WebSocket"
+
+	link=$(curl -sk -b "$TMP/ann.jar" -o /dev/null -w '%{redirect_url}' "https://localhost:$PORT/open/$run")
+	same "$(web bob "$link")" 403
+	same "$(web bob "$app/api/contents/kept.txt")" 403
+	! grep -q 'still here' "$TMP/answer" || die "bob can read ann's file"
+	same "$(curl -sk -b "$TMP/bob.jar" -o /dev/null -w '%{redirect_url}' "https://localhost:$PORT/open/$run")" "https://localhost:$PORT/#/runs/$run"
+	same "$(web bob "https://localhost:$PORT/api/v1/runs/$run")" 404
+	say "someone else who has the link cannot open it"
+
+	cfab stop "$run" >/dev/null
+	wait_for "show $run" cancelled
+	launch
+	enter
+	same "$(web ann "$app/api/contents/kept.txt")" 200
+	grep -q 'still here' "$TMP/answer" || die "$(cat "$TMP/answer")"
+	cfab stop "$run" >/dev/null
+	wait_for "show $run" cancelled
+	say "after stopping it and launching again, the file is still there"
+fi
 
 cfab nodes drain two
 mine=$(job "$IMAGE" sleep 60)

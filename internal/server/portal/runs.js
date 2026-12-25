@@ -1,8 +1,6 @@
 // Runs: the list, one run, and starting a new one.
-import { h, api, path, bytes, size, cpus, count, sentence, duration, state, ago, since, moment, button, ask, table, live, field, form } from './lib.js';
-
-const final = (s) => ['succeeded', 'failed', 'cancelled'].includes(s);
-const title = (r) => r.spec.name || r.spec.image.split('/').pop();
+import { h, api, path, bytes, size, cpus, count, sentence, duration, state, ago, since, moment, final, title, button, ask, table, live, field, form } from './lib.js';
+import { appState, openButton, stopButton, stopsSoon, variables, workspaceField } from './apps.js';
 
 export function runsTable(runs, { admin, empty, short }) {
   const heads = ['Run', 'State', admin && 'Person', 'Project', 'Reserved', short ? null : 'Took', 'Submitted'].filter(Boolean);
@@ -71,18 +69,39 @@ function facts(r) {
     Variables: env.length > 0 && h('code', {}, env.join(', ')),
     Person: r.user,
     Project: r.project,
+    App: s.app && `${s.app.template}, version ${s.app.version}`,
+    Workspace: s.workspace && `${s.workspace}, at ${s.workspace_path}`,
     Reserved: `${cpus(s.cpus)}, ${size(s.memory)}`,
+    'Disk space': s.disk && size(s.disk),
     Machine: r.node && (r.attempt > 1 ? `${r.node} (attempt ${r.attempt})` : r.node),
     Submitted: moment(r.created_at),
-    Took: took(r),
+    [final(r.state) ? 'Took' : 'Running for']: took(r),
     'Time limit': s.time_limit,
+    'Stops when unused for': s.app && (s.app.idle_after || 'Never'),
     'If its machine is lost': s.on_node_loss === 'rerun' ? 'Start again on another' : 'Wait for it to come back',
   };
   const whole = { Image: s.image.length > 28, Command: (s.command || []).join(' ').length > 40 };
   return h('dl', { class: 'facts' }, Object.entries(rows).map(([k, v]) => v && h('div', { class: whole[k] && 'whole' }, h('dt', {}, k), h('dd', {}, v))));
 }
 
-export function runPage({ signal, args: [id] }) {
+function actions(r, user, refresh) {
+  if (final(r.state) || r.state === 'stopping') return null;
+  const lock = (what) => () => api('POST', path('runs', r.id, what)).then(refresh);
+  return h('div', { class: 'buttons' },
+    r.locked_by ? button('Unlock', lock('unlock'), { 'data-key': 'lock' })
+      : [button('Lock', lock('lock'), { 'data-key': 'lock', title: 'Keep it from being stopped by mistake' }),
+        r.spec.app ? stopButton(r, refresh) : button('Stop run', () => ask('Stop this run?', r.state === 'queued' ? 'It leaves the line and will not start.' : 'It is asked to exit, and is ended after 10 seconds.', 'Stop run',
+          () => api('POST', path('runs', r.id, 'stop')).then(refresh)), { 'data-key': 'stop' })],
+    r.app?.ready && r.user === user.name && openButton(r));
+}
+
+function appHint(r, user) {
+  if (!r.spec.app || r.state !== 'running') return null;
+  if (r.user !== user.name) return h('p', { class: 'hint' }, `Only ${r.user} can open it.`);
+  return !r.app.ready && !r.reason && h('p', { class: 'hint' }, 'It is starting. An Open button appears here once it can be used.');
+}
+
+export function runPage({ signal, user, args: [id] }) {
   const files = h('section'), rest = h('section');
   let listed = false;
   const top = live(signal, (o) => api('GET', path('runs', id), null, o), (r) => {
@@ -93,15 +112,16 @@ export function runPage({ signal, args: [id] }) {
       outputs(r, signal).then((x) => files.replaceChildren(...x), () => (listed = false));
     }
     return [
-      h('div', { class: 'title' }, h('div', {}, h('h1', {}, title(r)), h('p', { class: 'mono sub' }, r.id)),
-        !final(r.state) && r.state !== 'stopping' && button('Stop run', () => ask('Stop this run?', r.state === 'queued' ? 'It leaves the line and will not start.' : 'It is asked to exit, and is ended after 10 seconds.', 'Stop run',
-          () => api('POST', path('runs', id, 'stop')).then(() => top.refresh())), { 'data-key': 'stop' })),
-      h('p', { class: 'now' }, state(r.state), r.reason && r.state !== 'queued' && h('span', {}, sentence(r.reason))),
+      h('div', { class: 'title' }, h('div', {}, h('h1', {}, title(r)), h('p', { class: 'mono sub' }, r.id)), actions(r, user, () => top.refresh())),
+      r.user !== user.name && stopsSoon(r, () => top.refresh()), // One's own are at the top of every page.
+      h('p', { class: 'now' }, r.spec.app ? appState(r) : state(r.state), r.reason && r.state !== 'queued' && h('span', {}, sentence(r.reason)),
+        r.locked_by && !final(r.state) && h('span', {}, `Locked by ${r.locked_by}, so that nobody stops it by mistake`)),
+      appHint(r, user),
       r.waiting && waiting(r.waiting),
       facts(r),
       r.outputs?.state === 'pending' && h('p', { class: 'hint' }, r.outputs.note ? `Its files are not here yet: ${r.outputs.note}.` : 'Its files are being copied…'),
     ];
-  }, { every: 2000, until: (r) => final(r.state) && r.outputs?.state !== 'pending' });
+  }, { every: 1500, until: (r) => final(r.state) && r.outputs?.state !== 'pending' });
   return [top, files, rest];
 }
 
@@ -170,7 +190,7 @@ function log(id, signal) {
 }
 
 export async function newRunPage({ signal }) {
-  const projects = await api('GET', '/projects', null, { signal });
+  const [projects, places] = await Promise.all([api('GET', '/projects', null, { signal }), api('GET', '/workspaces', null, { signal })]);
   if (!projects.length) return [h('h1', {}, 'New run'), h('p', { class: 'empty' }, 'You are not in any project yet. An administrator can add you to one.')];
   const input = (name, props) => h('input', { name, spellcheck: 'false', autocomplete: 'off', ...props });
   let key = crypto.randomUUID(); // The same request sent twice starts one run.
@@ -189,22 +209,19 @@ export async function newRunPage({ signal }) {
         field('Time limit', input('time_limit', { placeholder: '2h' }), 'It is stopped after this long. Short runs with a limit can often start sooner.'),
         field('Variables', h('textarea', { name: 'env', rows: 3, spellcheck: 'false', placeholder: 'NAME=value' }), 'One per line.'),
         field('Directory to keep', input('outputs', { value: '/outputs' })),
+        field('Disk space', input('disk', { value: '5GiB' }), 'What it may write, counting the workspace.'),
+        places.length > 0 && workspaceField(places, { hint: 'The run finds it at /workspace.' }),
         field('If its machine is lost, start it again on another', input('rerun', { type: 'checkbox' }), 'Only for work that is safe to do twice.')),
     ].filter(Boolean),
     action: 'Start run',
     submit: async (v) => {
       const bad = (name, message) => Object.assign(new Error(message), { field: name });
-      const env = {};
-      for (const line of v.env.split('\n').filter((x) => x.trim())) {
-        const at = line.indexOf('=');
-        if (at < 1) throw bad('env', `“${line}” has no “=”`);
-        env[line.slice(0, at).trim()] = line.slice(at + 1);
-      }
+      const env = variables(v.env);
       if (!(Number(v.cpus) > 0)) throw bad('cpus', 'must be a number above 0');
       if (!bytes(v.memory.replace(/^([\d.]+)\s*([KMGT])(i?B)?$/i, (_, n, u) => n + u.toUpperCase() + 'iB'))) throw bad('memory', 'must be a size such as 512MiB or 2GiB');
       const run = await api('POST', path('projects', v.project || projects[0].name, 'runs'), {
         image: v.image.trim(), command: v.command.trim() ? ['sh', '-c', v.command] : undefined, cpus: Number(v.cpus), memory: v.memory.trim(),
-        name: v.name.trim() || undefined, time_limit: v.time_limit.trim() || undefined, env, outputs: v.outputs.trim() || undefined, on_node_loss: v.rerun ? 'rerun' : undefined,
+        name: v.name.trim() || undefined, disk: v.disk.trim() || undefined, workspace: v.workspace || undefined, time_limit: v.time_limit.trim() || undefined, env, outputs: v.outputs.trim() || undefined, on_node_loss: v.rerun ? 'rerun' : undefined,
       }, { headers: { 'Idempotency-Key': key } });
       location.hash = `#/runs/${run.id}`;
     },

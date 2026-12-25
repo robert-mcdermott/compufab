@@ -5,13 +5,16 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"compufab/internal/container"
+	"compufab/internal/tunnel"
 )
 
 // fakeRuntime stands in for Docker. A container's command is a script:
@@ -27,6 +30,12 @@ type fakeRuntime struct {
 	images  map[string]bool
 	pulling chan struct{} // If set, pulls block until it closes.
 	cpus    int
+
+	volumes map[string]map[string]string // The files in each, by path.
+	disk    map[string]int64             // What each container has written.
+	cpu     map[string]time.Duration
+	root    string // What the runtime says about where it keeps things.
+	mapped  bool   // It changes user IDs.
 }
 
 type fakeContainer struct {
@@ -35,14 +44,16 @@ type fakeContainer struct {
 	code             int
 	out              []byte
 	files            [][2]string // Name and content, relative to the outputs directory.
-	made             string      // The outputs directory.
+	made             []container.File
 	begin, end       time.Time
 	kill             chan struct{}
+	port             int // Of its app, if it serves one.
 }
 
 func newFake() *fakeRuntime {
 	f := &fakeRuntime{cs: map[string]*fakeContainer{}, gates: map[string]chan struct{}{}, starts: map[string]int{},
-		images: map[string]bool{"img": true}, cpus: 4}
+		images: map[string]bool{"img": true}, cpus: 4,
+		volumes: map[string]map[string]string{}, disk: map[string]int64{}, cpu: map[string]time.Duration{}}
 	f.changed = sync.NewCond(&f.mu)
 	return f
 }
@@ -77,18 +88,104 @@ func (f *fakeRuntime) running(run string) bool {
 	return c != nil && c.running
 }
 
-func (f *fakeRuntime) MakeDir(_ context.Context, name, dir string) error {
+func (f *fakeRuntime) Put(_ context.Context, name string, files ...container.File) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.cs[name].made = dir
+	f.cs[name].made = append(f.cs[name].made, files...)
 	return nil
+}
+
+// config returns what a run's container was made with.
+func (f *fakeRuntime) config(run string) (container.Config, []container.File) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := f.cs["cfab-"+run]
+	return c.cfg, c.made
+}
+
+func (f *fakeRuntime) Exec(_ context.Context, name string, command ...string) (io.ReadWriteCloser, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := f.cs[name]
+	if c == nil || !c.running {
+		return nil, missing404
+	}
+	near, far := net.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { <-c.kill; cancel() }()
+	go func() {
+		tunnel.Relay(ctx, far, c.port)
+		far.Close()
+	}()
+	return near, nil
+}
+
+func (f *fakeRuntime) DiskUsed(_ context.Context, name string) (written int64, volumes []string, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.cs[name] == nil {
+		return 0, nil, missing404
+	}
+	for _, m := range f.cs[name].cfg.Mounts {
+		if m.Type == "volume" {
+			volumes = append(volumes, m.Source)
+		}
+	}
+	return f.disk[strings.TrimPrefix(name, "cfab-")], volumes, nil
+}
+
+func (f *fakeRuntime) CPUUsed(_ context.Context, name string) (time.Duration, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.cpu[strings.TrimPrefix(name, "cfab-")], nil
+}
+
+func (f *fakeRuntime) MakeVolume(_ context.Context, name string, _ map[string]string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.volumes[name] == nil {
+		f.volumes[name] = map[string]string{}
+	}
+	return nil
+}
+
+func (f *fakeRuntime) RemoveVolume(_ context.Context, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.cs {
+		for _, m := range c.cfg.Mounts {
+			if m.Source == name {
+				return &container.Error{Status: 409, Message: "volume in use"}
+			}
+		}
+	}
+	delete(f.volumes, name)
+	return nil
+}
+
+func (f *fakeRuntime) VolumeSizes(context.Context) (map[string]int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]int64{}
+	for name, files := range f.volumes {
+		for _, data := range files {
+			out[name] += int64(len(data))
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeRuntime) volumeCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.volumes)
 }
 
 func (f *fakeRuntime) CopyOut(_ context.Context, name, dir string) (io.ReadCloser, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	c := f.cs[name]
-	if c == nil || c.made != dir {
+	if c == nil || !slices.ContainsFunc(c.made, func(x container.File) bool { return x.Path == dir }) {
 		return nil, missing404
 	}
 	base := path.Base(dir)
@@ -124,7 +221,11 @@ func (f *fakeRuntime) lose(run string) {
 var missing404 = &container.Error{Status: 404, Message: "no such container"}
 
 func (f *fakeRuntime) Info(context.Context) (container.Info, error) {
-	return container.Info{NCPU: f.cpus, MemTotal: 8 << 30, OSType: "linux", Architecture: "arm64", ServerVersion: "fake"}, nil
+	info := container.Info{NCPU: f.cpus, MemTotal: 8 << 30, OSType: "linux", Architecture: "arm64", ServerVersion: "fake", DockerRootDir: f.root}
+	if f.mapped {
+		info.SecurityOptions = []string{"name=seccomp,profile=default", "name=rootless"}
+	}
+	return info, nil
 }
 
 func (f *fakeRuntime) HasImage(_ context.Context, ref string) (bool, error) {
@@ -190,6 +291,12 @@ script:
 				code = 137
 				break script
 			}
+		case "serve": // An app, until the container is stopped. "serve:KEY" is ready once the test calls release(KEY).
+			stop := f.serve(c, arg)
+			<-c.kill
+			stop()
+			code = 143
+			break script
 		case "exit":
 			code, _ = strconv.Atoi(arg)
 		}

@@ -42,6 +42,9 @@ export async function api(method, path, body, options = {}) {
 
 export const path = (...parts) => '/' + parts.map(encodeURIComponent).join('/');
 
+export const final = (s) => ['succeeded', 'failed', 'cancelled'].includes(s);
+export const title = (r) => r.spec.name || r.spec.image.split('/').pop();
+
 // Words and numbers.
 
 const units = { KiB: 2 ** 10, MiB: 2 ** 20, GiB: 2 ** 30, TiB: 2 ** 40 };
@@ -67,7 +70,7 @@ export function duration(ms) {
   return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h`;
 }
 
-// ago and since show times that keep moving.
+// ago, since and until show times that keep moving.
 function moving(at, kind) {
   const d = new Date(at);
   const el = h('time', { datetime: d.toISOString(), title: d.toLocaleString(), 'data-kind': kind });
@@ -76,13 +79,14 @@ function moving(at, kind) {
 }
 function tell(el) {
   const ms = Date.now() - new Date(el.dateTime);
-  let text = duration(ms);
+  let text = duration(el.dataset.kind === 'until' ? -ms : ms);
   if (el.dataset.kind === 'ago') text = ms < 5000 ? 'just now' : text.split(' ')[0] + ' ago';
   if (el.textContent !== text) el.textContent = text;
 }
 setInterval(() => document.querySelectorAll('time[data-kind]').forEach(tell), 1000);
 export const ago = (at) => moving(at, 'ago');
 export const since = (at) => moving(at, 'since');
+export const until = (at) => moving(at, 'until');
 export const moment = (at) => h('time', { datetime: at }, new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }));
 
 // Parts of pages.
