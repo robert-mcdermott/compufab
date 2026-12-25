@@ -342,7 +342,10 @@ func (m *Manager) watchGPUs(ctx context.Context, r *run) (used api.Bytes, over b
 						mine, others = mine+n, false
 					}
 				}
-				if !others { // Or it is the load of an earlier run, which the driver still reports for a while.
+				// Asking the driver is itself a load of a few percent, and it still
+				// reports that of an earlier run for a while.
+				unused := !g.SharesMemory && len(g.procs) == 0 && g.used < 64<<20
+				if !others && !unused {
 					use.Percent += g.percent
 				}
 				if use.Memory += mine; !g.SharesMemory {
@@ -368,9 +371,20 @@ func (m *Manager) watchGPUs(ctx context.Context, r *run) (used api.Bytes, over b
 		}
 		last = time.Now()
 		m.gpus.mu.Lock()
-		pause = max(gpuEvery, min(10*m.gpus.took, 10*time.Second)) // It is slow where the GPUs are asleep.
+		pause = nextLook(pause, m.gpus.took)
 		m.gpus.mu.Unlock()
 	}
+}
+
+// nextLook is how long to wait before asking the driver again, given the last
+// pause and how long it took to answer. It takes seconds only while nothing uses
+// the GPUs and they are asleep. Asking wakes them, so that happens less and less
+// often, but soon enough at first to see a run begin.
+func nextLook(pause, took time.Duration) time.Duration {
+	if took < time.Second {
+		return max(gpuEvery, 10*took)
+	}
+	return min(max(gpuEvery, 2*pause), 15*time.Second)
 }
 
 // noteGPUs keeps a measurement. It goes out with the next report. Saving it

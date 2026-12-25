@@ -117,11 +117,13 @@ func TestGPUUse(t *testing.T) {
 	w.eventually("GPU use", func() bool { u := w.get(r.ID).GPUUse; return u != nil && u.Percent == 60 && u.Memory == 3<<30 })
 	w.gpus.set(0, func(g *fakeGPU) { g.percent, g.used = 0, 1024 })
 	w.eventually("lower use", func() bool { u := w.get(r.ID).GPUUse; return u != nil && u.Percent == 20 })
+	w.gpus.set(1, func(g *fakeGPU) { g.percent, g.used = 2, 3 }) // As an unused one looks.
+	w.eventually("no use", func() bool { u := w.get(r.ID).GPUUse; return u != nil && u.Percent == 0 })
 	w.stopAgent() // What it has measured is kept.
 	w.startAgent()
 	w.rt.release("go")
 	got := w.until(r.ID, api.Succeeded)
-	if u := got.GPUUse; u == nil || u.Percent != 0 || u.Memory != 0 || u.MostMemory != 3<<30 || u.Average < 20 || u.Average > 60 || len(got.GPUs) != 2 {
+	if u := got.GPUUse; u == nil || u.Percent != 0 || u.Memory != 0 || u.MostMemory != 3<<30 || u.Average < 1 || u.Average > 60 || len(got.GPUs) != 2 {
 		t.Fatalf("%+v %+v", got, got.GPUUse)
 	}
 }
