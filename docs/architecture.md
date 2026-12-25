@@ -271,8 +271,9 @@ agent says why. A GPU that reports a fault gets no new runs.
 
 - **Only the GPUs a run was given are in its container.** Everything else is told to have none, also where Docker is set up to
   hand out all GPUs by default. A run cannot change that with the variable `NVIDIA_VISIBLE_DEVICES`, which is refused.
-- **Use** is measured every few seconds: how busy the GPUs were and how much of their memory was taken. An app whose GPU
-  is busy counts as used.
+- **Use** is measured every few seconds: how busy the GPUs were and how much of their memory was taken. Since many runs
+  work in bursts, one look says little: the agent uses the average that the driver keeps, and shows that of the last minute
+  and of the whole run. An app whose GPU is busy counts as used.
 - **Sleeping GPUs.** On some machines, unused GPUs fall asleep and take seconds to wake up, which delays the start of each run.
   NVIDIA's persistence mode keeps them awake: `sudo nvidia-smi -pm 1`, until the machine restarts.
 - **Shared memory.** Some GPUs, such as those in small ARM machines, use the memory of their machine. There, the GPU memory
@@ -284,12 +285,26 @@ agent says why. A GPU that reports a fault gets no new runs.
 
 Dividing a GPU comes later, starting with hardware partitioning (MIG), which keeps users' memory separate.
 
+## Reserved and used
+
+What a run reserves is what it asked for, and nobody else can have it. What it uses may be much less. The dashboard shows
+both, so that people notice a GPU that is reserved but idle, or runs that ask for far more than they need.
+
+Each agent measures the CPU time and memory of its runs' containers every ten seconds, and the GPUs as described above.
+The numbers go to the server with the agent's regular report. They never influence where runs are placed, which depends
+only on what is reserved. What else goes on at a machine is its owner's business and is neither measured nor shown.
+
+Once a minute the server adds up all machines that are ready. It keeps an average for every ten minutes of the last
+24 hours, and nothing older. While the server is down there are no measurements, and the charts have a gap.
+
 ## Access
 
-- **Sign-in:** local accounts to begin with, then any OpenID Connect provider. An administrator adds someone and sends
-  them a link that works once and lets them choose a password. `cfab portal` makes such a link for oneself.
+- **Sign-in:** local accounts, which need nothing else. An administrator adds someone and sends them a link that works once
+  and lets them choose a password. `cfab portal` makes such a link for oneself. Signing in through Microsoft Entra ID or
+  another OpenID Connect provider will be an option for places that have one, never a requirement.
 - **Roles:** administrators manage nodes, templates, projects and people. Members submit runs in their projects.
-- **What members see:** their own runs, and the pool's machines and free capacity. Administrators see all runs.
+- **What members see:** their own runs, and all machines. Of other people's runs they see only how much each one holds
+  and uses, not whose it is or what it is called. Administrators see everything.
 - **Sessions are private.** Only the person who started an app can open it. Administrators can stop it, but not open it.
   Whoever administers the machine it runs on could still look inside.
 - **API tokens** are named, expire and are stored only as hashes. A user can have several.
@@ -327,7 +342,9 @@ GET    /api/v1/runs/{id}/outputs.tar       all of them
 GET    /api/v1/templates                   the catalog; add a name for all versions, or to PUT a new one
 GET    /api/v1/workspaces                  one's own, and shared storage
 GET    /api/v1/pool                        what is offered, reserved and free
-GET    /api/v1/nodes
+GET    /api/v1/nodes                       machines, and what each run there holds and uses
+GET    /api/v1/load                        what is reserved and used, now and over the last 24 hours
+GET    /api/v1/events                      what happened to runs and machines in that time
 POST   /api/v1/nodes/{name}/drain          and resume
 GET    /api/v1/projects                    limits, use and members
 GET    /api/v1/users
@@ -344,7 +361,7 @@ Use the standard library unless a package saves significant, risky work.
 | Need | Package | Why not write it |
 |---|---|---|
 | Database | A pure-Go SQLite driver | Keeps the binary static and easy to cross-compile |
-| OpenID Connect, later | One small client library | Token checking is easy to get wrong |
+| OpenID Connect, later and optional | One small client library | Token checking is easy to get wrong |
 
 Only the SQLite driver is in use. Passwords are hashed with PBKDF2 from Go's standard library. Files that people edit are
 JSON, so there is no YAML parser.

@@ -1,7 +1,8 @@
 # Roadmap
 
 Each milestone ends with something that works from start to finish. The order puts the riskiest parts first and has
-no dates. Milestones 1 to 4 are built; milestone 5 is next. See [architecture](architecture.md) for the design behind it.
+no dates. Milestones 1 to 4 and the dashboard are built; milestone 5 is next. See [architecture](architecture.md) for the
+design behind it.
 
 ## M1: One job on one machine (built)
 
@@ -65,9 +66,21 @@ This is checked automatically with pretend GPUs and Docker on x86-64 and ARM. It
 the server on another computer: on an ARM machine whose GPU shares the machine's memory, and on an x86-64 machine with
 two GPUs of 48 GiB, also with one job on both. Still to be confirmed: Podman with real GPUs.
 
+## Dashboard (built)
+
+- Every machine at a glance: its health, and which run has which CPUs, memory and GPUs
+- How much of what is reserved is really used, now and over the last 24 hours
+- One look for the whole portal, in light and dark, on large screens and phones
+
+**Done when** someone who opens the portal sees within seconds what is free, what they are waiting for, and whether
+anything that is reserved lies idle.
+
+Still to be confirmed: a pool with more than a few machines, and what people who use it every day miss.
+
 ## M5: Ready for a pilot (0.1)
 
-- Sign-in through OpenID Connect
+- Optional sign-in through Microsoft Entra ID or another OpenID Connect provider. Local accounts stay the standard, so
+  that a lab without an IT department needs nothing else
 - Rules for how long logs and outputs are kept
 - An OpenAPI document
 - Linux packages, a service file, and tested upgrade, backup and restore
@@ -83,7 +96,6 @@ workflows without help.
 
 Not in order. Pilot users should decide what comes first.
 
-- **Dashboard:** every machine at a glance, with its health, which run has which CPUs and GPUs, and how busy they are
 - **Shared workstations:** lend capacity only on a schedule or when the owner is away, and give it back quickly
 - **GPU sharing:** hardware partitions first
 - **Templates from Git,** so teams can review and share them

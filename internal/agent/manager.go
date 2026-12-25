@@ -557,6 +557,7 @@ func (m *Manager) finish(r *run, e ending) (bool, error) {
 		if rec.GPU != nil { // What it used last says nothing now.
 			rec.GPU = &api.GPUUse{Average: rec.GPU.Average, MostMemory: rec.GPU.MostMemory}
 		}
+		rec.Use = nil
 	})
 	m.log.Info("run finished", "run", r.id, "state", e.state, "reason", e.reason)
 	return err == nil, err
@@ -777,13 +778,9 @@ func (m *Manager) waitOrStop(r *run, name string, started time.Time) error {
 			}
 		})
 	}
-	if app := m.get(r).Spec.App; app != nil {
-		if m.get(r).ReadyAt == nil {
-			m.wg.Go(func() { m.awaitReady(ctx, r) })
-		}
-		if app.IdleAfter > 0 {
-			m.wg.Go(func() { m.watchBusy(ctx, r) })
-		}
+	m.wg.Go(func() { m.watchUse(ctx, r) })
+	if x := m.get(r); x.Spec.App != nil && x.ReadyAt == nil {
+		m.wg.Go(func() { m.awaitReady(ctx, r) })
 	}
 	grace := stopGrace
 	var timeUp <-chan time.Time

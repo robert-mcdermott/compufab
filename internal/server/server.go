@@ -182,6 +182,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	var watching sync.WaitGroup
 	watching.Go(s.watchNodes)
 	watching.Go(s.watchIdle)
+	watching.Go(s.watchLoad)
 	watching.Go(s.gate.sweep)
 	defer watching.Wait()
 	var err error

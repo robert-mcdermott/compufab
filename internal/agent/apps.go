@@ -6,6 +6,7 @@ import (
 	"debug/elf"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -144,23 +145,32 @@ const busyShare = 0.05
 
 const measureEvery = 10 * time.Second
 
-// watchBusy notes whether an app is computing something, so that it is not
-// taken for unused while it works on its own.
-func (m *Manager) watchBusy(ctx context.Context, r *run) {
-	every := min(measureEvery, max(time.Second, time.Duration(m.get(r).Spec.App.IdleAfter)/4))
+// watchUse measures what a run takes of the machine. It also notes whether an
+// app is computing something, so that it is not taken for unused while it works
+// on its own.
+func (m *Manager) watchUse(ctx context.Context, r *run) {
+	app, every := m.get(r).Spec.App, measureEvery
+	if app != nil && app.IdleAfter > 0 {
+		every = min(every, max(time.Second, time.Duration(app.IdleAfter)/4))
+	}
 	var last time.Duration
 	var at time.Time
-	for {
-		if used, _, err := m.rt.Use(ctx, containerName(r.id)); err == nil {
+	for pause := time.Second; ; pause = min(every, 2*pause) { // The first numbers are wanted soon.
+		if used, memory, err := m.rt.Use(ctx, containerName(r.id)); err == nil {
 			now := time.Now()
-			busy := !at.IsZero() && float64(used-last) > busyShare*float64(now.Sub(at))
+			if !at.IsZero() { // It takes two looks to tell how fast it goes.
+				cpus := max(0, float64(used-last)/float64(now.Sub(at)))
+				m.mu.Lock()
+				if !r.rec.State.Final() { // Not worth saving. It goes out with the next report.
+					r.rec.Use = &api.Use{CPUs: math.Round(cpus*100) / 100, Memory: api.Bytes(memory)}
+					r.rec.Busy = app != nil && (cpus > busyShare || r.rec.GPU != nil && r.rec.GPU.Percent >= 100*busyShare)
+				}
+				m.mu.Unlock()
+			}
 			last, at = used, now
-			m.mu.Lock()
-			r.rec.Busy = busy || r.rec.GPU != nil && r.rec.GPU.Percent >= 100*busyShare // Not worth saving. It goes out with the next report.
-			m.mu.Unlock()
 		}
 		select {
-		case <-time.After(every):
+		case <-time.After(pause):
 		case <-ctx.Done():
 			return
 		}

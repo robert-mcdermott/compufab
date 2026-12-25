@@ -39,7 +39,7 @@ type session struct {
 	ended   chan struct{}
 	wake    chan struct{}
 	latest  atomic.Pointer[api.NodeInfo]
-	gpus    atomic.Pointer[map[string]*api.GPUUse] // By assignment ID, as last reported.
+	runs    atomic.Pointer[map[string]api.RunStatus] // By assignment ID, as last reported.
 
 	// Used only by the loop. Runs go by assignment ID here.
 	reported   bool
@@ -61,12 +61,12 @@ func newSession(s *Server, id string, p *tunnel.Peer, expires time.Time) *sessio
 
 func (x *session) info() *api.NodeInfo { return x.latest.Load() }
 
-// gpuUse is what a run is doing with its GPUs now, or nil if that is not known.
-func (x *session) gpuUse(assignment string) *api.GPUUse {
-	if m := x.gpus.Load(); m != nil {
+// status is what the node last said about a run, or nothing if it did not.
+func (x *session) status(assignment string) api.RunStatus {
+	if m := x.runs.Load(); m != nil {
 		return (*m)[assignment]
 	}
-	return nil
+	return api.RunStatus{}
 }
 
 // nudge makes the loop look at the stored state again soon.
@@ -99,13 +99,11 @@ func (x *session) serve() {
 		case snap := <-reports:
 			quiet.Reset(silence)
 			x.known, x.sent = map[string]api.RunStatus{}, map[string]bool{}
-			gpus := map[string]*api.GPUUse{}
+			runs := map[string]api.RunStatus{} // Not the same map, since known changes below.
 			for _, r := range snap.Runs {
-				if x.known[r.ID] = r; r.GPU != nil {
-					gpus[r.ID] = r.GPU
-				}
+				x.known[r.ID], runs[r.ID] = r, r
 			}
-			x.gpus.Store(&gpus)
+			x.runs.Store(&runs)
 			x.reported = true
 			replace = !sameInfo(x.latest.Swap(&snap.Node), &snap.Node)
 			if err := x.s.store.nodeSeen(x.nodeID, snap.Node); err != nil {

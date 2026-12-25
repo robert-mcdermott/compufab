@@ -22,7 +22,7 @@ func (s *Server) survey() ([]api.Node, []run, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	held, err := s.store.runs(`WHERE r.` + placed)
+	held, err := s.store.runs(`WHERE r.` + placed + ` ORDER BY r.seq`)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -295,7 +295,8 @@ func (s *Server) view(x run) api.Run {
 		}
 	default:
 		if y := s.session(x.nodeID); y != nil {
-			x.GPUUse = y.gpuUse(api.AssignmentID(x.ID, x.Attempt))
+			st := y.status(api.AssignmentID(x.ID, x.Attempt))
+			x.GPUUse, x.Use = st.GPU, st.Use
 		}
 		at := s.goneSince(x.nodeID)
 		switch {

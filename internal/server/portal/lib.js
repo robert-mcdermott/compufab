@@ -15,6 +15,14 @@ export function h(tag, props = {}, ...kids) {
   return el;
 }
 
+// svg does the same for drawings.
+export function svg(tag, props = {}, ...kids) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(props)) el.setAttribute(k, v);
+  el.append(...kids);
+  return el;
+}
+
 export class ApiError extends Error {
   constructor(status, body) {
     super(body.error || `the server answered with status ${status}`);
@@ -57,9 +65,15 @@ export function size(b) {
   for (const [name, n] of Object.entries(units).reverse()) if (b >= n) return `${round(b / n)} ${name}`;
   return `${b} B`;
 }
+// sizeOf drops the unit of the first of two sizes if both have the same.
+export function sizeOf(a, b) {
+  const [x, y] = [size(a), size(b)], unit = y.slice(y.indexOf(' '));
+  return `${x.endsWith(unit) ? x.slice(0, -unit.length) : x} of ${y}`;
+}
 export const round = (n) => String(Math.round(n * 10) / 10);
 export const cpus = (n) => (Math.round(n * 100) / 100 === 1 ? '1 CPU' : `${Math.round(n * 100) / 100} CPUs`);
 export const gpus = (n) => (n === 1 ? '1 GPU' : `${n} GPUs`);
+export const allGpus = (n) => (n === 1 ? 'The GPU is' : n === 2 ? 'Both GPUs are' : `All ${n} GPUs are`);
 export const count = (n, one, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 export const sentence = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 
@@ -94,6 +108,11 @@ setInterval(() => document.querySelectorAll('time[data-kind]').forEach(tell), 10
 export const ago = (at) => moving(at, 'ago');
 export const since = (at) => moving(at, 'since');
 export const until = (at) => moving(at, 'until');
+// clock is a time of the last day or so.
+export function clock(at) {
+  const d = new Date(at), time = d.toLocaleTimeString([], { timeStyle: 'short' }), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
+  return h('time', { datetime: d.toISOString(), title: d.toLocaleString() }, days === 0 ? time : days === 1 ? `Yesterday ${time}` : days === -1 ? `tomorrow ${time}` : d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }));
+}
 export const moment = (at) => h('time', { datetime: at }, new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }));
 
 // Parts of pages.
@@ -115,20 +134,21 @@ const shapes = { // 14 by 14. The shape differs too, not only the color.
   offline: ['warn', 'M3 3l8 8M11 3l-8 8'],
 };
 const words = { assigned: 'starting', preparing: 'getting ready', queued: 'waiting' };
-export function state(name) {
+export const stateWord = (name) => words[name] || name;
+export function state(name, text = sentence(stateWord(name))) {
   const [look, d] = shapes[name] || shapes.queued;
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 14 14');
-  svg.setAttribute('aria-hidden', 'true');
-  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  p.setAttribute('d', d);
-  svg.append(p);
-  return h('span', { class: `state ${look}` }, svg, sentence(words[name] || name));
+  return h('span', { class: `state ${look}` }, svg('svg', { viewBox: '0 0 14 14', 'aria-hidden': 'true' }, svg('path', { d })), text);
 }
 
-export function table(heads, rows, { label, empty = 'Nothing here yet.', wide } = {}) {
+// bar draws what is used of a limit.
+export function bar(used, limit, label) {
+  const part = (name, n) => n > 0 && h('span', { class: name, style: { 'flex-grow': (100 * n) / Math.max(limit, used) } });
+  return h('span', { class: 'bar', role: 'img', 'aria-label': label, title: label }, part('used', used), part('free', limit - used));
+}
+
+export function table(heads, rows, { label, empty = 'Nothing here yet.', wide, look } = {}) {
   if (!rows.length) return h('p', { class: 'empty' }, empty);
-  return h('div', { class: 'scroll' }, h('table', { 'aria-label': label, class: wide ? 'wide' : null },
+  return h('div', { class: 'scroll' }, h('table', { 'aria-label': label, class: [wide && 'wide', look].filter(Boolean).join(' ') || null },
     h('thead', {}, h('tr', {}, heads.map((x) => h('th', { scope: 'col' }, x || h('span', { class: 'hidden' }, 'Actions'))))),
     h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c, i) => h(i ? 'td' : 'th', i ? { 'data-head': heads[i] } : { scope: 'row' }, c)))))));
 }
@@ -248,6 +268,7 @@ export function show(title, ...content) {
 export function live(signal, load, render, { every = 3000, until } = {}) {
   const region = h('div', { class: 'live', 'aria-busy': 'true' });
   let shown, timer, busy, again;
+  region.ready = new Promise((done) => (region.shown = done)); // When there is something to see.
   async function tick() {
     if (signal.aborted) return;
     if (busy) { again = true; return; }
@@ -276,6 +297,7 @@ export function live(signal, load, render, { every = 3000, until } = {}) {
       }
     } finally {
       busy = false;
+      region.shown();
       region.removeAttribute('aria-busy');
     }
     if (again) { again = false; return tick(); }

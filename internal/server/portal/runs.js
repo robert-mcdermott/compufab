@@ -2,13 +2,13 @@
 import { h, api, path, bytes, size, cpus, gpus, kind, needs, count, sentence, duration, state, ago, since, moment, final, title, button, ask, table, live, field, form, gpuFields, whole } from './lib.js';
 import { appState, openButton, stopButton, stopsSoon, variables, workspaceField } from './apps.js';
 
-export function runsTable(runs, { admin, empty, short }) {
-  const heads = ['Run', 'State', admin && 'Person', 'Project', 'Reserved', short ? null : 'Took', 'Submitted'].filter(Boolean);
+export function runsTable(runs, { admin, empty }) {
+  const heads = ['Run', 'State', admin && 'Person', 'Project', 'Reserved', 'Took', 'Submitted'].filter(Boolean);
   return table(heads, runs.map((r) => [
     h('div', {}, h('a', { href: `#/runs/${r.id}`, 'data-key': r.id }, title(r)), h('small', { class: 'mono' }, r.id)),
     h('div', { class: 'why' }, state(r.state), h('small', {}, r.reason ? sentence(r.reason) : r.node && !final(r.state) ? `On ${r.node}` : '')),
     admin && r.user, r.project, h('span', { class: 'line' }, needs(r.spec)),
-    short ? null : took(r) || '–', ago(r.created_at),
+    took(r) || '–', ago(r.created_at),
   ].filter((x) => x !== null && x !== false)), { label: 'Runs', empty, wide: true });
 }
 
@@ -36,7 +36,7 @@ export function runsPage({ signal, user, query }) {
   projects.hidden = true;
   const mine = h('input', { type: 'checkbox', id: 'mine', checked: query.get('mine') === '1', onchange: (e) => (location.hash = link({ mine: e.target.checked && '1' })) });
   return [
-    h('div', { class: 'title' }, h('h1', {}, 'Runs'), h('a', { class: 'button main', href: '#/new' }, 'New run')),
+    h('div', { class: 'title' }, h('h1', {}, 'Runs'), h('a', { class: 'button main phone', href: '#/new' }, 'New run')),
     h('div', { class: 'filters' },
       h('nav', { class: 'tabs', 'aria-label': 'Which runs' }, Object.entries(kinds).map(([k, text]) => h('a', { href: link({ state: k }), 'aria-current': k === now && 'true' }, text))),
       projects, admin && h('span', { class: 'check' }, mine, h('label', { for: 'mine' }, 'Only mine'))),
@@ -82,7 +82,8 @@ function facts(r) {
     Workspace: s.workspace && `${s.workspace}, at ${s.workspace_path}`,
     Reserved: needs(s),
     GPU: gpuText(r),
-    'GPU use': use && (final(r.state) ? `${use.average}% on average` : `${use.percent}% now, ${use.average}% on average`),
+    'In use': r.use && `${cpus(r.use.cpus)}, ${size(r.use.memory)}`,
+    'GPU use': use && (final(r.state) ? `${use.average}% on average` : `${use.percent}% in the last minute, ${use.average}% on average`),
     'GPU memory': use && (final(r.state) ? `${size(use.most_memory)} at most` : `${size(use.memory)} now, ${size(use.most_memory)} at most`),
     'Disk space': s.disk && size(s.disk),
     Machine: r.node && (r.attempt > 1 ? `${r.node} (attempt ${r.attempt})` : r.node),

@@ -54,7 +54,7 @@ func TestParseSMI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []gpuState{{GPU: api.GPU{ID: "GPU-00000000-1111-2222-3333-444444444444", Model: "GB10", SharesMemory: true}, percent: 96,
+	if want := []gpuState{{GPU: api.GPU{ID: "GPU-00000000-1111-2222-3333-444444444444", Model: "GB10", SharesMemory: true}, bus: "0000000F:01:00.0", percent: 96,
 		procs: map[int]api.Bytes{3440: 66 << 20, 2046052: 1194 << 20}}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v", got)
 	}
@@ -124,7 +124,7 @@ func TestGPUInventory(t *testing.T) {
 	hasNvidia = func() bool { return false }
 	var out string
 	var fails error
-	w := &gpuWatch{query: func(context.Context) ([]byte, error) { return []byte(out), fails }, grace: time.Hour}
+	w := &gpuWatch{query: func(context.Context, ...string) ([]byte, error) { return []byte(out), fails }, grace: time.Hour}
 	look := func(info container.Info) ([]api.GPU, string) {
 		w.at = time.Time{} // As if the last answer was old.
 		return w.inventory(t.Context(), info)
@@ -166,7 +166,7 @@ func TestGPUInventory(t *testing.T) {
 // A driver that hangs is asked only once, and nobody waits for it for long.
 func TestDriverHangs(t *testing.T) {
 	asked, release := make(chan bool, 10), make(chan bool)
-	w := &gpuWatch{query: func(context.Context) ([]byte, error) {
+	w := &gpuWatch{query: func(context.Context, ...string) ([]byte, error) {
 		asked <- true
 		<-release
 		return []byte(answer(card("GPU-1", "L40S", ""))), nil
@@ -178,7 +178,7 @@ func TestDriverHangs(t *testing.T) {
 		}
 		cancel()
 	}
-	if len(asked) != 1 {
+	if len(asked) != 2 { // Its two questions, at the same time.
 		t.Error("asked", len(asked), "times")
 	}
 	close(release)
@@ -189,7 +189,7 @@ func TestDriverHangs(t *testing.T) {
 
 func TestNvidiaSMIWithoutDriver(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	if _, err := NvidiaSMI(t.Context()); !errors.Is(err, ErrNoDriver) {
+	if _, err := NvidiaSMI(t.Context(), askAll...); !errors.Is(err, ErrNoDriver) {
 		t.Error(err)
 	}
 }
@@ -242,6 +242,77 @@ func TestGPUTrouble(t *testing.T) {
 		err := gpuTrouble(api.Assignment{Devices: []api.GPU{{ID: id}}}, node, runs)
 		if _, no := err.(*decline); no == ok {
 			t.Error(id, err)
+		}
+	}
+}
+
+func TestParseAverages(t *testing.T) {
+	got := parseAverages([]byte(`
+==============NVSMI LOG==============
+
+Timestamp                                              : Fri Dec 25 23:12:04 2026
+Driver Version                                         : 580.00
+Attached GPUs                                          : 4
+GPU 00000000:01:00.0
+    Utilization
+        GPU                                            : 100 %
+        Memory                                         : 21 %
+    GPU Utilization Samples
+        Duration                                       : 13.99 sec
+        Number of Samples                              : 71
+        Max                                            : 99 %
+        Min                                            : 0 %
+        Avg                                            : 39 %
+    Memory Utilization Samples
+        Duration                                       : 14.00 sec
+        Number of Samples                              : 71
+        Avg                                            : 8 %
+
+GPU 00000000:81:00.0
+    GPU Utilization Samples
+        Duration                                       : 231.03 sec
+        Avg                                            : 16 %
+GPU 00000000:C1:00.0
+    GPU Utilization Samples
+        Duration                                       : 18446744073709.22 sec
+        Avg                                            : 5 %
+GPU 00000000:C2:00.0
+    GPU Utilization Samples
+        Duration                                       : Not Found
+        Avg                                            : Not Found
+`))
+	if x := got["00000000:01:00.0"]; x != (busy{39, 13990 * time.Millisecond}) {
+		t.Error(x)
+	}
+	if x := got["00000000:81:00.0"]; x != (busy{16, 231030 * time.Millisecond}) {
+		t.Error(x)
+	}
+	if got["00000000:C1:00.0"].during != 0 || got["00000000:C2:00.0"].during != 0 {
+		t.Error("it made something of numbers that make no sense")
+	}
+	if len(parseAverages([]byte("<nvidia_smi_log><gpu></gpu></nvidia_smi_log>"))) != 0 {
+		t.Error("it found something in an answer of another kind")
+	}
+}
+
+// Work in bursts must not look like none at all, or like more than it is.
+func TestRecently(t *testing.T) {
+	var lately recently
+	now := time.Now()
+	for i, x := range []struct {
+		after         time.Duration
+		percent, want int
+	}{
+		{0, 100, 100},
+		{2 * time.Second, 0, 50},
+		{2 * time.Second, 0, 33},
+		{2 * time.Second, 100, 50},
+		{55 * time.Second, 0, 25}, // The first is more than a minute ago.
+		{2 * time.Minute, 7, 7},
+	} {
+		now = now.Add(x.after)
+		if got := lately.add(now, x.percent); got != x.want {
+			t.Fatalf("%d: %d%%, not %d%%", i, got, x.want)
 		}
 	}
 }

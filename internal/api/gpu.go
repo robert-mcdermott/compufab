@@ -34,7 +34,7 @@ func (g GPU) Usable() bool { return !g.Kept && g.Problem == "" }
 
 // GPUUse is how much a run makes of the GPUs it holds.
 type GPUUse struct {
-	Percent    int   `json:"percent"` // How busy they are now, and on average so far.
+	Percent    int   `json:"percent"` // How busy they were in the last minute, and on average so far.
 	Average    int   `json:"average"`
 	Memory     Bytes `json:"memory"` // On all of them together, now and at most so far.
 	MostMemory Bytes `json:"most_memory"`

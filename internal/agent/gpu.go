@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,11 +23,11 @@ import (
 
 // This file finds the machine's GPUs and measures what runs do with them.
 
-// NvidiaSMI returns what NVIDIA's driver says about its GPUs, as XML. It asks
-// the driver's own program, because using the driver's library would need a
-// cfab with shared libraries.
-func NvidiaSMI(ctx context.Context) ([]byte, error) {
-	out, err := exec.CommandContext(ctx, "nvidia-smi", "-q", "-x").Output()
+// NvidiaSMI asks NVIDIA's driver about its GPUs. It uses the driver's own
+// program, because using the driver's library would need a cfab with shared
+// libraries.
+func NvidiaSMI(ctx context.Context, args ...string) ([]byte, error) {
+	out, err := exec.CommandContext(ctx, "nvidia-smi", args...).Output()
 	if errors.Is(err, exec.ErrNotFound) {
 		return nil, ErrNoDriver
 	}
@@ -36,17 +37,64 @@ func NvidiaSMI(ctx context.Context) ([]byte, error) {
 // ErrNoDriver is NvidiaSMI's answer on a machine without NVIDIA's driver.
 var ErrNoDriver = errors.New("no NVIDIA driver")
 
+// What to ask the driver: everything as XML, and what is not in there, how busy
+// the GPUs were on average.
+var (
+	askAll     = []string{"-q", "-x"}
+	askAverage = []string{"-q", "-d", "UTILIZATION"}
+)
+
 // gpuState is one GPU at one moment.
 type gpuState struct {
 	api.GPU
+	bus     string
 	percent int
+	average busy
 	used    api.Bytes         // Of its own memory.
 	procs   map[int]api.Bytes // What each process uses on it, by process ID.
+}
+
+// busy is how busy a GPU was in a certain time until now, from what the driver
+// noted several times a second.
+type busy struct {
+	percent int
+	during  time.Duration // 0 if the driver does not say.
+}
+
+// parseAverages reads the driver's answer to askAverage. It has a part for each
+// GPU, which begins with its place on the bus.
+func parseAverages(data []byte) map[string]busy {
+	out := map[string]busy{}
+	var bus, part string
+	for line := range strings.Lines(string(data)) {
+		line = strings.TrimRight(line, "\r\n")
+		name, value, isValue := strings.Cut(line, " : ")
+		switch name, b := strings.TrimSpace(name), out[bus]; {
+		case strings.HasPrefix(line, "GPU "):
+			bus, part = strings.TrimSpace(line[len("GPU "):]), ""
+		case !isValue:
+			part = name
+		case part != "GPU Utilization Samples":
+		case name == "Duration":
+			if s, err := strconv.ParseFloat(strings.TrimSuffix(value, " sec"), 64); err == nil && s > 0 && s < 1e6 { // Some drivers count wrong.
+				b.during = time.Duration(s * float64(time.Second))
+				out[bus] = b
+			}
+		case name == "Avg":
+			var err error
+			if b.percent, err = strconv.Atoi(strings.TrimSuffix(value, " %")); err != nil {
+				b.during = 0
+			}
+			out[bus] = b
+		}
+	}
+	return out
 }
 
 func parseSMI(data []byte) ([]gpuState, error) {
 	var log struct {
 		GPUs []struct {
+			Bus       string `xml:"id,attr"`
 			Name      string `xml:"product_name"`
 			UUID      string `xml:"uuid"`
 			MIG       string `xml:"mig_mode>current_mig"`
@@ -77,7 +125,7 @@ func parseSMI(data []byte) ([]gpuState, error) {
 	}
 	var out []gpuState
 	for _, x := range log.GPUs {
-		g := gpuState{GPU: api.GPU{ID: x.UUID, Model: strings.TrimPrefix(x.Name, "NVIDIA ")}, procs: map[int]api.Bytes{}}
+		g := gpuState{GPU: api.GPU{ID: x.UUID, Model: strings.TrimPrefix(x.Name, "NVIDIA ")}, bus: x.Bus, procs: map[int]api.Bytes{}}
 		memory, known := size(x.Total)
 		g.Memory, g.SharesMemory = memory, none(x.Total)
 		switch {
@@ -104,9 +152,9 @@ func parseSMI(data []byte) ([]gpuState, error) {
 }
 
 // gpuWatch asks the driver on behalf of everyone here. A driver can hang, so
-// it never asks twice at the same time.
+// it never asks again before it has an answer.
 type gpuWatch struct {
-	query func(context.Context) ([]byte, error)
+	query func(context.Context, ...string) ([]byte, error)
 
 	mu     sync.Mutex
 	asking chan struct{} // Closed once the question under way is answered.
@@ -148,12 +196,21 @@ func (w *gpuWatch) ask() {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	began := time.Now()
-	data, err := w.query(ctx)
+	var averages []byte
+	var both sync.WaitGroup
+	both.Go(func() { averages, _ = w.query(ctx, askAverage...) }) // Not afterwards, since GPUs that sleep would have to wake up twice.
+	data, err := w.query(ctx, askAll...)
+	both.Wait()
 	var state []gpuState
 	if err == nil || len(data) > 0 && !errors.Is(err, ErrNoDriver) {
 		// It may report trouble with one GPU and still describe all of them.
 		if found, bad := parseSMI(data); bad == nil && len(found) > 0 {
 			state, err = found, nil
+			for bus, b := range parseAverages(averages) {
+				if i := slices.IndexFunc(state, func(g gpuState) bool { return g.bus == bus }); i >= 0 {
+					state[i].average = b
+				}
+			}
 		} else if err == nil {
 			err = bad
 		} else if line, _, _ := bytes.Cut(bytes.TrimSpace(data), []byte("\n")); line != nil && line[0] != '<' {
@@ -286,7 +343,7 @@ var cdiFiles = func(dirs []string) string {
 // FindGPUs lists the GPUs that the driver of this machine knows, and marks
 // those that the owner keeps.
 func (o Offer) FindGPUs(ctx context.Context) []api.GPU {
-	data, _ := NvidiaSMI(ctx)
+	data, _ := NvidiaSMI(ctx, askAll...)
 	found, _ := parseSMI(data)
 	var out []api.GPU
 	for _, g := range found {
@@ -304,6 +361,25 @@ var CgroupOf = func(pid int) string {
 
 const gpuEvery = 2 * time.Second
 
+// recently is what was seen in the last minute. A GPU often works in bursts, so
+// a single look says little.
+type recently []gpuLook
+
+type gpuLook struct {
+	at      time.Time
+	percent int
+}
+
+// add returns the average, with one more look.
+func (l *recently) add(now time.Time, percent int) int {
+	*l = append(slices.DeleteFunc(*l, func(x gpuLook) bool { return now.Sub(x.at) >= time.Minute }), gpuLook{now, percent})
+	sum := 0
+	for _, x := range *l {
+		sum += x.percent
+	}
+	return int(float64(sum)/float64(len(*l)) + 0.5)
+}
+
 // watchGPUs measures what a run does with its GPUs. Where they work in the
 // machine's memory, the container's limit does not cover what is used on them.
 // There it adds up both, and returns how much that is once it is too much.
@@ -312,10 +388,13 @@ func (m *Manager) watchGPUs(ctx context.Context, r *run) (used api.Bytes, over b
 	limit := spec.MemoryOn(spec.Devices)
 	shared := slices.ContainsFunc(spec.Devices, func(g api.GPU) bool { return g.SharesMemory })
 	var box string // The container's own ID.
-	last, saved, pause := time.Now(), time.Now(), time.Second
+	var lately recently
+	guessed := false // Whether the last look had to do without the driver's average.
+	began := time.Now()
+	last, saved, pause := began, began, time.Second
 	for {
 		select {
-		case <-time.After(pause):
+		case <-time.After(pause/2 + rand.N(pause)): // At an even pace, it could meet the same phase of the run's own rhythm again and again.
 		case <-ctx.Done():
 			m.mu.Lock()
 			defer m.mu.Unlock()
@@ -330,6 +409,7 @@ func (m *Manager) watchGPUs(ctx context.Context, r *run) (used api.Bytes, over b
 		state, err := m.gpus.read(ctx, gpuEvery/4)
 		if err == nil && ctx.Err() == nil {
 			var use api.GPUUse
+			guess := false
 			for _, g := range state {
 				if !slices.ContainsFunc(spec.Devices, func(d api.GPU) bool { return d.ID == g.ID }) {
 					continue
@@ -346,7 +426,14 @@ func (m *Manager) watchGPUs(ctx context.Context, r *run) (used api.Bytes, over b
 				// reports that of an earlier run for a while.
 				unused := !g.SharesMemory && len(g.procs) == 0 && g.used < 64<<20
 				if !others && !unused {
-					use.Percent += g.percent
+					// The driver's average is much better than how busy the GPU is at this
+					// very moment, but at first it is also about whoever had it before.
+					if b := g.average; b.during > 0 && b.during < time.Since(began) {
+						use.Percent += b.percent
+					} else {
+						use.Percent += g.percent
+						guess = true
+					}
 				}
 				if use.Memory += mine; !g.SharesMemory {
 					use.Memory += g.used - mine
@@ -361,7 +448,13 @@ func (m *Manager) watchGPUs(ctx context.Context, r *run) (used api.Bytes, over b
 			}
 			now := time.Now()
 			save := over || now.Sub(saved) > time.Minute
-			m.noteGPUs(r, use, now.Sub(last), save)
+			if guessed && !guess { // This average is about the same time as the guesses, and better.
+				lately = nil
+			}
+			guessed = guess
+			seen := use.Percent
+			use.Percent = lately.add(now, seen)
+			m.noteGPUs(r, use, seen, now.Sub(last), save)
 			if save {
 				saved = now
 			}
@@ -387,16 +480,17 @@ func nextLook(pause, took time.Duration) time.Duration {
 	return min(max(gpuEvery, 2*pause), 15*time.Second)
 }
 
-// noteGPUs keeps a measurement. It goes out with the next report. Saving it
-// now and then is enough, since it only matters once the run has ended.
-func (m *Manager) noteGPUs(r *run, use api.GPUUse, lasted time.Duration, save bool) {
+// noteGPUs keeps a measurement, and adds how busy the GPUs were just now to the
+// average of the whole run. It goes out with the next report. Saving it now and
+// then is enough, since it only matters once the run has ended.
+func (m *Manager) noteGPUs(r *run, use api.GPUUse, seen int, lasted time.Duration, save bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if r.rec.State.Final() {
 		return // It has ended in the meantime.
 	}
 	r.rec.GPUTime += lasted.Seconds()
-	r.rec.GPUBusy += lasted.Seconds() * float64(use.Percent)
+	r.rec.GPUBusy += lasted.Seconds() * float64(seen)
 	use.Average = int(r.rec.GPUBusy/max(r.rec.GPUTime, 1e-9) + 0.5)
 	use.MostMemory = use.Memory
 	if before := r.rec.GPU; before != nil {
