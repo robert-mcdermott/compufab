@@ -380,7 +380,7 @@ func setQuota(tx *sql.Tx, by actor, name string, q api.Quota) error {
 	if err := oneRow(tx.Exec(`UPDATE projects SET quota = ? WHERE name = ?`, string(data), name)); err != nil {
 		return err
 	}
-	return audit(tx, by, "project.quota", name, "%g CPUs, %s memory, %d runs (0 is no limit)", q.CPUs, q.Memory.Human(), q.Runs)
+	return audit(tx, by, "project.quota", name, "%g CPUs, %s memory, %d GPUs, %d runs (0 is no limit)", q.CPUs, q.Memory.Human(), q.GPUs, q.Runs)
 }
 
 func (s *Store) setMember(by actor, project, name string, in bool) error {
@@ -418,7 +418,7 @@ func (s *Store) quotas() (map[string]limits, error) {
 	ps, err := s.projects(user{User: api.User{Role: api.Admin}})
 	out := map[string]limits{}
 	for _, p := range ps {
-		out[p.Name] = limits{size{api.Amount{CPUs: p.Quota.CPUs}.MilliCPUs(), int64(p.Quota.Memory), 0}, p.Quota.Runs}
+		out[p.Name] = limits{size{cpus: api.Amount{CPUs: p.Quota.CPUs}.MilliCPUs(), mem: int64(p.Quota.Memory), gpus: int64(p.Quota.GPUs)}, p.Quota.Runs}
 	}
 	return out, err
 }

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"compufab/internal/api"
 )
 
 var t0 = time.Date(2030, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -15,13 +17,13 @@ var t0 = time.Date(2030, 1, 1, 12, 0, 0, 0, time.UTC)
 const gib = 1 << 30
 
 func node(name string, cpus int64) slot {
-	return slot{id: name, name: name, offer: size{cpus * 1000, 64 * gib, plenty}}
+	return slot{id: name, name: name, offer: room{size: size{cpus: cpus * 1000, mem: 64 * gib, disk: plenty}}}
 }
 
 // want is a run by "project/user" asking for whole CPUs.
 func want(id, who string, cpus int64) claim {
 	project, user, _ := strings.Cut(who, "/")
-	return claim{id: id, project: project, user: user, image: "img", need: size{cpus * 1000, gib, 0}}
+	return claim{id: id, project: project, user: user, image: "img", need: size{cpus: cpus * 1000, mem: gib}}
 }
 
 func (c claim) on(node string, ends time.Time) claim { c.node, c.ends = node, ends; return c }
@@ -102,8 +104,8 @@ func TestScheduleHoldsANodeForLargeRuns(t *testing.T) {
 }
 
 func TestScheduleExplains(t *testing.T) {
-	slots := []slot{node("a", 4), node("b", 2), {id: "c", name: "c", offer: size{8000, 64 * gib, plenty}, closed: "paused by its owner"},
-		{id: "d", name: "d", offer: size{8000, 64 * gib, plenty}, images: []string{"registry.example.org/*"}}}
+	slots := []slot{node("a", 4), node("b", 2), {id: "c", name: "c", offer: room{size: size{cpus: 8000, mem: 64 * gib, disk: plenty}}, closed: "paused by its owner"},
+		{id: "d", name: "d", offer: room{size: size{cpus: 8000, mem: 64 * gib, disk: plenty}}, images: []string{"registry.example.org/*"}}}
 	active := []claim{want("x", "z/z", 3).on("a", in(time.Hour))}
 	c := want("r", "p/u", 4)
 	b := schedule(t0, slots, active, []claim{c, want("s", "p/u", 1), want("huge", "q/u", 99)}, nil)
@@ -136,8 +138,12 @@ func TestScheduleSimulation(t *testing.T) {
 			var slots []slot
 			for i := range 1 + rnd.IntN(4) {
 				slots = append(slots, node(fmt.Sprint("n", i), int64(4+4*rnd.IntN(3))))
+				if gpus := seed%2 == 1; gpus && (i == 0 || rnd.IntN(2) == 0) {
+					slots[i] = slots[i].with(1+rnd.IntN(4), []string{"GB10", "L40S"}[i%2], []api.Bytes{0, 45 * gib}[i%2])
+				}
 			}
 			largest := slices.MaxFunc(slots, func(a, b slot) int { return int(a.offer.cpus - b.offer.cpus) }).offer.cpus / 1000
+			most := slices.MaxFunc(slots, func(a, b slot) int { return int(a.offer.gpus - b.offer.gpus) }).offer.gpus
 			quotas := map[string]limits{"p0": {size: size{cpus: largest * 1000}}, "p1": {runs: 5}}
 			var active, queue []claim
 			waited, really, id := map[string]int{}, map[string]time.Time{}, 0
@@ -150,6 +156,14 @@ func TestScheduleSimulation(t *testing.T) {
 					c := want(fmt.Sprint(id), fmt.Sprintf("p%d/u%d", rnd.IntN(3), rnd.IntN(2)), 1+rnd.Int64N(2))
 					if rnd.IntN(25) == 0 {
 						c.need.cpus = largest * 1000
+					} else if most > 0 && rnd.IntN(6) == 0 {
+						c = c.asks(1+rnd.Int64N(2), "", 0)
+						if rnd.IntN(8) == 0 {
+							c.need.gpus = most
+						}
+						if c.need.gpus = min(c.need.gpus, most); rnd.IntN(2) == 0 {
+							c.each = 4 * gib
+						}
 					}
 					if rnd.IntN(2) == 0 {
 						c.limit = time.Duration(1+rnd.IntN(30)) * time.Minute
@@ -171,7 +185,7 @@ func TestScheduleSimulation(t *testing.T) {
 					i := slices.IndexFunc(queue, func(c claim) bool { return c.id == p.run })
 					c := queue[i]
 					queue = slices.Delete(queue, i, i+1)
-					c.node = p.node
+					c.node, c.devices = p.node, p.gpus
 					lasts := time.Duration(1+rnd.IntN(20)) * time.Minute
 					if c.limit > 0 {
 						c.ends, lasts = now.Add(c.limit), min(lasts, c.limit)
@@ -184,15 +198,24 @@ func TestScheduleSimulation(t *testing.T) {
 						t.Fatalf("run %s (%v) has waited %d minutes: %s", c.id, c.need, waited[c.id], b.waiting[c.id].Summary)
 					}
 				}
-				used, held := map[string]size{}, map[string]usage{}
+				used, held, taken := map[string]size{}, map[string]usage{}, map[string]string{}
 				for _, c := range active {
-					used[c.node] = used[c.node].plus(c.need)
+					used[c.node] = used[c.node].plus(c.takes(c.devices))
+					if len(c.devices) != int(c.need.gpus) {
+						t.Fatalf("run %s got %v", c.id, c.devices)
+					}
+					for _, g := range c.devices {
+						if holder := taken[g.ID]; holder != "" || !strings.Contains(g.ID, "-"+c.node+"-") {
+							t.Fatalf("%s for run %s on %s, but run %q has it", g.ID, c.id, c.node, holder)
+						}
+						taken[g.ID] = c.id
+					}
 					u := held[c.project]
 					u.add(c.need)
 					held[c.project] = u
 				}
 				for _, s := range slots {
-					if !used[s.id].fits(s.offer) {
+					if !used[s.id].fits(s.offer.size) {
 						t.Fatalf("%s offers %v but %v is taken", s.name, s.offer, used[s.id])
 					}
 				}
@@ -200,11 +223,11 @@ func TestScheduleSimulation(t *testing.T) {
 					t.Fatalf("over quota: %+v", held)
 				}
 			}
-			most := 0
+			longest := 0
 			for _, n := range waited {
-				most = max(most, n)
+				longest = max(longest, n)
 			}
-			t.Logf("%d runs on %d nodes; the longest wait was %d minutes", id, len(slots), most)
+			t.Logf("%d runs on %d nodes; the longest wait was %d minutes", id, len(slots), longest)
 		})
 	}
 }
@@ -275,6 +298,144 @@ func TestScheduleNeedsTheRightMachine(t *testing.T) {
 		}
 		if slices.Sort(got); !slices.Equal(got, x.want) {
 			t.Errorf("%q", got)
+		}
+	}
+}
+
+// with gives a node GPUs of one model. Memory of 0 means that they use the
+// machine's.
+func (s slot) with(n int, model string, memory api.Bytes) slot {
+	for i := range n {
+		s.gpus = append(s.gpus, api.GPU{ID: fmt.Sprintf("GPU-%s-%s-%d", s.name, model, i), Model: model, Memory: memory, SharesMemory: memory == 0})
+	}
+	s.offer.devices, s.offer.gpus = slices.Clone(s.gpus), int64(len(s.gpus))
+	return s
+}
+
+func (c claim) asks(n int64, model string, each api.Bytes) claim {
+	c.need.gpus, c.model, c.each = n, model, each
+	return c
+}
+
+// holds is a claim that runs and has n GPUs of s, from the one numbered first.
+func (c claim) holds(s slot, first, n int, ends time.Time) claim {
+	c = c.on(s.id, ends)
+	c.devices, c.need.gpus = s.gpus[first:first+n], int64(n)
+	return c
+}
+
+func TestScheduleGPUs(t *testing.T) {
+	plain, big := node("plain", 8), node("big", 8).with(2, "A100-SXM4-80GB", 80*gib).with(2, "L40S", 45*gib)
+	got := func(b *board) (out []string) {
+		for _, p := range b.starts {
+			s := p.run + "@" + p.node
+			for _, g := range p.gpus {
+				s += " " + strings.TrimPrefix(g.ID, "GPU-big-")
+			}
+			out = append(out, s)
+		}
+		return out
+	}
+	b := schedule(t0, []slot{big, plain}, nil, []claim{
+		want("cpu", "a/a", 1),                          // Leaves the machine with GPUs alone.
+		want("any", "b/b", 1).asks(1, "", 0),           // Gets the smallest.
+		want("two", "c/c", 1).asks(2, "", 0),           // Gets two of a kind.
+		want("large", "d/d", 1).asks(1, "", 60*gib),    // Only an A100 would do, and none is left.
+		want("last", "e/e", 1).asks(1, "l40s", 48*gib), // Sold as having 48.
+	}, nil)
+	if want := []string{"cpu@plain", "any@big L40S-0", "two@big A100-SXM4-80GB-0 A100-SXM4-80GB-1", "last@big L40S-1"}; !slices.Equal(got(b), want) {
+		t.Fatalf("%q %+v", got(b), b.waiting["last"])
+	}
+	if got := b.waiting["large"].Summary; got != "first in line for a GPU: big is being kept for this run, and both of its suitable GPUs are in use" {
+		t.Error(got)
+	}
+
+	// Whatever a run holds is not given out again, even if it is not on offer
+	// any more. Losing it then does not make room for another.
+	kept := big
+	kept.offer.devices, kept.offer.gpus = big.offer.devices[1:], 3
+	b = schedule(t0, []slot{kept}, []claim{want("old", "z/z", 1).holds(big, 0, 1, time.Time{})}, []claim{want("r", "a/a", 1).asks(3, "", 0), want("s", "b/b", 1).asks(1, "", 0)}, nil)
+	if want := []string{"r@big A100-SXM4-80GB-1 L40S-0 L40S-1"}; len(got(b)) != 1 || len(b.starts[0].gpus) != 3 {
+		t.Errorf("%q, not %q", got(b), want)
+	}
+}
+
+func TestScheduleExplainsGPUs(t *testing.T) {
+	spark, none, broken := node("spark", 20).with(1, "GB10", 0), node("none", 4), node("broken", 4)
+	broken.noGPUs = "its NVIDIA driver does not answer"
+	busy := want("x", "z/z", 1).holds(spark, 0, 1, time.Time{})
+	first, second := want("first", "a/a", 2).asks(1, "", 8*gib), want("second", "b/b", 2).asks(1, "", 0)
+	b := schedule(t0, []slot{spark, none, broken}, []claim{busy}, []claim{first, second,
+		want("model", "c/c", 1).asks(1, "A100", 0), want("many", "d/d", 1).asks(2, "", 0), want("large", "e/e", 1).asks(1, "", 100*gib),
+		want("cpu", "f/f", 6), // The GPU's machine is being kept, but not all of it is needed.
+	}, nil)
+	expect(t, b, "cpu@spark")
+	for id, text := range map[string]string{
+		"first":  "first in line for a GPU: spark is being kept for this run, and its GB10 is in use",
+		"second": "waiting for a GPU: the closest is spark, but its GB10 is in use",
+		"model":  "waiting for a node that offers 1 GPU of model A100. There is only: GB10",
+		"many":   "waiting for a node that offers 2 GPUs. There is only: GB10",
+		"large":  "waiting for a larger node: needs 1 CPU and 101 GiB, and no available node offers that much",
+	} {
+		if got := b.waiting[id].Summary; got != text {
+			t.Errorf("%s: %q", id, got)
+		}
+	}
+	verdicts := func(c claim) (out []string) {
+		for _, v := range b.verdicts(c) {
+			out = append(out, v.Node+": "+v.Why)
+		}
+		return out
+	}
+	if got, want := verdicts(first), []string{"spark: its GB10 is in use", "none: has no GPU", "broken: cannot offer its GPUs: its NVIDIA driver does not answer"}; !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+	// With a time limit on the run that has it, there is a time to give.
+	busy.ends = in(time.Hour)
+	b = schedule(t0, []slot{spark}, []claim{busy}, []claim{first}, nil)
+	if w := b.waiting["first"]; w.StartsBy == nil || !w.StartsBy.Equal(in(time.Hour)) || w.Node != "spark" {
+		t.Errorf("%+v", w)
+	}
+	// Where GPUs use the machine's memory, that has to be free as well.
+	full := want("x", "z/z", 1).on("spark", time.Time{})
+	full.need.mem = 60 * gib
+	b = schedule(t0, []slot{spark}, []claim{full}, []claim{first}, nil)
+	if got := b.waiting["first"].Summary; got != "first in line for capacity: needs 2 CPUs and 9 GiB. spark is being kept for it and has 19 CPUs and 4 GiB free so far" {
+		t.Error(got)
+	}
+	// A workspace can be on the wrong machine.
+	pinned := first
+	pinned.workspace, pinned.workspaceName, pinned.pin = "id", "main", "none"
+	b = schedule(t0, []slot{spark, none}, nil, []claim{pinned}, nil)
+	if got := b.waiting["first"].Summary; got != "waiting for none, which has the workspace main: has no GPU. With another workspace it can run elsewhere" {
+		t.Error(got)
+	}
+	// Quotas count GPUs.
+	b = schedule(t0, []slot{spark}, []claim{busy}, []claim{want("r", "z/z", 1).asks(1, "", 0)}, map[string]limits{"z": {size: size{gpus: 1}}})
+	if got := b.waiting["r"].Summary; got != "waiting for project z, which is at its limit: 1 of 1 GPU in use, and this needs 1" {
+		t.Error(got)
+	}
+}
+
+// A GPU can stay taken for days. Large runs that need none must get their turn
+// all the same, on the same machine.
+func TestScheduleHoldsForBothKinds(t *testing.T) {
+	spark := node("spark", 20).with(1, "GB10", 0)
+	active := []claim{want("notebook", "z/z", 2).holds(spark, 0, 1, time.Time{}), want("job", "y/y", 10).on("spark", in(time.Hour))}
+	b := schedule(t0, []slot{spark}, active, []claim{
+		want("gpu", "a/a", 2).asks(1, "", 0), want("large", "b/b", 16),
+		want("small", "c/c", 1),                           // Would keep the large one waiting.
+		want("quick", "d/d", 1).limited(20 * time.Minute), // Might too, as nobody knows when the GPU will be free.
+		want("other", "e/e", 1).asks(1, "", 0),
+	}, nil)
+	expect(t, b)
+	for id, text := range map[string]string{
+		"gpu":   "first in line for a GPU: spark is being kept for this run, and its GB10 is in use",
+		"large": "first in line for capacity: needs 16 CPUs and 1 GiB. spark is being kept for it and has 8 CPUs and 62 GiB free so far",
+		"small": "waiting behind an earlier run: it would fit on spark, which is being kept for that run",
+	} {
+		if got := b.waiting[id].Summary; got != text {
+			t.Errorf("%s: %q", id, got)
 		}
 	}
 }

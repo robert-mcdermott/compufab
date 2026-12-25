@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -26,6 +27,9 @@ type Offer struct {
 	CPUs   float64   `json:"cpus,omitempty"`   // 0 means all of them.
 	Memory api.Bytes `json:"memory,omitempty"` // 0 means all but a tenth.
 	Disk   api.Bytes `json:"disk,omitempty"`   // 0 means most of what is free.
+	// GPUs lists the GPUs that the pool may use, by their IDs or how these
+	// begin. Without it, that is all of them. An empty list means none.
+	GPUs []string `json:"gpus,omitzero"`
 	// Shares are directories that this machine has in common with others, such
 	// as a mounted network filesystem, by a name that all of them use. In the
 	// path "{user}" stands for the name of the user whose run it is.
@@ -78,6 +82,11 @@ func (o Offer) check() error {
 			return fmt.Errorf("the share %s needs an absolute path, not %q", name, path)
 		}
 	}
+	for _, id := range o.GPUs {
+		if !gpuID.MatchString(id) {
+			return fmt.Errorf("the offer names a bad GPU, %q; use an ID such as GPU-1a2b3c4d, as nvidia-smi -L shows them", id)
+		}
+	}
 	for _, p := range o.Images {
 		if _, err := path.Match(p, ""); err != nil || p == "" {
 			return fmt.Errorf("the offer allows a bad image pattern, %q", p)
@@ -85,6 +94,8 @@ func (o Offer) check() error {
 	}
 	return nil
 }
+
+var gpuID = regexp.MustCompile(`^GPU-[0-9a-f][0-9a-f-]{3,35}$`)
 
 func (o Offer) Save(dir string) error {
 	if err := o.check(); err != nil {
@@ -133,5 +144,5 @@ func (o Offer) on(machine api.NodeInfo, disk api.Bytes, shares []string) api.Off
 		disk = o.Disk
 	}
 	shares = slices.DeleteFunc(slices.Clone(shares), func(s string) bool { return o.Shares[s] == "" })
-	return api.Offer{Amount: api.Amount{CPUs: cpus, Memory: mem, Disk: disk}, Images: o.Images, Shares: shares, Paused: o.Paused}
+	return api.Offer{Amount: api.Amount{CPUs: cpus, Memory: mem, Disk: disk, GPUs: countUsable(o.offered(machine.GPUs))}, Images: o.Images, Shares: shares, Paused: o.Paused}
 }

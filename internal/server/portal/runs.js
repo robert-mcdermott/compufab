@@ -1,5 +1,5 @@
 // Runs: the list, one run, and starting a new one.
-import { h, api, path, bytes, size, cpus, count, sentence, duration, state, ago, since, moment, final, title, button, ask, table, live, field, form } from './lib.js';
+import { h, api, path, bytes, size, cpus, gpus, kind, needs, count, sentence, duration, state, ago, since, moment, final, title, button, ask, table, live, field, form, gpuFields, whole } from './lib.js';
 import { appState, openButton, stopButton, stopsSoon, variables, workspaceField } from './apps.js';
 
 export function runsTable(runs, { admin, empty, short }) {
@@ -7,7 +7,7 @@ export function runsTable(runs, { admin, empty, short }) {
   return table(heads, runs.map((r) => [
     h('div', {}, h('a', { href: `#/runs/${r.id}`, 'data-key': r.id }, title(r)), h('small', { class: 'mono' }, r.id)),
     h('div', { class: 'why' }, state(r.state), h('small', {}, r.reason ? sentence(r.reason) : r.node && !final(r.state) ? `On ${r.node}` : '')),
-    admin && r.user, r.project, h('span', { class: 'line' }, `${cpus(r.spec.cpus)}, ${size(r.spec.memory)}`),
+    admin && r.user, r.project, h('span', { class: 'line' }, needs(r.spec)),
     short ? null : took(r) || '–', ago(r.created_at),
   ].filter((x) => x !== null && x !== false)), { label: 'Runs', empty, wide: true });
 }
@@ -54,15 +54,24 @@ const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : { 1: 'st', 2: 'n
 function waiting(w) {
   return h('section', { class: 'panel', 'aria-label': 'Why it is waiting' },
     h('h2', {}, w.position > 1 ? `${nth(w.position)} in line` : w.position ? 'First in line' : 'Waiting'),
-    h('p', {}, sentence(w.summary.replace(/^first in line for capacity: /, '')) + '.'),
+    h('p', {}, sentence(w.summary).replace(/^First in line for (capacity|a GPU): /, '') + '.'), // What is left starts with a machine's name.
     w.starts_by && h('p', {}, 'If nothing changes, it starts by ', moment(w.starts_by), ' at the latest.'),
     w.nodes?.length > 0 && table(['Machine', 'Why not there'], w.nodes.map((v) => [v.node, sentence(v.why)]), { label: 'Machine by machine' }));
+}
+
+// gpuText is which GPUs a run has, or what it asks for while it waits.
+function gpuText(r) {
+  const s = r.spec;
+  if (!s.gpus) return null;
+  if (!r.gpus?.length) return `${gpus(s.gpus)}${s.gpu_model ? `, model ${s.gpu_model}` : ''}${s.gpu_memory ? `, with ${size(s.gpu_memory)}${s.gpus > 1 ? ' each' : ''}` : ''}`;
+  const kinds = r.gpus.map(kind);
+  return [...new Set(kinds)].map((k) => { const n = kinds.filter((x) => x === k).length; return n > 1 ? `${n} × ${k}` : k; }).join('; ');
 }
 
 const word = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", `'\\''`)}'`);
 
 function facts(r) {
-  const s = r.spec, env = Object.keys(s.env || {});
+  const s = r.spec, use = r.gpu_use, env = Object.keys(s.env || {});
   const rows = {
     Image: h('code', {}, s.image),
     Command: s.command?.length ? h('code', { class: 'command' }, s.command.length === 3 && s.command[0] === 'sh' && s.command[1] === '-c' ? s.command[2] : s.command.map(word).join(' ')) : 'The image’s own',
@@ -71,7 +80,10 @@ function facts(r) {
     Project: r.project,
     App: s.app && `${s.app.template}, version ${s.app.version}`,
     Workspace: s.workspace && `${s.workspace}, at ${s.workspace_path}`,
-    Reserved: `${cpus(s.cpus)}, ${size(s.memory)}`,
+    Reserved: needs(s),
+    GPU: gpuText(r),
+    'GPU use': use && (final(r.state) ? `${use.average}% on average` : `${use.percent}% now, ${use.average}% on average`),
+    'GPU memory': use && (final(r.state) ? `${size(use.most_memory)} at most` : `${size(use.memory)} now, ${size(use.most_memory)} at most`),
     'Disk space': s.disk && size(s.disk),
     Machine: r.node && (r.attempt > 1 ? `${r.node} (attempt ${r.attempt})` : r.node),
     Submitted: moment(r.created_at),
@@ -190,7 +202,8 @@ function log(id, signal) {
 }
 
 export async function newRunPage({ signal }) {
-  const [projects, places] = await Promise.all([api('GET', '/projects', null, { signal }), api('GET', '/workspaces', null, { signal })]);
+  const [projects, places, nodes] = await Promise.all([api('GET', '/projects', null, { signal }), api('GET', '/workspaces', null, { signal }), api('GET', '/nodes', null, { signal })]);
+  const gpu = gpuFields(nodes);
   if (!projects.length) return [h('h1', {}, 'New run'), h('p', { class: 'empty' }, 'You are not in any project yet. An administrator can add you to one.')];
   const input = (name, props) => h('input', { name, spellcheck: 'false', autocomplete: 'off', ...props });
   let key = crypto.randomUUID(); // The same request sent twice starts one run.
@@ -200,12 +213,14 @@ export async function newRunPage({ signal }) {
       field('Shell command', h('textarea', { name: 'command', rows: 4, spellcheck: 'false' }), 'Runs with sh. Leave it empty to run what the image does by itself. Files written to /outputs are kept.'),
       h('div', { class: 'pair' },
         field('CPUs', input('cpus', { value: '1', inputmode: 'decimal' })),
-        field('Memory', input('memory', { value: '1GiB' }))),
+        field('Memory', input('memory', { value: '1GiB' })), gpu.number),
       live(signal, (o) => api('GET', '/pool', null, o), (pool) => h('p', { class: 'hint' },
-        pool.largest.cpus > 0 ? `Up to ${cpus(pool.largest.cpus)} and ${size(pool.largest.memory)} can start right away.` : 'Nothing is free right now, so it will wait in line.')),
+        [pool.largest.cpus > 0 ? `Up to ${cpus(pool.largest.cpus)} and ${size(pool.largest.memory)} can start right away.` : 'Nothing is free right now, so it will wait in line.',
+          gpu.number && (pool.free.gpus ? `${gpus(pool.free.gpus)} ${pool.free.gpus === 1 ? 'is' : 'are'} free.` : 'No GPU is free.')].filter(Boolean).join(' '))),
       projects.length > 1 && field('Project', h('select', { name: 'project' }, projects.map((p) => h('option', { selected: p.name === 'default' }, p.name)))),
       h('details', {}, h('summary', {}, 'More options'),
         field('Name', input('name'), 'Only to recognize it later.'),
+        gpu.details,
         field('Time limit', input('time_limit', { placeholder: '2h' }), 'It is stopped after this long. Short runs with a limit can often start sooner.'),
         field('Variables', h('textarea', { name: 'env', rows: 3, spellcheck: 'false', placeholder: 'NAME=value' }), 'One per line.'),
         field('Directory to keep', input('outputs', { value: '/outputs' })),
@@ -222,6 +237,7 @@ export async function newRunPage({ signal }) {
       const run = await api('POST', path('projects', v.project || projects[0].name, 'runs'), {
         image: v.image.trim(), command: v.command.trim() ? ['sh', '-c', v.command] : undefined, cpus: Number(v.cpus), memory: v.memory.trim(),
         name: v.name.trim() || undefined, disk: v.disk.trim() || undefined, workspace: v.workspace || undefined, time_limit: v.time_limit.trim() || undefined, env, outputs: v.outputs.trim() || undefined, on_node_loss: v.rerun ? 'rerun' : undefined,
+        gpus: whole('gpus', v.gpus || '') || undefined, gpu_model: v.gpu_model || undefined, gpu_memory: v.gpu_memory?.trim() || undefined,
       }, { headers: { 'Idempotency-Key': key } });
       location.hash = `#/runs/${run.id}`;
     },

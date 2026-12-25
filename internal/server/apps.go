@@ -29,6 +29,17 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request, u user) error {
 	spec := t.Spec()
 	spec.Name, spec.CPUs = cmp.Or(req.Name, spec.Name), cmp.Or(req.CPUs, spec.CPUs)
 	spec.Memory, spec.Disk, spec.TimeLimit = cmp.Or(req.Memory, spec.Memory), cmp.Or(req.Disk, spec.Disk), req.TimeLimit
+	if req.GPUs != nil {
+		if spec.GPUs = *req.GPUs; spec.GPUs == 0 { // What the template says about them no longer matters.
+			spec.GPUModel, spec.GPUMemory = "", 0
+		}
+	}
+	if req.GPUModel != nil {
+		spec.GPUModel = *req.GPUModel
+	}
+	if req.GPUMemory != nil {
+		spec.GPUMemory = *req.GPUMemory
+	}
 	if req.IdleAfter != nil {
 		spec.App.IdleAfter = *req.IdleAfter
 	}

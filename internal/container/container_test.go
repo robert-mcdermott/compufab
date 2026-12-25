@@ -2,6 +2,7 @@ package container
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -53,6 +54,45 @@ func TestPull(t *testing.T) {
 	reply = `{"status":"Pulling"}` + "\n" + `{"errorDetail":{"message":"denied"},"error":"denied"}`
 	if err := c.Pull(t.Context(), "alpine"); !Refused(err) || err.Error() != "denied" {
 		t.Fatal("a failure inside the stream must be reported: ", err)
+	}
+}
+
+func TestDevices(t *testing.T) {
+	var body struct {
+		HostConfig struct {
+			DeviceRequests []struct {
+				Driver    string
+				DeviceIDs []string
+			}
+			ShmSize int64
+		}
+	}
+	c := fake(t, func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := c.Create(t.Context(), Config{Name: "x", Image: "i", Memory: 8 << 30, Devices: []string{"nvidia.com/gpu=0", "nvidia.com/gpu=1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := body.HostConfig; len(got.DeviceRequests) != 1 || got.DeviceRequests[0].Driver != "cdi" || len(got.DeviceRequests[0].DeviceIDs) != 2 || got.ShmSize != 4<<30 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestUse(t *testing.T) {
+	reply := ""
+	c := fake(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, reply) })
+	for _, x := range []struct {
+		memory string
+		want   int64
+	}{
+		{`{"usage":1000,"stats":{"inactive_file":300}}`, 700}, {`{"usage":1000,"stats":{"total_inactive_file":200}}`, 800}, {`{}`, 0},
+	} {
+		reply = `{"cpu_stats":{"cpu_usage":{"total_usage":5000}},"memory_stats":` + x.memory + `}`
+		if cpu, mem, err := c.Use(t.Context(), "x"); err != nil || cpu != 5000 || mem != x.want {
+			t.Error(x.memory, cpu, mem, err)
+		}
 	}
 }
 

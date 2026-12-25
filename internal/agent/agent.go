@@ -108,6 +108,7 @@ type Agent struct {
 	cfg     Config
 	roots   *x509.CertPool
 	rt      Runtime
+	gpus    *gpuWatch
 	runs    *Manager
 	version string
 	log     *slog.Logger
@@ -127,9 +128,10 @@ type Agent struct {
 }
 
 // Open loads the identity in dir and picks up any runs already on this node.
-// It waits for the container runtime, which may still be starting.
-func Open(ctx context.Context, dir string, rt Runtime, version string, log *slog.Logger) (*Agent, error) {
-	a := &Agent{dir: dir, rt: rt, version: version, log: log, roots: x509.NewCertPool(), looking: map[string]chan bool{}}
+// It waits for the container runtime, which may still be starting. Smi answers
+// as NvidiaSMI does.
+func Open(ctx context.Context, dir string, rt Runtime, smi func(context.Context) ([]byte, error), version string, log *slog.Logger) (*Agent, error) {
+	a := &Agent{dir: dir, rt: rt, gpus: &gpuWatch{query: smi, grace: 30 * time.Second}, version: version, log: log, roots: x509.NewCertPool(), looking: map[string]chan bool{}}
 	data, err := os.ReadFile(configPath(dir))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, errors.New("this machine has not joined a server yet; run: cfab agent join <server> --token <token>")
@@ -146,10 +148,13 @@ func Open(ctx context.Context, dir string, rt Runtime, version string, log *slog
 	if !a.roots.AppendCertsFromPEM(ca) {
 		return nil, fmt.Errorf("%s holds no certificate", caPath(dir))
 	}
+	waking, cancel := context.WithTimeout(ctx, 20*time.Second)
+	a.gpus.read(waking, 0) // The first answer can take a while, if the GPUs are asleep.
+	cancel()
 	for {
 		a.policy()
 		if err = a.readMachine(ctx); err == nil {
-			a.runs, err = NewManager(ctx, rt, filepath.Join(dir, "runs"), a.cfg.NodeID, a.policy, a.sharePath, log)
+			a.runs, err = NewManager(ctx, rt, filepath.Join(dir, "runs"), a.cfg.NodeID, a.gpus, a.policy, a.sharePath, log)
 		}
 		if err == nil || container.Refused(err) || !strings.HasPrefix(err.Error(), "container runtime") {
 			return a, err
@@ -173,6 +178,11 @@ func (a *Agent) readMachine(ctx context.Context) error {
 	if a.ownIDs = info.OwnIDs(); a.ownIDs {
 		shares = a.findShares()
 	}
+	var gpus []api.GPU
+	var noGPUs string
+	if err == nil {
+		gpus, noGPUs = a.gpus.inventory(ctx, info)
+	}
 	idle := a.runs == nil || a.runs.idle()
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -188,7 +198,8 @@ func (a *Agent) readMachine(ctx context.Context) error {
 		arch = "arm64"
 	}
 	a.machine = api.NodeInfo{CPUs: info.NCPU, Memory: api.Bytes(info.MemTotal), OS: info.OSType, Arch: arch,
-		Runtime: strings.TrimSpace(info.OperatingSystem + " / " + info.ServerVersion), Agent: a.version, Level: api.AgentLevel}
+		Runtime: strings.TrimSpace(info.OperatingSystem + " / " + info.ServerVersion), Agent: a.version, Level: api.AgentLevel,
+		GPUs: gpus, NoGPUs: noGPUs}
 	if _, err := Helper(); err != nil {
 		a.machine.NoApps = err.Error()
 	}
@@ -258,18 +269,19 @@ func (a *Agent) sharePath(name, user string) (string, error) {
 	return offer.sharePath(name, user)
 }
 
-// policy is the owner's offer at this moment. It reads the file each time, so
-// that a pause takes effect at once.
-func (a *Agent) policy() (api.Offer, error) {
+// policy is what the owner offers at this moment. It reads the file each time,
+// so that a pause takes effect at once.
+func (a *Agent) policy() (api.NodeInfo, error) {
 	offer, err := LoadOffer(a.dir)
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	if a.offerErr = err; err == nil {
 		a.offer = offer
-	} else {
-		return api.Offer{}, errors.New("the machine's offer file cannot be read")
 	}
-	return offer.on(a.machine, a.disk, a.shares), nil
+	a.mu.Unlock()
+	if err != nil {
+		return api.NodeInfo{}, errors.New("the machine's offer file cannot be read")
+	}
+	return a.describe(), nil
 }
 
 // describe is what the server is told about this machine.
@@ -278,6 +290,7 @@ func (a *Agent) describe() api.NodeInfo {
 	defer a.mu.Unlock()
 	n := a.machine
 	n.Offer = a.offer.on(n, a.disk, a.shares)
+	n.GPUs = a.offer.offered(n.GPUs)
 	if a.offerErr != nil && n.Problem == "" {
 		n.Problem = "its offer file cannot be read"
 	}

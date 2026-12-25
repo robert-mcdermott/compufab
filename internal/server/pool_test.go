@@ -149,9 +149,10 @@ func TestOwnerDecides(t *testing.T) {
 	w.nodeState("node-1", api.NodePaused)
 	os.Remove(agent.OfferPath(w.agentDir()))
 	w.nodeState("node-1", api.NodeProblem)
-	if r := w.get(c.ID); r.State != api.Queued || r.Waiting.Nodes[0].Why != "its offer file cannot be read" {
-		t.Fatalf("%+v", r)
-	}
+	w.eventually("the reason", func() bool { // The scheduler renews it a moment later.
+		r := w.get(c.ID)
+		return r.State == api.Queued && r.Waiting.Nodes[0].Why == "its offer file cannot be read"
+	})
 	w.offer(agent.Offer{})
 	w.until(c.ID, api.Running)
 	w.rt.release("b")
@@ -437,7 +438,7 @@ func TestAudit(t *testing.T) {
 	for _, e := range slices.Backward(log) {
 		got = append(got, strings.TrimSpace(e.User+" "+e.Action))
 	}
-	want := []string{"admin token.create", "template.save", "admin join-token.create", "node.join", "admin run.submit", "admin node.drain",
+	want := []string{"admin token.create", "template.save", "template.save", "admin join-token.create", "node.join", "admin run.submit", "admin node.drain",
 		"admin user.add", "admin project.member-add", "admin sign-in-code.create", "ann token.create"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got  %q\nwant %q", got, want)

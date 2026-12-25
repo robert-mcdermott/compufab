@@ -111,7 +111,8 @@ go well past the limit before that. Shared storage and the space that images tak
 Without a number in the offer, the pool may use 80% of the disk space that is free. An agent that itself runs in a container
 may not see the disk that Docker or Podman uses, and then measures its own directory instead; give it a number.
 
-GPUs join the offer when runs can use them.
+All GPUs are part of the offer unless `"gpus"` lists the IDs of some, or none: `[]`. `cfab agent offer --gpu` sets it, and
+shows the IDs. The owner's own programs can still use a GPU that is offered, and CompuFab does not notice that.
 
 Sharing a workstation only when its owner is idle comes after the first release. The offer file is where that rule will go.
 
@@ -162,10 +163,11 @@ keeps large gaps open for large requests.
 
 - **Reservations, not measurements.** A run holds what it asked for until it ends, even when idle.
 - **Order.** The project using the least of the pool goes first, and within it the person using the least, then the oldest request.
-- **Quotas.** A project can be limited in CPUs, memory and number of runs at once. When one of its runs has to wait for
+- **Quotas.** A project can be limited in CPUs, memory, GPUs and number of runs at once. When one of its runs has to wait for
   the quota, its later ones wait behind it.
 - **No starvation.** The first request that has to wait for room gets one node held for it. Others may use that node only
   if their time limit ensures that they are gone in time, or if there is room for both. A run without a time limit counts as never ending.
+  The first request for a GPU gets a node of its own in the same way, so that neither kind waits behind the other.
 - **Reasons.** Every request says what it is waiting for, and why it is not on each node:
 
 ```text
@@ -254,9 +256,29 @@ other people's files. For network filesystems there is usually a setting, such a
 
 ## GPUs
 
-The first release assigns whole NVIDIA GPUs. The agent reports each GPU's model and memory, and the scheduler assigns
-specific devices, using the Container Device Interface supported by both Docker and Podman. The operator installs the
-driver and the NVIDIA Container Toolkit; the agent reports clearly if either is missing.
+A run asks for whole NVIDIA GPUs by number, and can add a model or the least memory each should have. The scheduler picks
+specific devices: several for one run are always of one model, and a run gets the smallest that will do. Runs that need no
+GPU go to machines without any while those have room. Until its GPU is free, a run says which one it is waiting for:
+
+```text
+Reason  first in line for a GPU: lab-3 is being kept for this run, and its RTX A6000 is in use
+```
+
+The operator installs the driver and the NVIDIA Container Toolkit. The agent asks the driver, through `nvidia-smi`, for each
+GPU's model, memory and health. It passes GPUs to containers through the Container Device Interface (CDI), which needs Docker
+28.2 or Podman 5.4 or newer; Docker before that can have it switched on. If a machine has GPUs that it cannot offer, the
+agent says why. A GPU that reports a fault gets no new runs.
+
+- **Only the GPUs a run was given are in its container.** Everything else is told to have none, also where Docker is set up to
+  hand out all GPUs by default. A run cannot change that with the variable `NVIDIA_VISIBLE_DEVICES`, which is refused.
+- **Use** is measured every few seconds: how busy the GPUs were and how much of their memory was taken. An app whose GPU
+  is busy counts as used.
+- **Shared memory.** Some GPUs, such as those in small ARM machines, use the memory of their machine. There, the GPU memory
+  that a run asks for is reserved on top of its ordinary memory, and Docker and Podman do not count what it takes on the
+  GPU. The agent adds up both and stops a run that exceeds the total. It looks every few seconds, so this limit is weaker,
+  like the one on disk space. Project quotas count only the ordinary memory.
+- **Shared memory between processes,** `/dev/shm`, is half of the run's memory, because machine learning libraries need far more
+  than the usual 64 MiB. It counts towards the run's limit.
 
 Dividing a GPU comes later, starting with hardware partitioning (MIG), which keeps users' memory separate.
 
@@ -331,5 +353,5 @@ portal is plain JavaScript modules with no build step, to be reconsidered if it 
 ## Still to decide
 
 - **Who the first users are**, and which job and app they will bring. This decides the next templates.
-- **How long an idle app may hold a GPU.** The proposal is a limit per template, with a warning and an option to extend.
+- **Whether one hour is right for an idle app that holds a GPU.** That is the limit of the GPU notebook, half that of the ordinary one.
 - **Whether a drained node should stop its runs after a deadline.** For now it waits for them.

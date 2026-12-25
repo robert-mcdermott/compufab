@@ -133,6 +133,22 @@ type Info struct {
 	OperatingSystem string
 	DockerRootDir   string // Where images and containers are kept, also with Podman.
 	SecurityOptions []string
+	CDISpecDirs     []string
+
+	DiscoveredDevices []Device // Since Docker 28.2.
+	BuildahVersion    string   // Only Podman has one.
+}
+
+// Device is something that containers can be given.
+type Device struct{ ID string }
+
+func (i Info) Podman() bool { return i.BuildahVersion != "" }
+
+// AtLeast compares the version of the runtime.
+func (i Info) AtLeast(major, minor int) bool {
+	var a, b int
+	fmt.Sscanf(i.ServerVersion, "%d.%d", &a, &b)
+	return a > major || a == major && b >= minor
 }
 
 // OwnIDs reports whether user IDs mean the same in containers as outside. They
@@ -208,6 +224,7 @@ type Config struct {
 	User      string // "UID:GID", or empty for the image's own.
 	Groups    []string
 	Mounts    []Mount
+	Devices   []string // By their names for the Container Device Interface.
 }
 
 // Mount puts a volume, or a directory of the machine, into a container.
@@ -218,20 +235,22 @@ type Mount struct {
 }
 
 func (c *Client) Create(ctx context.Context, cfg Config) error {
-	body := map[string]any{
-		"Image": withTag(cfg.Image), "Env": cfg.Env, "Labels": cfg.Labels,
-		"HostConfig": map[string]any{
-			"NanoCpus": cfg.MilliCPUs * 1e6,
-			"Memory":   cfg.Memory, "MemorySwap": cfg.Memory, // No extra swap.
-			"SecurityOpt": []string{"no-new-privileges"},
-			"PidsLimit":   4096,
-			// Keep complete logs in one file until the server has them. The
-			// server stops reading long before this limit, which only keeps
-			// a talkative run from filling the disk.
-			"LogConfig": map[string]any{"Type": "json-file", "Config": map[string]string{"max-size": "256m"}},
-			"GroupAdd":  cfg.Groups, "Mounts": cfg.Mounts,
-		},
+	host := map[string]any{
+		"NanoCpus": cfg.MilliCPUs * 1e6,
+		"Memory":   cfg.Memory, "MemorySwap": cfg.Memory, // No extra swap.
+		"ShmSize":     max(64<<20, cfg.Memory/2), // It counts as memory. PyTorch, for one, needs more than the usual 64 MiB.
+		"SecurityOpt": []string{"no-new-privileges"},
+		"PidsLimit":   4096,
+		// Keep complete logs in one file until the server has them. The
+		// server stops reading long before this limit, which only keeps
+		// a talkative run from filling the disk.
+		"LogConfig": map[string]any{"Type": "json-file", "Config": map[string]string{"max-size": "256m"}},
+		"GroupAdd":  cfg.Groups, "Mounts": cfg.Mounts,
 	}
+	if len(cfg.Devices) > 0 {
+		host["DeviceRequests"] = []any{map[string]any{"Driver": "cdi", "DeviceIDs": cfg.Devices}}
+	}
+	body := map[string]any{"Image": withTag(cfg.Image), "Env": cfg.Env, "Labels": cfg.Labels, "HostConfig": host}
 	if cfg.User != "" {
 		body["User"] = cfg.User
 	}
@@ -265,6 +284,7 @@ func (c *Client) Remove(ctx context.Context, name string) error {
 }
 
 type Status struct {
+	ID         string `json:"-"` // The runtime's own.
 	Running    bool
 	Started    bool // It has run at some point.
 	ExitCode   int
@@ -275,8 +295,12 @@ type Status struct {
 }
 
 func (c *Client) Inspect(ctx context.Context, name string) (Status, error) {
-	var r struct{ State Status }
+	var r struct {
+		ID    string `json:"Id"`
+		State Status
+	}
 	err := c.do(ctx, "GET", "/containers/"+name+"/json", nil, nil, &r)
+	r.State.ID = r.ID
 	r.State.Started = r.State.Running || r.State.StartedAt.Year() > 1970
 	return r.State, err
 }
@@ -373,17 +397,25 @@ func (c *Client) DiskUsed(ctx context.Context, name string) (written int64, volu
 	return r.SizeRw, volumes, err
 }
 
-// CPUUsed is how much processor time a container has used since it started.
-func (c *Client) CPUUsed(ctx context.Context, name string) (time.Duration, error) {
+// Use is how much processor time a container has used since it started, and how
+// much memory it takes now. Files that are merely kept in memory do not count.
+func (c *Client) Use(ctx context.Context, name string) (cpu time.Duration, memory int64, err error) {
 	var r struct {
 		CPU struct {
 			Usage struct {
 				Total uint64 `json:"total_usage"`
 			} `json:"cpu_usage"`
 		} `json:"cpu_stats"`
+		Memory struct {
+			Usage int64 `json:"usage"`
+			Stats struct {
+				Files    int64 `json:"inactive_file"`
+				AllFiles int64 `json:"total_inactive_file"` // Where control groups are version 1.
+			} `json:"stats"`
+		} `json:"memory_stats"`
 	}
-	err := c.do(ctx, "GET", "/containers/"+name+"/stats", url.Values{"stream": {"false"}, "one-shot": {"true"}}, nil, &r)
-	return time.Duration(r.CPU.Usage.Total), err
+	err = c.do(ctx, "GET", "/containers/"+name+"/stats", url.Values{"stream": {"false"}, "one-shot": {"true"}}, nil, &r)
+	return time.Duration(r.CPU.Usage.Total), max(0, r.Memory.Usage-max(r.Memory.Stats.Files, r.Memory.Stats.AllFiles)), err
 }
 
 // MakeVolume creates a volume. It does nothing if there is one by that name.

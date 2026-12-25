@@ -1,7 +1,7 @@
 # Roadmap
 
 Each milestone ends with something that works from start to finish. The order puts the riskiest parts first and has
-no dates. Milestones 1 to 3 are built; milestone 4 is next. See [architecture](architecture.md) for the design behind it.
+no dates. Milestones 1 to 4 are built; milestone 5 is next. See [architecture](architecture.md) for the design behind it.
 
 ## M1: One job on one machine (built)
 
@@ -16,8 +16,8 @@ The whole path at its narrowest: server, agent, tunnel and container.
 **Done when** a job submitted from a laptop runs on a Linux worker that has no open inbound ports, and restarting
 either the server or the agent partway through loses neither the job nor its result.
 
-This is checked automatically with Docker on x86-64 and ARM, and by hand with Podman on ARM. Still to be confirmed: a worker
-on a separate machine. Private image registries that need a login are not supported.
+This is checked automatically with Docker on x86-64 and ARM, and by hand with Podman on ARM, and with a
+worker on a separate machine. Private image registries that need a login are not supported.
 
 ## M2: A shared pool (built)
 
@@ -51,7 +51,7 @@ This is checked automatically with JupyterLab and Docker on x86-64 and ARM, and 
 Shared storage was tried on one machine with Podman. Still to be confirmed: apps over slow networks, host names with a
 real wildcard certificate, shared storage on several machines, and a wider range of apps.
 
-## M4: GPUs
+## M4: GPUs (built)
 
 - GPU model, memory and health in the node inventory
 - Whole-GPU requests, by count, model or memory
@@ -61,7 +61,9 @@ real wildcard certificate, shared storage on several machines, and a wider range
 **Done when** a user opens a GPU notebook, a second request queues and names the GPU as the reason, and it starts when
 the first session ends.
 
-Needs a Linux machine with an NVIDIA GPU for testing.
+This is checked automatically with pretend GPUs and Docker on x86-64 and ARM. It was tried by hand on an ARM machine whose
+GPU shares the machine's memory, with PyTorch in the notebook and the server on another computer. Still to be confirmed:
+GPUs with their own memory, machines with several, and Podman with real GPUs.
 
 ## M5: Ready for a pilot (0.1)
 
@@ -81,13 +83,15 @@ workflows without help.
 
 Not in order. Pilot users should decide what comes first.
 
+- **Dashboard:** every machine at a glance, with its health, which run has which CPUs and GPUs, and how busy they are
 - **Shared workstations:** lend capacity only on a schedule or when the owner is away, and give it back quickly
 - **GPU sharing:** hardware partitions first
 - **Templates from Git,** so teams can review and share them
 - **Shared sessions** with named users
 - **Hibernate:** stop an app but keep its place and settings
 - **Agent access:** a small set of tools for AI assistants (MCP)
-- **More platforms:** macOS and Windows workers, AMD and Intel GPUs
+- **More platforms:** web apps on macOS workers, which can only run jobs so far; Apple GPUs, which containers cannot use;
+  Windows workers; AMD and Intel GPUs
 - **High availability** for the server
 - **Desktops** in the browser
 

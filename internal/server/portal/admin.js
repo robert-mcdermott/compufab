@@ -1,5 +1,5 @@
 // Projects, people, the audit log, and one's own account.
-import { h, api, path, bytes, size, round, count, moment, ago, button, copyable, show, ask, dialog, table, live, field, form } from './lib.js';
+import { h, api, path, bytes, size, round, count, moment, ago, button, copyable, show, ask, dialog, table, live, field, form, whole } from './lib.js';
 import { bar } from './pool.js';
 
 const input = (name, props) => h('input', { name, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'none', ...props });
@@ -12,17 +12,18 @@ const limits = (q = {}) => [
   h('div', { class: 'pair' },
     field('CPUs', input('cpus', { value: q.cpus || '', inputmode: 'decimal', placeholder: 'No limit' })),
     field('Memory', input('memory', { value: q.memory && bytes(q.memory) ? q.memory : '', placeholder: 'No limit' })),
+    field('GPUs', input('gpus', { value: q.gpus || '', inputmode: 'numeric', placeholder: 'No limit' })),
     field('Runs', input('runs', { value: q.runs || '', inputmode: 'numeric', placeholder: 'No limit' }))),
 ];
-const quota = (v) => ({ cpus: Number(v.cpus) || 0, memory: v.memory.trim() || 0, runs: Number(v.runs) || 0 });
+const quota = (v) => ({ cpus: Number(v.cpus) || 0, memory: v.memory.trim() || 0, gpus: whole('gpus', v.gpus), runs: Number(v.runs) || 0 });
 
 export function projectsPage({ signal, user }) {
   const admin = user.role === 'admin';
   const use = (used, limit, text) => (limit
     ? h('div', { class: 'meter' }, bar({ used, offered: limit, total: Math.max(limit, used), largest: Math.max(limit, used), label: `${text(used)} of ${text(limit)} in use` }), h('span', { class: 'num' }, `${text(used)} of ${text(limit)}`))
     : h('span', { class: 'num' }, text(used)));
-  const region = live(signal, (o) => api('GET', '/projects', null, o), (ps) => table(['Project', 'CPUs', 'Memory', 'Runs', 'Waiting', 'People', ...(admin ? [''] : [])], ps.map((p) => [
-    p.name, use(p.used.cpus, p.quota.cpus, round), use(bytes(p.used.memory), bytes(p.quota.memory), size), use(p.used.runs, p.quota.runs, String), String(p.queued),
+  const region = live(signal, (o) => api('GET', '/projects', null, o), (ps) => table(['Project', 'CPUs', 'Memory', 'GPUs', 'Runs', 'Waiting', 'People', ...(admin ? [''] : [])], ps.map((p) => [
+    p.name, use(p.used.cpus, p.quota.cpus, round), use(bytes(p.used.memory), bytes(p.quota.memory), size), use(p.used.gpus, p.quota.gpus, String), use(p.used.runs, p.quota.runs, String), String(p.queued),
     h('div', { class: 'chips' }, p.members.map((m) => h('span', {}, m, admin && button('×', () => ask(`Take ${m} out of ${p.name}?`, 'They cannot start new runs there. Their current ones continue.', 'Take out', () => api('DELETE', path('projects', p.name, 'members', m)).then(region.refresh)),
       { 'aria-label': `Take ${m} out of ${p.name}`, 'data-key': `${p.name} ${m}` }))), !p.members.length && 'Nobody'),
     ...(admin ? [h('div', { class: 'buttons' },

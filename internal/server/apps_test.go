@@ -24,6 +24,7 @@ import (
 
 func TestMain(m *testing.M) {
 	agent.Helper = func() ([]byte, error) { return []byte("relay"), nil } // The fake runtime has its own.
+	agent.CgroupOf = func(pid int) string { box, _ := gpuProcesses.Load(pid); return fmt.Sprint("0::/", box) }
 	os.Exit(m.Run())
 }
 
@@ -591,7 +592,10 @@ func TestTemplates(t *testing.T) {
 	w := newWorld(t, withPorts(1)).up()
 	var ts []api.Template
 	w.must("GET", "/templates", nil, 200, &ts)
-	if len(ts) != 1 || ts[0].Name != "jupyterlab" || ts[0].Version != 1 || ts[0].CreatedBy != "" {
+	if len(ts) != 2 || ts[0].Name != "jupyterlab" || ts[0].Version != 1 || ts[0].CreatedBy != "" || ts[0].GPUs != 0 {
+		t.Fatalf("%+v", ts)
+	}
+	if ts[1].Name != "jupyterlab-gpu" || ts[1].GPUs != 1 || ts[1].GPUMemory != 8<<30 || ts[1].Port != ts[0].Port {
 		t.Fatalf("%+v", ts)
 	}
 	var x api.Template

@@ -59,8 +59,15 @@ export function size(b) {
 }
 export const round = (n) => String(Math.round(n * 10) / 10);
 export const cpus = (n) => (Math.round(n * 100) / 100 === 1 ? '1 CPU' : `${Math.round(n * 100) / 100} CPUs`);
+export const gpus = (n) => (n === 1 ? '1 GPU' : `${n} GPUs`);
 export const count = (n, one, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 export const sentence = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
+
+// kind says what sort of GPU one is.
+export const kind = (g) => g.model + (bytes(g.memory) ? `, ${size(g.memory)}` : '');
+
+// needs is what a run, or an app of the catalog, reserves.
+export const needs = (s) => [cpus(s.cpus), size(s.memory), s.gpus && gpus(s.gpus)].filter(Boolean).join(', ');
 
 export function duration(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -161,6 +168,29 @@ export function field(label, input, hint) {
     input.toggleAttribute('aria-invalid', Boolean(message));
   };
   return box;
+}
+
+// whole reads a number of things from a form. Empty means none.
+export function whole(name, text) {
+  if (!/^\d*$/.test(text.trim())) throw Object.assign(new Error('must be a whole number'), { field: name });
+  return Number(text);
+}
+
+// gpuFields ask for GPUs. The number comes separately, because it stands next
+// to the CPUs.
+export function gpuFields(nodes, { gpus = 0, gpu_model = '', gpu_memory = '' } = {}) {
+  const there = nodes.flatMap((n) => n.info.gpus || []).filter((g) => !g.kept);
+  if (!there.length && !gpus) return { number: null, details: [] };
+  const input = (name, value) => h('input', { name, value, spellcheck: 'false', autocomplete: 'off', placeholder: 'Any' });
+  const models = [...new Set([...there.map((g) => g.model), gpu_model].filter(Boolean))].sort();
+  return {
+    number: field('GPUs', h('input', { name: 'gpus', value: String(gpus), inputmode: 'numeric', autocomplete: 'off' })),
+    details: [
+      field('GPU model', h('select', { name: 'gpu_model' }, h('option', { value: '' }, 'Any'), models.map((m) => h('option', { selected: m === gpu_model }, m)))),
+      field('Memory of each GPU', input('gpu_memory', bytes(gpu_memory) ? gpu_memory : ''), there.some((g) => g.shares_memory)
+        ? 'At least this much. Where GPUs use the memory of their machine, this is reserved there, on top of the memory above.' : 'At least this much.'),
+    ],
+  };
 }
 
 // form shows what the server objects to next to the field it is about.

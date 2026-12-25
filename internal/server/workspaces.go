@@ -21,7 +21,7 @@ func volumeOf(workspaceID string) string { return "cfab-ws-" + workspaceID }
 
 // assignment is what the run's node has to know about it.
 func (r *run) assignment() api.Assignment {
-	a := api.Assignment{RunSpec: r.Spec, User: r.User}
+	a := api.Assignment{RunSpec: r.Spec, User: r.User, Devices: r.GPUs}
 	if share, ok := strings.CutPrefix(r.Spec.Workspace, api.SharedPrefix); ok {
 		a.Share, a.Identity = share, r.identity
 	} else if r.workspaceID != "" {
