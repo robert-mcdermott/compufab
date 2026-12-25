@@ -1,0 +1,473 @@
+package cli
+
+import (
+	"archive/tar"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path"
+	"strings"
+	"time"
+
+	"compufab/internal/agent"
+	"compufab/internal/api"
+)
+
+// link is the address that signs a browser in. The code is in the fragment,
+// which browsers do not send to servers or write to their logs.
+func (c *client) link(s api.SignInCode) string { return c.Server + "/#code=" + s.Code }
+
+func (a *app) portal(ctx context.Context, args []string) error {
+	if _, err := parse(a.flags("portal", ""), args, 0); err != nil {
+		return err
+	}
+	c, err := savedClient()
+	if err != nil {
+		return err
+	}
+	var s api.SignInCode
+	if err := c.call(ctx, "POST", "/me/code", nil, &s); err != nil {
+		return err
+	}
+	fmt.Fprintf(a.out, "Open this in a browser within 5 minutes. It works once and signs in as %s:\n\n  %s\n", s.User, c.link(s))
+	return nil
+}
+
+func (a *app) nodesDrain(ctx context.Context, what string, args []string) error {
+	pos, err := parse(a.flags("nodes "+what, "NODE"), args, 1)
+	if err != nil {
+		return err
+	}
+	c, err := savedClient()
+	if err != nil {
+		return err
+	}
+	return c.call(ctx, "POST", "/nodes/"+url.PathEscape(pos[0])+"/"+what, nil, nil)
+}
+
+// outputs lists what a run left behind, or unpacks it into a directory.
+func (a *app) outputs(ctx context.Context, args []string) error {
+	fs := a.flags("outputs", "[--to DIR] RUN")
+	to := fs.String("to", "", "download into this `directory`, which is created if needed")
+	pos, err := parse(fs, args, 1)
+	if err != nil {
+		return err
+	}
+	c, err := savedClient()
+	if err != nil {
+		return err
+	}
+	base := "/runs/" + url.PathEscape(pos[0])
+	for { // They arrive shortly after the run ends.
+		var r api.Run
+		if err := c.call(ctx, "GET", base, nil, &r); err != nil {
+			return err
+		}
+		switch {
+		case !r.State.Final():
+			return fmt.Errorf("the run is %s; its files are collected when it ends", r.State)
+		case r.Outputs == nil:
+			return errors.New("this run left no files in its outputs directory")
+		case r.Outputs.State == "pending" && r.Outputs.Note != "":
+			return errors.New("the files are not here yet: " + r.Outputs.Note)
+		}
+		if r.Outputs.State == "ready" {
+			if r.Outputs.Note != "" {
+				fmt.Fprintln(a.err, "Note:", r.Outputs.Note)
+			}
+			if r.Outputs.Files == 0 {
+				return errors.New("there are no files to show")
+			}
+			break
+		}
+		select {
+		case <-time.After(300 * time.Millisecond):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	if *to == "" {
+		var list api.OutputList
+		if err := c.call(ctx, "GET", base+"/outputs", nil, &list); err != nil {
+			return err
+		}
+		if err := a.table("SIZE\tMODIFIED\tFILE", func(row func(...any)) {
+			for _, f := range list.Files {
+				row(api.Bytes(f.Size).Human(), f.Modified.Local().Format(time.DateTime), f.Path)
+			}
+		}); err != nil {
+			return err
+		}
+		if list.Truncated {
+			fmt.Fprintf(a.err, "Only the first %d are listed.\n", len(list.Files))
+		}
+		return nil
+	}
+	resp, err := c.open(ctx, "GET", base+"/outputs.tar", nil, nil)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	n, err := unpack(*to, resp.Body)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(a.out, "Saved %d files in %s\n", n, *to)
+	return nil
+}
+
+// unpack writes an archive into dir. The files come from someone's job, so
+// os.Root makes sure that none lands outside dir, and none is replaced.
+func unpack(dir string, src io.Reader) (n int, err error) {
+	if err := os.MkdirAll(dir, 0o777); err != nil {
+		return 0, err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return 0, err
+	}
+	defer root.Close()
+	for in := tar.NewReader(src); ; {
+		h, err := in.Next()
+		if err == io.EOF {
+			return n, nil
+		} else if err != nil {
+			return n, err
+		}
+		name := path.Clean(h.Name)
+		if h.Typeflag == tar.TypeDir {
+			err = root.MkdirAll(name, 0o777)
+		} else if h.Typeflag == tar.TypeReg {
+			if err = root.MkdirAll(path.Dir(name), 0o777); err == nil {
+				err = save(root, name, h, in)
+			}
+			n++
+		}
+		if err != nil {
+			return n, err
+		}
+	}
+}
+
+func save(root *os.Root, name string, h *tar.Header, content io.Reader) error {
+	f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o666&^0o111|os.FileMode(h.Mode)&0o111)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, content)
+	return errors.Join(err, f.Close(), root.Chtimes(name, time.Now(), h.ModTime))
+}
+
+type listFlag []string
+
+func (l *listFlag) String() string     { return strings.Join(*l, ",") }
+func (l *listFlag) Set(s string) error { *l = append(*l, s); return nil }
+
+func sizeFlag(fs *flag.FlagSet, into *api.Bytes, name, usage string) {
+	fs.Func(name, usage, func(s string) (err error) {
+		*into, err = api.ParseBytes(s)
+		return err
+	})
+}
+
+// agentOffer edits the file that the agent reads. It needs no server, because
+// the offer is the owner's own decision.
+func (a *app) agentOffer(args []string) error {
+	fs := a.flags("agent offer", "[options]")
+	dir := fs.String("state", defaultDir("agent"), "`directory` of the agent's identity and runs")
+	var change agent.Offer
+	var images listFlag
+	fs.Float64Var(&change.CPUs, "cpus", 0, "CPUs the pool may use; 0 means all")
+	sizeFlag(fs, &change.Memory, "memory", "`memory` the pool may use, such as 32GiB; 0 means all but a tenth")
+	fs.Var(&images, "allow-image", "`pattern` of images that may run, such as 'registry.example.org/*'; may be repeated. 'any' lifts the restriction")
+	if _, err := parse(fs, args, 0); err != nil {
+		return err
+	}
+	o, err := agent.LoadOffer(*dir)
+	if err != nil {
+		return err
+	}
+	changed := false
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "cpus":
+			o.CPUs, changed = change.CPUs, true
+		case "memory":
+			o.Memory, changed = change.Memory, true
+		case "allow-image":
+			if o.Images, changed = images, true; len(images) == 1 && images[0] == "any" {
+				o.Images = nil
+			}
+		}
+	})
+	if changed {
+		if err := o.Save(*dir); err != nil {
+			return err
+		}
+	}
+	cpus, memory, allowed, state := "all", "all but a tenth", "any", "taking work"
+	if o.CPUs > 0 {
+		cpus = fmt.Sprintf("%g", o.CPUs)
+	}
+	if o.Memory > 0 {
+		memory = o.Memory.Human()
+	}
+	if len(o.Images) > 0 {
+		allowed = strings.Join(o.Images, ", ")
+	}
+	if o.Paused {
+		state = "paused"
+	}
+	fmt.Fprintf(a.out, "CPUs:    %s\nMemory:  %s\nImages:  %s\nState:   %s\n\nThis is %s, which you can also edit by hand.\n",
+		cpus, memory, allowed, state, agent.OfferPath(*dir))
+	if changed {
+		fmt.Fprintln(a.out, "Work that is already running keeps what it has.")
+	}
+	return nil
+}
+
+func (a *app) agentPause(args []string) error {
+	fs := a.flags("agent pause", "[options]")
+	dir := fs.String("state", defaultDir("agent"), "`directory` of the agent's identity and runs")
+	evict := fs.Bool("evict", false, "also stop what is running")
+	if _, err := parse(fs, args, 0); err != nil {
+		return err
+	}
+	if err := changePause(*dir, true, *evict); err != nil {
+		return err
+	}
+	if *evict {
+		fmt.Fprintln(a.out, "Paused. Running work is being stopped, which may take a few seconds.")
+	} else {
+		fmt.Fprintln(a.out, "Paused. What is running will finish. To stop it now: cfab agent pause --evict")
+	}
+	return nil
+}
+
+func (a *app) agentResume(args []string) error {
+	fs := a.flags("agent resume", "[options]")
+	dir := fs.String("state", defaultDir("agent"), "`directory` of the agent's identity and runs")
+	if _, err := parse(fs, args, 0); err != nil {
+		return err
+	}
+	if err := changePause(*dir, false, false); err != nil {
+		return err
+	}
+	fmt.Fprintln(a.out, "Taking work again.")
+	return nil
+}
+
+func changePause(dir string, paused, evict bool) error {
+	if _, err := os.Stat(dir); err != nil {
+		return err // Otherwise a wrong --state would look as if it had worked.
+	}
+	o, err := agent.LoadOffer(dir)
+	if err != nil {
+		return err
+	}
+	o.Paused, o.Evict = paused, evict
+	return o.Save(dir)
+}
+
+func (a *app) users(ctx context.Context, args []string) error {
+	if _, err := parse(a.flags("users", ""), args, 0); err != nil {
+		return err
+	}
+	c, err := savedClient()
+	if err != nil {
+		return err
+	}
+	var us []api.User
+	if err := c.call(ctx, "GET", "/users", nil, &us); err != nil {
+		return err
+	}
+	return a.table("NAME\tROLE\tPROJECTS\tSTATE", func(row func(...any)) {
+		for _, u := range us {
+			state := "active"
+			if u.Disabled {
+				state = "disabled"
+			}
+			row(u.Name, u.Role, strings.Join(u.Projects, ", "), state)
+		}
+	})
+}
+
+func (a *app) inviteHint(c *client, s api.SignInCode) {
+	fmt.Fprintf(a.out, "Send %s this link. It works once, until %s, and lets them choose a password:\n\n  %s\n",
+		s.User, s.ExpiresAt.Local().Format("Jan 2 15:04"), c.link(s))
+}
+
+func (a *app) usersAdd(ctx context.Context, args []string) error {
+	fs := a.flags("users add", "NAME [options]")
+	admin := fs.Bool("admin", false, "make them an administrator")
+	projects := listFlag{}
+	fs.Var(&projects, "project", "`project` to put them in; may be repeated (default \"default\")")
+	pos, err := parse(fs, args, 1)
+	if err != nil {
+		return err
+	}
+	u := api.NewUser{Name: pos[0], Role: api.Member, Projects: projects}
+	if *admin {
+		u.Role = api.Admin
+	}
+	if len(projects) == 0 {
+		u.Projects = []string{"default"}
+	}
+	c, err := savedClient()
+	if err != nil {
+		return err
+	}
+	var s api.SignInCode
+	if err := c.call(ctx, "POST", "/users", u, &s); err != nil {
+		return err
+	}
+	a.inviteHint(c, s)
+	return nil
+}
+
+func (a *app) usersLink(ctx context.Context, args []string) error {
+	pos, err := parse(a.flags("users link", "NAME"), args, 1)
+	if err != nil {
+		return err
+	}
+	c, err := savedClient()
+	if err != nil {
+		return err
+	}
+	var s api.SignInCode
+	if err := c.call(ctx, "POST", "/users/"+url.PathEscape(pos[0])+"/code", nil, &s); err != nil {
+		return err
+	}
+	a.inviteHint(c, s)
+	return nil
+}
+
+func (a *app) usersDisable(ctx context.Context, what string, args []string) error {
+	pos, err := parse(a.flags("users "+what, "NAME"), args, 1)
+	if err != nil {
+		return err
+	}
+	c, err := savedClient()
+	if err != nil {
+		return err
+	}
+	off := what == "disable"
+	if err := c.call(ctx, "PATCH", "/users/"+url.PathEscape(pos[0]), api.UserChange{Disabled: &off}, nil); err != nil {
+		return err
+	}
+	if off {
+		fmt.Fprintln(a.out, "Disabled. Their sessions and tokens no longer work. Their runs continue.")
+	} else {
+		fmt.Fprintf(a.out, "Enabled. If they have no password, make them a link: cfab users link %s\n", pos[0])
+	}
+	return nil
+}
+
+func (a *app) projects(ctx context.Context, args []string) error {
+	if _, err := parse(a.flags("projects", ""), args, 0); err != nil {
+		return err
+	}
+	c, err := savedClient()
+	if err != nil {
+		return err
+	}
+	var ps []api.Project
+	if err := c.call(ctx, "GET", "/projects", nil, &ps); err != nil {
+		return err
+	}
+	of := func(used, limit string, unlimited bool) string {
+		if unlimited {
+			return used
+		}
+		return used + " of " + limit
+	}
+	return a.table("PROJECT\tCPUS\tMEMORY\tRUNS\tWAITING\tMEMBERS", func(row func(...any)) {
+		for _, p := range ps {
+			row(p.Name, of(fmt.Sprintf("%g", p.Used.CPUs), fmt.Sprintf("%g", p.Quota.CPUs), p.Quota.CPUs == 0),
+				of(p.Used.Memory.Human(), p.Quota.Memory.Human(), p.Quota.Memory == 0),
+				of(fmt.Sprint(p.Used.Runs), fmt.Sprint(p.Quota.Runs), p.Quota.Runs == 0), p.Queued, strings.Join(p.Members, ", "))
+		}
+	})
+}
+
+// projectsLimit creates a project or changes one. Limits that are not named
+// stay as they are.
+func (a *app) projectsLimit(ctx context.Context, what string, args []string) error {
+	fs := a.flags("projects "+what, "NAME [options]")
+	var q api.Quota
+	fs.Float64Var(&q.CPUs, "cpus", 0, "CPUs it may use at once; 0 means no limit")
+	sizeFlag(fs, &q.Memory, "memory", "`memory` it may use at once; 0 means no limit")
+	fs.IntVar(&q.Runs, "runs", 0, "runs it may have going at once; 0 means no limit")
+	pos, err := parse(fs, args, 1)
+	if err != nil {
+		return err
+	}
+	c, err := savedClient()
+	if err != nil {
+		return err
+	}
+	if what == "add" {
+		return c.call(ctx, "POST", "/projects", api.NewProject{Name: pos[0], Quota: q}, nil)
+	}
+	var ps []api.Project
+	if err := c.call(ctx, "GET", "/projects", nil, &ps); err != nil {
+		return err
+	}
+	for _, p := range ps {
+		if p.Name != pos[0] {
+			continue
+		}
+		fs.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "cpus":
+				p.Quota.CPUs = q.CPUs
+			case "memory":
+				p.Quota.Memory = q.Memory
+			case "runs":
+				p.Quota.Runs = q.Runs
+			}
+		})
+		return c.call(ctx, "PUT", "/projects/"+url.PathEscape(p.Name)+"/quota", p.Quota, nil)
+	}
+	return fmt.Errorf("there is no project %q", pos[0])
+}
+
+func (a *app) projectsMember(ctx context.Context, what string, args []string) error {
+	pos, err := parse(a.flags("projects "+what, "PROJECT USER"), args, 2)
+	if err != nil {
+		return err
+	}
+	c, err := savedClient()
+	if err != nil {
+		return err
+	}
+	method := map[string]string{"join": "PUT", "leave": "DELETE"}[what]
+	return c.call(ctx, method, "/projects/"+url.PathEscape(pos[0])+"/members/"+url.PathEscape(pos[1]), nil, nil)
+}
+
+func (a *app) audit(ctx context.Context, args []string) error {
+	if _, err := parse(a.flags("audit", ""), args, 0); err != nil {
+		return err
+	}
+	c, err := savedClient()
+	if err != nil {
+		return err
+	}
+	var log []api.AuditEntry
+	if err := c.call(ctx, "GET", "/audit", nil, &log); err != nil {
+		return err
+	}
+	return a.table("WHEN\tWHO\tFROM\tACTION\tTARGET\tDETAIL", func(row func(...any)) {
+		for _, e := range log {
+			who := e.User
+			if who == "" {
+				who = "(server)"
+			}
+			row(e.At.Local().Format(time.DateTime), who, e.From, e.Action, e.Target, e.Detail)
+		}
+	})
+}

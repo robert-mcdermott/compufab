@@ -1,0 +1,292 @@
+package server
+
+import (
+	"errors"
+	"fmt"
+	"reflect"
+	"time"
+
+	"compufab/internal/api"
+)
+
+// This file applies the scheduler's decisions and deals with nodes that go
+// away.
+
+// survey lists every node with its present state, and every run that holds
+// capacity.
+func (s *Server) survey() ([]api.Node, []run, error) {
+	nodes, err := s.store.nodes()
+	if err != nil {
+		return nil, nil, err
+	}
+	held, err := s.store.runs(`WHERE r.` + placed)
+	if err != nil {
+		return nil, nil, err
+	}
+	at := map[string]int{}
+	for i := range nodes {
+		n := &nodes[i]
+		at[n.ID] = i
+		n.Draining = n.State == api.NodeDraining
+		x := s.session(n.ID)
+		var info *api.NodeInfo
+		if x != nil {
+			info = x.info()
+		}
+		if info != nil {
+			n.Info = *info
+		}
+		switch {
+		case info == nil:
+			n.State, n.Reason = api.NodeOffline, "not connected"
+		case n.Info.Problem != "":
+			n.State, n.Reason = api.NodeProblem, n.Info.Problem
+		case n.Info.Offer.Paused:
+			n.State, n.Reason = api.NodePaused, "paused by its owner"
+		case n.Draining:
+			n.Reason = "taking no new work"
+		default:
+			n.State = api.NodeReady
+		}
+	}
+	for _, r := range held {
+		if i, ok := at[r.nodeID]; ok {
+			n := &nodes[i]
+			n.ActiveRuns++
+			n.Reserved.CPUs = float64(n.Reserved.MilliCPUs()+r.Spec.MilliCPUs()) / 1000
+			n.Reserved.Memory += r.Spec.Memory
+		}
+	}
+	return nodes, held, nil
+}
+
+func slotOf(n api.Node) slot {
+	return slot{id: n.ID, name: n.Name, images: n.Info.Offer.Images, closed: n.Reason,
+		offer: size{n.Info.Offer.MilliCPUs(), int64(n.Info.Offer.Memory)}}
+}
+
+func claimOf(r run, now time.Time) claim {
+	c := claim{id: r.ID, project: r.Project, user: r.User, image: r.Spec.Image,
+		need: size{r.Spec.MilliCPUs(), int64(r.Spec.Memory)}, limit: time.Duration(r.Spec.TimeLimit)}
+	if r.State != api.Queued {
+		c.node = r.nodeID
+		if c.limit > 0 {
+			began := now
+			if r.StartedAt != nil {
+				began = *r.StartedAt
+			}
+			if c.ends = began.Add(c.limit + 15*time.Second); c.ends.Before(now) { // It gets a moment to exit.
+				c.ends = now.Add(15 * time.Second)
+			}
+		}
+	}
+	return c
+}
+
+// place starts whatever can start. It is safe to call at any time.
+func (s *Server) place() {
+	s.placing.Lock()
+	defer s.placing.Unlock()
+	if err := s.tryPlace(); err != nil && s.ctx.Err() == nil {
+		s.log.Error("placing runs", "error", err)
+	}
+}
+
+func (s *Server) tryPlace() error {
+	nodes, held, err := s.survey()
+	if err != nil {
+		return err
+	}
+	queue, err := s.store.runs(`WHERE r.state = 'queued' ORDER BY r.seq`)
+	if err != nil {
+		return err
+	}
+	quotas, err := s.store.quotas()
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	var slots []slot
+	for _, n := range nodes {
+		slots = append(slots, slotOf(n))
+	}
+	var active, waiting []claim
+	for _, r := range held {
+		active = append(active, claimOf(r, now))
+	}
+	for _, r := range queue {
+		waiting = append(waiting, claimOf(r, now))
+	}
+	b := schedule(now, slots, active, waiting, quotas)
+	for _, p := range b.starts {
+		if err := s.store.assign(p.run, p.node); errors.Is(err, errNotFound) {
+			continue // It was cancelled a moment ago.
+		} else if err != nil {
+			return err
+		}
+		s.log.Info("assigned", "run", p.run, "node", p.node)
+		if x := s.session(p.node); x != nil {
+			x.nudge()
+		}
+	}
+	s.board.Store(b)
+	return nil
+}
+
+// impossibleNow explains why no node in the pool could ever run spec, or
+// returns "" if one could. Nodes that are away or closed count, since they
+// may come back.
+func (s *Server) impossibleNow(spec api.RunSpec, quota api.Quota) (string, error) {
+	need := size{spec.MilliCPUs(), int64(spec.Memory)}
+	if quota.CPUs > 0 && spec.CPUs > quota.CPUs || quota.Memory > 0 && spec.Memory > quota.Memory {
+		return fmt.Sprintf("this needs %s, more than the project may ever use at once", need), nil
+	}
+	nodes, err := s.store.nodes()
+	if err != nil || len(nodes) == 0 {
+		return "", err
+	}
+	var largest size
+	big := false
+	for _, n := range nodes {
+		if x := s.session(n.ID); x != nil && x.info() != nil {
+			n.Info = *x.info()
+		}
+		sl := slotOf(n)
+		if n.Info.CPUs == 0 { // It has not told us yet.
+			return "", nil
+		}
+		if need.fits(sl.offer) {
+			big = true
+			if sl.allows(spec.Image) {
+				return "", nil
+			}
+		}
+		if sl.offer.cpus > largest.cpus {
+			largest = sl.offer
+		}
+	}
+	if big {
+		return "no machine that is large enough allows the image " + spec.Image, nil
+	}
+	return fmt.Sprintf("this needs %s, and no machine in the pool offers that much. The largest offers %s", need, largest), nil
+}
+
+// goneSince returns when a node was last connected, or nil if it is now. The
+// clock starts anew when the server starts, because the server itself may
+// have been the one that was away.
+func (s *Server) goneSince(nodeID string) *time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if x := s.sessions[nodeID]; x != nil && x.info() != nil {
+		return nil
+	}
+	if at, ok := s.gone[nodeID]; ok {
+		return &at
+	}
+	return &s.began
+}
+
+// watchNodes gives up on nodes that stay away, for the runs that allow it.
+func (s *Server) watchNodes() {
+	for {
+		select {
+		case <-time.After(s.lostAfter / 20):
+		case <-s.ctx.Done():
+			return
+		}
+		held, err := s.store.runs(`WHERE r.` + placed)
+		if err != nil {
+			s.log.Error("looking for lost nodes", "error", err)
+			continue
+		}
+		lost := map[string]string{}
+		for _, r := range held {
+			if at := s.goneSince(r.nodeID); at != nil && time.Since(*at) > s.lostAfter && r.mayRerun() {
+				lost[r.nodeID] = r.Node
+			}
+		}
+		for id, name := range lost {
+			s.log.Warn("giving up on a node; starting its rerunnable work elsewhere", "node", id)
+			if err := s.store.requeueNode(id, "node "+name+" did not come back"); err != nil {
+				s.log.Error("requeueing", "node", id, "error", err)
+			}
+		}
+		if len(lost) > 0 {
+			s.place()
+		}
+	}
+}
+
+// view adds what depends on the present moment.
+func (s *Server) view(x run) api.Run {
+	switch {
+	case x.State == api.Queued:
+		x.Node = ""
+		x.Waiting = &api.Waiting{Summary: "waiting to be scheduled"}
+		if b := s.board.Load(); b != nil && b.waiting[x.ID] != nil {
+			w := *b.waiting[x.ID]
+			x.Waiting = &w
+		}
+		x.Reason = x.Waiting.Summary
+		if x.losses > 0 {
+			x.Reason = "its node was lost, so it will start again: " + x.Reason
+		}
+	case x.State.Final():
+		if !x.outputsDone {
+			x.Outputs = &api.Outputs{State: "pending"}
+			if !s.online(x.nodeID) {
+				x.Outputs.Note = "its node is not connected"
+			}
+		}
+	default:
+		at := s.goneSince(x.nodeID)
+		switch {
+		case at != nil:
+			x.State, x.Reason = api.Unreachable, "its node is not connected; the run may still be going"
+			if x.mayRerun() {
+				x.Reason += fmt.Sprintf(". It will start again elsewhere if the node stays away until %s", at.Add(s.lostAfter).UTC().Format("15:04 MST"))
+			}
+		case x.stopRequested:
+			x.State = api.Stopping
+		}
+	}
+	return x.Run
+}
+
+// explain adds the node-by-node reasons to a queued run.
+func (s *Server) explain(x run) api.Run {
+	v := s.view(x)
+	if b := s.board.Load(); v.Waiting != nil && b != nil {
+		v.Waiting.Nodes = b.verdicts(claimOf(x, time.Now()))
+	}
+	return v
+}
+
+func sameInfo(a, b *api.NodeInfo) bool { return a != nil && b != nil && reflect.DeepEqual(*a, *b) }
+
+// pool sums up what the ready nodes have.
+func (s *Server) pool() (api.Pool, error) {
+	nodes, _, err := s.survey()
+	if err != nil {
+		return api.Pool{}, err
+	}
+	p := api.Pool{Nodes: len(nodes)}
+	var offered, reserved, largest size
+	for _, n := range nodes {
+		if n.State != api.NodeReady {
+			continue
+		}
+		p.Ready++
+		offer, used := slotOf(n).offer, size{n.Reserved.MilliCPUs(), int64(n.Reserved.Memory)}
+		offered, reserved = offered.plus(offer), reserved.plus(used)
+		free := offer.minus(used)
+		if free.cpus > largest.cpus || free.cpus == largest.cpus && free.mem > largest.mem {
+			largest, p.LargestNode = free, n.Name
+		}
+	}
+	amount := func(a size) api.Amount {
+		return api.Amount{CPUs: float64(max(0, a.cpus)) / 1000, Memory: api.Bytes(max(0, a.mem))}
+	}
+	p.Offered, p.Reserved, p.Free, p.Largest = amount(offered), amount(reserved), amount(offered.minus(reserved)), amount(largest)
+	return p, s.store.db.QueryRow(`SELECT count(*) FROM runs WHERE state = 'queued'`).Scan(&p.Queued)
+}

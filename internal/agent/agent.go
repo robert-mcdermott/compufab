@@ -107,8 +107,11 @@ type Agent struct {
 
 	served atomic.Bool // The server has used the current connection.
 
-	mu      sync.Mutex
-	pending *ecdsa.PrivateKey // The key for a certificate being renewed.
+	mu       sync.Mutex
+	pending  *ecdsa.PrivateKey // The key for a certificate being renewed.
+	machine  api.NodeInfo      // As last read from the runtime.
+	offer    Offer
+	offerErr error
 }
 
 // Open loads the identity in dir and picks up any runs already on this node.
@@ -132,7 +135,10 @@ func Open(ctx context.Context, dir string, rt Runtime, version string, log *slog
 		return nil, fmt.Errorf("%s holds no certificate", caPath(dir))
 	}
 	for {
-		a.runs, err = NewManager(ctx, rt, filepath.Join(dir, "runs"), a.cfg.NodeID, log)
+		a.policy()
+		if err = a.readMachine(ctx); err == nil {
+			a.runs, err = NewManager(ctx, rt, filepath.Join(dir, "runs"), a.cfg.NodeID, a.policy, log)
+		}
 		if err == nil || container.Refused(err) || !strings.HasPrefix(err.Error(), "container runtime") {
 			return a, err
 		}
@@ -145,8 +151,91 @@ func Open(ctx context.Context, dir string, rt Runtime, version string, log *slog
 	}
 }
 
+// readMachine asks the runtime what this machine has.
+func (a *Agent) readMachine(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	info, err := a.rt.Info(ctx)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err != nil {
+		a.machine.Problem = "its container runtime is not answering"
+		return err
+	}
+	arch := info.Architecture
+	switch arch { // Docker and Podman name these differently.
+	case "x86_64":
+		arch = "amd64"
+	case "aarch64":
+		arch = "arm64"
+	}
+	a.machine = api.NodeInfo{CPUs: info.NCPU, Memory: api.Bytes(info.MemTotal), OS: info.OSType, Arch: arch,
+		Runtime: strings.TrimSpace(info.OperatingSystem + " / " + info.ServerVersion), Agent: a.version}
+	return nil
+}
+
+// policy is the owner's offer at this moment. It reads the file each time, so
+// that a pause takes effect at once.
+func (a *Agent) policy() (api.Offer, error) {
+	offer, err := LoadOffer(a.dir)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.offer, a.offerErr = offer, err
+	if err != nil {
+		return api.Offer{}, errors.New("the machine's offer file cannot be read")
+	}
+	return offer.on(a.machine), nil
+}
+
+// describe is what the server is told about this machine.
+func (a *Agent) describe() api.NodeInfo {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	n := a.machine
+	n.Offer = a.offer.on(n)
+	if a.offerErr != nil && n.Problem == "" {
+		n.Problem = "its offer file cannot be read"
+	}
+	return n
+}
+
+// tend watches the machine and its owner's offer, connected or not.
+func (a *Agent) tend(ctx context.Context) {
+	last := ""
+	for beat := 0; ; beat++ {
+		if beat%5 == 0 {
+			if err := a.readMachine(ctx); err != nil && ctx.Err() == nil {
+				a.log.Warn("cannot read machine details", "error", err)
+			}
+		}
+		a.policy()
+		a.mu.Lock()
+		offerErr, evict := a.offerErr, a.offerErr == nil && a.offer.Paused && a.offer.Evict
+		a.mu.Unlock()
+		if evict {
+			if err := a.runs.EvictAll(); err != nil {
+				a.log.Error("stopping work for the owner", "error", err)
+			}
+		}
+		if now := fmt.Sprintf("%+v", a.describe()); now != last {
+			if last = now; offerErr != nil {
+				a.log.Error("taking no new work", "error", offerErr)
+			}
+			a.runs.Announce()
+		}
+		select {
+		case <-time.After(time.Second):
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
 // Run stays connected until ctx ends. Containers keep running afterwards.
 func (a *Agent) Run(ctx context.Context) {
+	var tending sync.WaitGroup
+	tending.Go(func() { a.tend(ctx) })
+	defer tending.Wait()
 	const first, longest = time.Second, 30 * time.Second
 	for wait := first; ctx.Err() == nil; wait = min(wait*2, longest) {
 		a.served.Store(false)
@@ -209,6 +298,17 @@ func (a *Agent) handler() http.Handler {
 		reply(w, a.runs.Forget(r.Context(), r.PathValue("id")))
 	})
 	mux.HandleFunc("GET /v1/runs/{id}/logs", a.logs)
+	mux.HandleFunc("GET /v1/runs/{id}/outputs", func(w http.ResponseWriter, r *http.Request) {
+		src, err := a.runs.Outputs(r.Context(), r.PathValue("id"))
+		if err != nil {
+			reply(w, err)
+			return
+		}
+		defer src.Close()
+		if _, err := io.Copy(w, src); err != nil {
+			panic(http.ErrAbortHandler) // Break the stream, so it is not taken for complete.
+		}
+	})
 	mux.HandleFunc("POST /v1/csr", func(w http.ResponseWriter, r *http.Request) {
 		key, csr, err := pki.NewRequest()
 		if err != nil {
@@ -243,8 +343,10 @@ func reply(w http.ResponseWriter, err error) {
 	switch {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
-	case errors.Is(err, errUnknown):
+	case errors.Is(err, errUnknown), errors.Is(err, errNoOutputs):
 		http.Error(w, err.Error(), http.StatusNotFound)
+	case errors.As(err, new(*decline)):
+		http.Error(w, err.Error(), http.StatusForbidden)
 	case errors.Is(err, errBusy):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.As(err, new(*api.FieldError)):
@@ -261,31 +363,16 @@ const watchInterval = 5 * time.Second
 func (a *Agent) watch(w http.ResponseWriter, r *http.Request) {
 	a.served.Store(true)
 	enc, rc := json.NewEncoder(w), http.NewResponseController(w)
-	var node api.NodeInfo
 	for {
-		ctx, cancel := context.WithTimeout(r.Context(), watchInterval)
-		info, err := a.rt.Info(ctx)
-		cancel()
-		if err == nil {
-			node = api.NodeInfo{CPUs: info.NCPU, Memory: api.Bytes(info.MemTotal), OS: info.OSType,
-				Arch: info.Architecture, Runtime: strings.TrimSpace(info.OperatingSystem + " / " + info.ServerVersion), Agent: a.version}
-		} else {
-			a.log.Warn("cannot read machine details", "error", err)
+		runs, changed := a.runs.Snapshot()
+		if enc.Encode(api.Snapshot{Node: a.describe(), Runs: runs}) != nil || rc.Flush() != nil {
+			return
 		}
-		// Resend early on any change, without asking the runtime again.
-		tick := time.After(watchInterval)
-		for waiting := true; waiting; {
-			runs, changed := a.runs.Snapshot()
-			if enc.Encode(api.Snapshot{Node: node, Runs: runs}) != nil || rc.Flush() != nil {
-				return
-			}
-			select {
-			case <-changed:
-			case <-tick:
-				waiting = false
-			case <-r.Context().Done():
-				return
-			}
+		select {
+		case <-changed:
+		case <-time.After(watchInterval):
+		case <-r.Context().Done():
+			return
 		}
 	}
 }

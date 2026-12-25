@@ -40,7 +40,8 @@ type session struct {
 	wake    chan struct{}
 	latest  atomic.Pointer[api.NodeInfo]
 
-	// Used only by the loop.
+	// Used only by the loop. Runs go by assignment ID here.
+	reported   bool
 	known      map[string]api.RunStatus // The latest report.
 	sent       map[string]bool          // Assigned since that report.
 	collecting map[string]bool
@@ -48,12 +49,13 @@ type session struct {
 
 	copies   sync.WaitGroup
 	copyDone chan string
+	quit     chan struct{} // Closed when the loop has ended.
 }
 
 func newSession(s *Server, id string, p *tunnel.Peer, expires time.Time) *session {
 	return &session{s: s, nodeID: id, peer: p, expires: expires, log: s.log.With("node", id),
 		ended: make(chan struct{}), wake: make(chan struct{}, 1),
-		collecting: map[string]bool{}, warned: map[string]bool{}, copyDone: make(chan string)}
+		collecting: map[string]bool{}, warned: map[string]bool{}, copyDone: make(chan string), quit: make(chan struct{})}
 }
 
 func (x *session) info() *api.NodeInfo { return x.latest.Load() }
@@ -69,6 +71,7 @@ func (x *session) nudge() {
 func (x *session) serve() {
 	ctx, cancel := context.WithCancel(x.s.ctx)
 	defer func() {
+		close(x.quit)
 		cancel()
 		x.peer.Close()
 		x.copies.Wait()
@@ -82,6 +85,7 @@ func (x *session) serve() {
 	quiet := time.NewTimer(silence)
 	defer quiet.Stop()
 	for {
+		replace := false
 		select {
 		case snap := <-reports:
 			quiet.Reset(silence)
@@ -89,12 +93,10 @@ func (x *session) serve() {
 			for _, r := range snap.Runs {
 				x.known[r.ID] = r
 			}
-			first := x.latest.Swap(&snap.Node) == nil
+			x.reported = true
+			replace = !sameInfo(x.latest.Swap(&snap.Node), &snap.Node)
 			if err := x.s.store.nodeSeen(x.nodeID, snap.Node); err != nil {
 				x.log.Error("saving the node", "error", err)
-			}
-			if first {
-				go x.s.place()
 			}
 		case id := <-x.copyDone:
 			delete(x.collecting, id)
@@ -113,8 +115,12 @@ func (x *session) serve() {
 		case <-ctx.Done():
 			return
 		}
-		if err := x.reconcile(ctx); err != nil && ctx.Err() == nil {
+		freed, err := x.reconcile(ctx)
+		if err != nil && ctx.Err() == nil {
 			x.log.Warn("will try again", "error", err)
+		}
+		if freed || replace {
+			go x.s.place()
 		}
 		x.renew(ctx)
 	}
@@ -182,13 +188,22 @@ func (x *session) call(ctx context.Context, method, path string, body []byte) (s
 	return string(b), err
 }
 
-// reconcile acts on every difference between x.known and the database.
-func (x *session) reconcile(ctx context.Context) error {
+// reconcile acts on every difference between x.known and the database. It
+// reports whether the queue should be looked at again.
+func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 	var errs []error
-	freed := false
+	try := func(method, path string) bool {
+		_, err := x.call(ctx, method, path, nil)
+		errs = append(errs, err)
+		return err == nil
+	}
 	for id, st := range x.known {
-		r, err := x.s.store.run(id)
-		if errors.Is(err, errNotFound) || err == nil && r.nodeID != x.nodeID {
+		name, attempt, ok := api.ParseAssignment(id)
+		r, err := x.s.store.run(name)
+		if err != nil && !errors.Is(err, errNotFound) {
+			return freed, err
+		}
+		if !ok || err != nil || attempt > r.Attempt || attempt == r.Attempt && r.nodeID != x.nodeID {
 			// Leave it alone: deleting work we do not recognize is worse
 			// than keeping it, for example after restoring an old backup.
 			if !x.warned[id] {
@@ -196,54 +211,108 @@ func (x *session) reconcile(ctx context.Context) error {
 				x.log.Warn("the node has a run this server does not know", "run", id)
 			}
 			continue
-		} else if err != nil {
-			return err
 		}
-		if !r.State.Final() && (st.State != r.State || st.Reason != r.Reason) {
-			if err := x.s.store.report(x.nodeID, st); err != nil {
-				return err
+		final := st.State.Final()
+		if final && st.Lost && r.State != api.Queued && !r.State.Final() && attempt == r.Attempt && r.mayRerun() {
+			if !r.logsDone { // Keep what it had to say first.
+				x.gather(id, func() error { return x.collectLog(ctx, id, name) })
+				continue
 			}
-			x.log.Info("run changed", "run", id, "state", st.State, "reason", st.Reason)
-			freed = freed || st.State.Final()
+			if err := x.s.store.requeueRun(name, attempt, st.Reason); err != nil {
+				return freed, err
+			}
+			x.log.Warn("starting a run again", "run", name, "reason", st.Reason)
+			r.State, freed = api.Queued, true
 		}
-		if !st.State.Final() && (r.State.Final() || r.stopRequested) {
-			_, err := x.call(ctx, "POST", "/v1/runs/"+id+"/stop", nil)
-			errs = append(errs, err)
-		}
-		switch {
-		case r.logsDone && st.State.Final() && r.State.Final():
-			if _, err := x.call(ctx, "DELETE", "/v1/runs/"+id, nil); err != nil {
-				errs = append(errs, err)
-			} else {
+		if attempt < r.Attempt || r.State == api.Queued && final && st.Lost {
+			// An old copy. The run has moved on without it.
+			if !final {
+				try("POST", "/v1/runs/"+id+"/stop")
+			} else if try("DELETE", "/v1/runs/"+id) {
 				delete(x.known, id)
 			}
-		case !r.logsDone && !x.collecting[id] && (st.State == api.Running || st.State.Final()):
-			x.collecting[id] = true
-			x.copies.Go(func() { x.collect(ctx, id) })
+			continue
+		}
+		if r.State == api.Queued { // The node came back before a new copy was started.
+			if err := x.s.store.takeBack(r); err != nil {
+				return freed, err
+			}
+			if r, err = x.s.store.run(name); err != nil {
+				return freed, err
+			}
+			if r.State == api.Queued || r.Attempt != attempt {
+				continue
+			}
+			x.log.Info("the node still had a run that was queued again", "run", name)
+			freed = true
+		}
+		if !r.State.Final() && (st.State != r.State || st.Reason != r.Reason) {
+			if err := x.s.store.report(x.nodeID, name, attempt, st); err != nil {
+				return freed, err
+			}
+			x.log.Info("run changed", "run", id, "state", st.State, "reason", st.Reason)
+			freed = freed || final || st.State == api.Running // Now its end can be foreseen.
+			r.State = st.State
+		}
+		if !final && (r.State.Final() || r.stopRequested) {
+			try("POST", "/v1/runs/"+id+"/stop")
+		}
+		switch {
+		case !r.logsDone && (final || st.State == api.Running):
+			x.gather(id, func() error { return x.collectLog(ctx, id, name) })
+		case r.logsDone && final && !r.outputsDone:
+			x.gather(id, func() error { return x.collectOutputs(ctx, id, r) })
+		case r.logsDone && r.outputsDone && final:
+			if try("DELETE", "/v1/runs/"+id) {
+				delete(x.known, id)
+			}
 		}
 	}
 
-	mine, err := x.s.store.runs(`WHERE r.node_id = ? AND r.`+active, x.nodeID)
+	mine, err := x.s.store.runs(`WHERE r.node_id = ? AND r.`+placed, x.nodeID)
 	if err != nil {
-		return err
+		return freed, err
 	}
 	for _, r := range mine {
-		if _, ok := x.known[r.ID]; ok || x.sent[r.ID] {
+		id := api.AssignmentID(r.ID, r.Attempt)
+		if _, ok := x.known[id]; ok || x.sent[id] {
 			continue
 		}
-		st := api.RunStatus{ID: r.ID}
+		var st api.RunStatus
 		now := time.Now()
 		switch {
 		case r.State != api.Assigned:
 			st.State, st.Reason, st.StartedAt, st.FinishedAt = api.Failed, "the node lost track of this run", r.StartedAt, &now
+			if r.mayRerun() {
+				if err := x.s.store.requeueRun(r.ID, r.Attempt, st.Reason); err != nil {
+					return freed, err
+				}
+				freed = true
+				continue
+			}
 		case r.stopRequested:
 			st.State, st.FinishedAt = api.Cancelled, &now
 		default:
 			spec, err := json.Marshal(r.Spec)
 			if err != nil {
-				return err
+				return freed, err
 			}
-			_, err = x.call(ctx, "PUT", "/v1/runs/"+r.ID, spec)
+			_, err = x.call(ctx, "PUT", "/v1/runs/"+id, spec)
+			if refused(err, http.StatusForbidden) {
+				// The owner's offer changed a moment ago. Send nothing more
+				// until the node has reported again.
+				x.log.Info("the node declined a run", "run", id, "reason", err)
+				if err := x.s.store.decline(r.ID, r.Attempt); err != nil {
+					return freed, err
+				}
+				if info := x.latest.Load(); info != nil {
+					wait := *info
+					wait.Problem = "its offer has just changed"
+					x.latest.Store(&wait)
+				}
+				freed = true
+				continue
+			}
 			if refused(err, http.StatusBadRequest) {
 				st.State, st.Reason, st.FinishedAt = api.Failed, err.Error(), &now
 				break
@@ -251,44 +320,60 @@ func (x *session) reconcile(ctx context.Context) error {
 			// The run stays "assigned" until the agent itself reports it. A
 			// report already on its way may not mention it, and would look
 			// like a lost run if we assumed anything here.
-			x.sent[r.ID] = err == nil
+			x.sent[id] = err == nil
 			errs = append(errs, err)
 			continue
 		}
-		if err := errors.Join(x.s.store.report(x.nodeID, st), x.s.store.logsDone(r.ID)); err != nil {
-			return err
+		if err := errors.Join(x.s.store.report(x.nodeID, r.ID, r.Attempt, st), x.s.store.logsDone(r.ID), x.s.store.outputsDone(r.ID, nil)); err != nil {
+			return freed, err
 		}
-		x.log.Warn("closed a run the node does not have", "run", r.ID, "state", st.State, "reason", st.Reason)
+		x.log.Warn("closed a run the node does not have", "run", id, "state", st.State, "reason", st.Reason)
 		freed = true
 	}
-	if freed {
-		go x.s.place()
-	}
-	return errors.Join(errs...)
+	return freed, errors.Join(errs...)
 }
 
-func (s *Server) logPath(id string) string { return filepath.Join(s.dir, "logs", id+".log") }
+// logPath is where the log of one attempt is kept.
+func (s *Server) logPath(assignment string) string {
+	return filepath.Join(s.dir, "logs", assignment+".log")
+}
 
-// collect copies a run's log until it is complete. It continues where the
-// last copy stopped, so a lost connection costs nothing.
-func (x *session) collect(ctx context.Context, id string) {
-	err := x.copyLog(ctx, id)
-	if err == nil {
-		err = x.s.store.logsDone(id)
+// gather copies something from the node in the background, one thing per run
+// at a time. The loop looks again when it is done.
+func (x *session) gather(id string, copy func() error) {
+	if x.collecting[id] {
+		return
 	}
-	if err != nil && ctx.Err() == nil {
-		if !refused(err, http.StatusConflict) { // Only "not finished yet".
-			x.log.Warn("copying logs, will try again", "run", id, "error", err)
+	x.collecting[id] = true
+	x.copies.Go(func() {
+		pause := time.Duration(0)
+		if err := copy(); err != nil {
+			pause = time.Second
+			if !refused(err, http.StatusConflict) && x.s.ctx.Err() == nil { // A conflict is only "not finished yet".
+				x.log.Warn("copying from the node, will try again", "run", id, "error", err)
+			}
 		}
 		select {
-		case <-time.After(time.Second):
-		case <-ctx.Done():
+		case <-time.After(pause):
+		case <-x.peer.Done():
+			return
+		case <-x.s.ctx.Done():
+			return
 		}
+		select {
+		case x.copyDone <- id:
+		case <-x.quit:
+		}
+	})
+}
+
+// collectLog copies a run's log until it is complete. It continues where the
+// last copy stopped, so a lost connection costs nothing.
+func (x *session) collectLog(ctx context.Context, id, run string) error {
+	if err := x.copyLog(ctx, id); err != nil {
+		return err
 	}
-	select {
-	case x.copyDone <- id:
-	case <-ctx.Done():
-	}
+	return x.s.store.logsDone(run)
 }
 
 func (x *session) copyLog(ctx context.Context, id string) (err error) {

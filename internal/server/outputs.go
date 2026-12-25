@@ -1,0 +1,196 @@
+package server
+
+import (
+	"archive/tar"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"mime"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+
+	"compufab/internal/api"
+)
+
+// This file keeps the files a run leaves behind. Each run's are stored as one
+// tar archive, which the server writes itself and never unpacks.
+
+func (s *Server) outputsPath(run string) string {
+	return filepath.Join(s.dir, "outputs", run+".tar")
+}
+
+func (x *session) collectOutputs(ctx context.Context, id string, r run) error {
+	resp, err := x.send(ctx, "GET", "/v1/runs/"+id+"/outputs", nil)
+	if refused(err, http.StatusNotFound) {
+		return x.s.store.outputsDone(r.ID, nil)
+	} else if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	o, err := saveOutputs(x.s.outputsPath(r.ID), resp.Body, path.Base(r.Spec.Outputs), x.s.MaxOutputs)
+	if err != nil {
+		return err
+	}
+	return x.s.store.outputsDone(r.ID, o)
+}
+
+// saveOutputs copies a tar archive to dest, keeping only plain files and
+// directories below base. It returns nil if there are none. An error means
+// the copy may be tried again.
+func saveOutputs(dest string, src io.Reader, base string, limit int64) (o *api.Outputs, err error) {
+	part := dest + ".part"
+	f, err := os.OpenFile(part, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		f.Close()
+		os.Remove(part) // Already renamed if all went well.
+	}()
+	o = &api.Outputs{State: "ready"}
+	in, out := tar.NewReader(src), tar.NewWriter(f)
+	entries, skipped := 0, 0
+	for {
+		h, err := in.Next()
+		if err == io.EOF {
+			break
+		} else if errors.Is(err, tar.ErrHeader) {
+			return &api.Outputs{State: "ready", Note: "they could not be read"}, nil
+		} else if err != nil {
+			return nil, err
+		}
+		name := path.Clean(strings.TrimPrefix(h.Name, "/"))
+		if name == base || name == "." {
+			continue
+		}
+		name = strings.TrimPrefix(name, base+"/")
+		dir := h.Typeflag == tar.TypeDir
+		if !fs.ValidPath(name) || !dir && h.Typeflag != tar.TypeReg {
+			skipped++
+			continue
+		}
+		clean := &tar.Header{Name: name, Typeflag: h.Typeflag, Size: h.Size, Mode: h.Mode & 0o755, ModTime: h.ModTime, Format: tar.FormatPAX}
+		if dir {
+			clean.Name, clean.Size = name+"/", 0
+		} else {
+			o.Files++
+			o.Size += api.Bytes(h.Size)
+		}
+		if entries++; int64(o.Size)+int64(entries)*1024 > limit {
+			return &api.Outputs{State: "ready", Note: fmt.Sprintf("they were larger than the limit of %s, so they were not kept", api.Bytes(limit).Human())}, nil
+		}
+		if err := out.WriteHeader(clean); err != nil {
+			return nil, err
+		}
+		if _, err := io.Copy(out, in); err != nil {
+			return nil, err
+		}
+	}
+	if skipped > 0 {
+		o.Note = fmt.Sprintf("%d links or special files were left out", skipped)
+	}
+	if entries == 0 {
+		if skipped == 0 {
+			return nil, nil
+		}
+		return o, nil
+	}
+	if err := errors.Join(out.Close(), f.Sync()); err != nil {
+		return nil, err
+	}
+	return o, os.Rename(part, dest)
+}
+
+// openOutputs opens a run's archive. A run without one has no outputs.
+func (s *Server) openOutputs(u user, id string) (*os.File, error) {
+	x, err := s.runFor(u, id)
+	if err != nil {
+		return nil, err
+	}
+	if !x.State.Final() || !x.outputsDone {
+		return nil, &api.Error{Status: 409, Message: "the outputs are not ready yet"}
+	}
+	f, err := os.Open(s.outputsPath(x.ID))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, &api.Error{Status: 404, Message: "this run left no outputs"}
+	}
+	return f, err
+}
+
+const maxListed = 5000
+
+func (s *Server) listOutputs(w http.ResponseWriter, r *http.Request, u user) error {
+	f, err := s.openOutputs(u, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	list := api.OutputList{Files: []api.OutputFile{}}
+	for in := tar.NewReader(f); ; {
+		h, err := in.Next()
+		if err == io.EOF {
+			return send(w, 200, list)
+		} else if err != nil {
+			return err
+		}
+		if h.Typeflag == tar.TypeDir {
+			continue
+		}
+		if len(list.Files) == maxListed {
+			list.Truncated = true
+			return send(w, 200, list)
+		}
+		list.Files = append(list.Files, api.OutputFile{Path: h.Name, Size: h.Size, Modified: h.ModTime.UTC()})
+	}
+}
+
+// download sends a file to be saved, never to be shown as part of the portal.
+func download(w http.ResponseWriter, r *http.Request, name string, h *tar.Header, content io.ReadSeeker) {
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	http.ServeContent(w, r, "", h.ModTime, content)
+}
+
+func (s *Server) outputsTar(w http.ResponseWriter, r *http.Request, u user) error {
+	f, err := s.openOutputs(u, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	download(w, r, r.PathValue("id")+".tar", &tar.Header{ModTime: st.ModTime()}, f)
+	return nil
+}
+
+func (s *Server) outputFile(w http.ResponseWriter, r *http.Request, u user) error {
+	f, err := s.openOutputs(u, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	for in := tar.NewReader(f); ; {
+		h, err := in.Next()
+		if err == io.EOF {
+			return errNotFound
+		} else if err != nil {
+			return err
+		}
+		if h.Typeflag == tar.TypeDir || h.Name != r.PathValue("path") {
+			continue
+		}
+		at, err := f.Seek(0, io.SeekCurrent) // The reader does not read ahead.
+		if err != nil {
+			return err
+		}
+		download(w, r, path.Base(h.Name), h, io.NewSectionReader(f, at, h.Size))
+		return nil
+	}
+}

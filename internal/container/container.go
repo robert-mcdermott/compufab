@@ -3,6 +3,7 @@
 package container
 
 import (
+	"archive/tar"
 	"bufio"
 	"bytes"
 	"context"
@@ -70,9 +71,10 @@ func hasStatus(err error, status int) bool {
 func NotFound(err error) bool { return hasStatus(err, http.StatusNotFound) }
 func Conflict(err error) bool { return hasStatus(err, http.StatusConflict) }
 
+// call sends body as JSON, or as it is if it is a reader.
 func (c *Client) call(ctx context.Context, method, path string, q url.Values, body any) (*http.Response, error) {
-	var rd io.Reader
-	if body != nil {
+	rd, raw := body.(io.Reader)
+	if body != nil && !raw {
 		b, err := json.Marshal(body)
 		if err != nil {
 			return nil, err
@@ -83,7 +85,9 @@ func (c *Client) call(ctx context.Context, method, path string, q url.Values, bo
 	if err != nil {
 		return nil, err
 	}
-	if body != nil {
+	if raw {
+		req.Header.Set("Content-Type", "application/x-tar")
+	} else if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := c.hc.Do(req)
@@ -260,6 +264,27 @@ func (c *Client) List(ctx context.Context, label string) ([]map[string]string, e
 		out = append(out, x.Labels)
 	}
 	return out, err
+}
+
+// MakeDir creates a directory that any user can write to, in a container that
+// has not started. It works for images without a shell.
+func (c *Client) MakeDir(ctx context.Context, name, dir string) error {
+	var b bytes.Buffer
+	w := tar.NewWriter(&b)
+	h := &tar.Header{Typeflag: tar.TypeDir, Name: strings.TrimPrefix(dir, "/") + "/", Mode: 0o1777, ModTime: time.Now()}
+	if err := errors.Join(w.WriteHeader(h), w.Close()); err != nil {
+		return err
+	}
+	return c.do(ctx, "PUT", "/containers/"+name+"/archive", url.Values{"path": {"/"}}, &b, nil)
+}
+
+// CopyOut returns a directory of the container as a tar archive.
+func (c *Client) CopyOut(ctx context.Context, name, dir string) (io.ReadCloser, error) {
+	resp, err := c.call(ctx, "GET", "/containers/"+name+"/archive", url.Values{"path": {dir}}, nil)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Body, nil
 }
 
 // Logs returns everything the container has written so far, from its first

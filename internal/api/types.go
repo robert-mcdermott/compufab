@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // State is where a run is in its life.
@@ -40,6 +42,15 @@ type RunSpec struct {
 	Env     map[string]string `json:"env,omitempty"`
 	CPUs    float64           `json:"cpus,omitempty"`
 	Memory  Bytes             `json:"memory,omitempty"`
+
+	// TimeLimit stops the run after this long. Runs with one can start sooner,
+	// because the scheduler knows when they will be gone.
+	TimeLimit Duration `json:"time_limit,omitempty"`
+	// OnNodeLoss says what to do if the node disappears: "wait" for it to come
+	// back, or "rerun" the work elsewhere. Rerunning may run it twice.
+	OnNodeLoss string `json:"on_node_loss,omitempty"`
+	// Outputs is the directory whose files are kept when the run ends.
+	Outputs string `json:"outputs,omitempty"`
 }
 
 // MilliCPUs is the CPU request in thousandths, so that sums stay exact.
@@ -51,6 +62,21 @@ type FieldError struct{ Field, Message string }
 func (e *FieldError) Error() string { return e.Field + ": " + e.Message }
 
 const minMemory = 16 << 20
+
+// Values for RunSpec.OnNodeLoss, and the default for RunSpec.Outputs.
+const (
+	Wait           = "wait"
+	Rerun          = "rerun"
+	DefaultOutputs = "/outputs"
+)
+
+func outputsPath(p string) bool {
+	if len(p) > 1000 || !path.IsAbs(p) || path.Clean(p) != p || p == "/" || strings.ContainsFunc(p, unicode.IsControl) {
+		return false
+	}
+	top := strings.SplitN(p, "/", 3)[1]
+	return top != "proc" && top != "sys" && top != "dev"
+}
 
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]*$`)
 
@@ -72,6 +98,20 @@ func (s *RunSpec) Normalize() error {
 	case s.Memory < minMemory:
 		return &FieldError{"memory", "must be at least 16MiB"}
 	}
+	if s.OnNodeLoss == "" {
+		s.OnNodeLoss = Wait
+	}
+	if s.Outputs == "" {
+		s.Outputs = DefaultOutputs
+	}
+	switch {
+	case s.OnNodeLoss != Wait && s.OnNodeLoss != Rerun:
+		return &FieldError{"on_node_loss", `must be "wait" or "rerun"`}
+	case s.TimeLimit < 0 || s.TimeLimit > 0 && time.Duration(s.TimeLimit) < time.Second:
+		return &FieldError{"time_limit", "must be at least 1s"}
+	case !outputsPath(s.Outputs):
+		return &FieldError{"outputs", "must be an absolute path to a directory of its own, such as /outputs"}
+	}
 	for k, v := range s.Env {
 		if !envName.MatchString(k) || strings.ContainsRune(v, 0) {
 			return &FieldError{"env", fmt.Sprintf("%q is not a valid variable", k)}
@@ -88,7 +128,10 @@ type Run struct {
 	Spec       RunSpec    `json:"spec"`
 	State      State      `json:"state"`
 	Reason     string     `json:"reason,omitempty"`
+	Waiting    *Waiting   `json:"waiting,omitempty"`
 	Node       string     `json:"node,omitempty"`
+	Attempt    int        `json:"attempt,omitempty"`
+	Outputs    *Outputs   `json:"outputs,omitempty"`
 	ExitCode   *int       `json:"exit_code,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
 	AssignedAt *time.Time `json:"assigned_at,omitempty"`
@@ -100,8 +143,11 @@ type Run struct {
 type Node struct {
 	ID         string     `json:"id"`
 	Name       string     `json:"name"`
-	Online     bool       `json:"online"`
+	State      NodeState  `json:"state"`
+	Reason     string     `json:"reason,omitempty"`
+	Draining   bool       `json:"draining"` // Set by an operator, whatever the state.
 	Info       NodeInfo   `json:"info"`
+	Reserved   Amount     `json:"reserved"`
 	ActiveRuns int        `json:"active_runs"`
 	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
 }
@@ -114,6 +160,9 @@ type NodeInfo struct {
 	Arch    string `json:"arch"`
 	Runtime string `json:"runtime"`
 	Agent   string `json:"agent"`
+
+	Offer   Offer  `json:"offer"`
+	Problem string `json:"problem,omitempty"` // Why it cannot take work.
 }
 
 // Snapshot is everything an agent knows. Agents send a full one every time
@@ -128,6 +177,7 @@ type RunStatus struct {
 	ID         string     `json:"id"`
 	State      State      `json:"state"`
 	Reason     string     `json:"reason,omitempty"`
+	Lost       bool       `json:"lost,omitempty"` // It failed because of the node, not by itself.
 	ExitCode   *int       `json:"exit_code,omitempty"`
 	StartedAt  *time.Time `json:"started_at,omitempty"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
@@ -148,11 +198,6 @@ type EnrollResponse struct {
 type JoinToken struct {
 	Token     string    `json:"token"`
 	ExpiresAt time.Time `json:"expires_at"`
-}
-
-type User struct {
-	Name string `json:"name"`
-	Role string `json:"role"`
 }
 
 // Error is the body of every failed API call.

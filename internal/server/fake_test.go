@@ -1,9 +1,11 @@
 package server
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"io"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,13 +34,15 @@ type fakeContainer struct {
 	started, running bool
 	code             int
 	out              []byte
+	files            [][2]string // Name and content, relative to the outputs directory.
+	made             string      // The outputs directory.
 	begin, end       time.Time
 	kill             chan struct{}
 }
 
 func newFake() *fakeRuntime {
 	f := &fakeRuntime{cs: map[string]*fakeContainer{}, gates: map[string]chan struct{}{}, starts: map[string]int{},
-		images: map[string]bool{"img:latest": true}, cpus: 4}
+		images: map[string]bool{"img": true}, cpus: 4}
 	f.changed = sync.NewCond(&f.mu)
 	return f
 }
@@ -64,6 +68,48 @@ func (f *fakeRuntime) exists(run string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.cs["cfab-"+run] != nil
+}
+
+func (f *fakeRuntime) running(run string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := f.cs["cfab-"+run]
+	return c != nil && c.running
+}
+
+func (f *fakeRuntime) MakeDir(_ context.Context, name, dir string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cs[name].made = dir
+	return nil
+}
+
+func (f *fakeRuntime) CopyOut(_ context.Context, name, dir string) (io.ReadCloser, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := f.cs[name]
+	if c == nil || c.made != dir {
+		return nil, missing404
+	}
+	base := path.Base(dir)
+	files := append([][2]string{{"", ""}}, c.files...)
+	return io.NopCloser(bytes.NewReader(tarOf(base, files...))), nil
+}
+
+// tarOf makes an archive. A name ending in "/" or an empty one is a directory.
+func tarOf(base string, files ...[2]string) []byte {
+	var b bytes.Buffer
+	w := tar.NewWriter(&b)
+	for _, x := range files {
+		h := &tar.Header{Name: base + "/" + x[0], Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(x[1])), ModTime: time.Unix(1e9, 0)}
+		if strings.HasSuffix(h.Name, "/") {
+			h.Typeflag, h.Mode = tar.TypeDir, 0o755
+		}
+		w.WriteHeader(h)
+		io.WriteString(w, x[1])
+	}
+	w.Close()
+	return b.Bytes()
 }
 
 // lose deletes a container behind the agent's back.
@@ -131,6 +177,11 @@ script:
 			f.mu.Lock()
 			c.out = append(c.out, arg+"\n"...)
 			f.changed.Broadcast()
+			f.mu.Unlock()
+		case "write":
+			name, content, _ := strings.Cut(arg, "=")
+			f.mu.Lock()
+			c.files = append(c.files, [2]string{name, content})
 			f.mu.Unlock()
 		case "wait":
 			select {
