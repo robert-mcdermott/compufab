@@ -179,6 +179,7 @@ type Run struct {
 	Attempt    int        `json:"attempt,omitempty"`
 	GPUs       []GPU      `json:"gpus,omitempty"`    // Those it holds, or held at its end.
 	GPUUse     *GPUUse    `json:"gpu_use,omitempty"` // Once measured.
+	Use        *Use       `json:"use,omitempty"`     // While it runs, once measured.
 	Outputs    *Outputs   `json:"outputs,omitempty"`
 	App        *AppStatus `json:"app,omitempty"`       // While an app is running.
 	LockedBy   string     `json:"locked_by,omitempty"` // Who asked that it not be stopped.
@@ -198,6 +199,7 @@ type Node struct {
 	Draining   bool       `json:"draining"` // Set by an operator, whatever the state.
 	Info       NodeInfo   `json:"info"`
 	Reserved   Amount     `json:"reserved"`
+	Holds      []Hold     `json:"holds,omitempty"` // What makes up Reserved, oldest first.
 	ActiveRuns int        `json:"active_runs"`
 	Workspaces int        `json:"workspaces"` // How many live there.
 	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
@@ -245,6 +247,7 @@ type RunStatus struct {
 	ReadyAt    *time.Time `json:"ready_at,omitempty"` // When an app first answered.
 	Busy       bool       `json:"busy,omitempty"`     // An app has just been computing something.
 	GPU        *GPUUse    `json:"gpu,omitempty"`
+	Use        *Use       `json:"use,omitempty"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 }
 

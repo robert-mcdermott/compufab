@@ -145,13 +145,9 @@ func (s *Server) routes() http.Handler {
 		}
 		return send(w, 200, p)
 	})
-	handle("GET /api/v1/nodes", func(w http.ResponseWriter, r *http.Request, u user) error {
-		nodes, _, err := s.survey()
-		if err != nil {
-			return err
-		}
-		return send(w, 200, nodes)
-	})
+	handle("GET /api/v1/load", s.loadHistory)
+	handle("GET /api/v1/events", s.listEvents)
+	handle("GET /api/v1/nodes", s.listNodes)
 	admin("DELETE /api/v1/nodes/{node}", s.removeNode)
 	admin("POST /api/v1/nodes/{node}/drain", s.drainNode(true))
 	admin("POST /api/v1/nodes/{node}/resume", s.drainNode(false))

@@ -24,20 +24,29 @@ type fakeGPUs struct {
 type fakeGPU struct {
 	id, model, total string // The driver's words for its memory, which are "N/A" where it has none.
 	percent, used    int    // Megabytes.
+	average, during  string // How busy it was on average, and for how long. Drivers need not say.
 	procs            map[int]int
 }
 
-func (f *fakeGPUs) smi(context.Context) ([]byte, error) {
+func (f *fakeGPUs) smi(_ context.Context, args ...string) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.list) == 0 {
 		return nil, agent.ErrNoDriver
 	}
 	var b strings.Builder
+	if slices.Contains(args, "UTILIZATION") {
+		for i, g := range f.list {
+			if g.during != "" {
+				fmt.Fprintf(&b, "GPU 0:%d\n    GPU Utilization Samples\n        Duration : %s sec\n        Avg : %s %%\n", i, g.during, g.average)
+			}
+		}
+		return []byte(b.String()), nil
+	}
 	b.WriteString("<nvidia_smi_log>")
-	for _, g := range f.list {
-		fmt.Fprintf(&b, `<gpu><product_name>NVIDIA %s</product_name><uuid>%s</uuid><fb_memory_usage><total>%s</total><used>%d MiB</used></fb_memory_usage>
-			<utilization><gpu_util>%d %%</gpu_util></utilization><processes>`, g.model, g.id, g.total, g.used, g.percent)
+	for i, g := range f.list {
+		fmt.Fprintf(&b, `<gpu id="0:%d"><product_name>NVIDIA %s</product_name><uuid>%s</uuid><fb_memory_usage><total>%s</total><used>%d MiB</used></fb_memory_usage>
+			<utilization><gpu_util>%d %%</gpu_util></utilization><processes>`, i, g.model, g.id, g.total, g.used, g.percent)
 		for pid, used := range g.procs {
 			fmt.Fprintf(&b, `<process_info><pid>%d</pid><used_memory>%d MiB</used_memory></process_info>`, pid, used)
 		}
@@ -116,16 +125,36 @@ func TestGPUUse(t *testing.T) {
 	r := w.submit(withGPUs(2, script("wait:go")))
 	w.eventually("GPU use", func() bool { u := w.get(r.ID).GPUUse; return u != nil && u.Percent == 60 && u.Memory == 3<<30 })
 	w.gpus.set(0, func(g *fakeGPU) { g.percent, g.used = 0, 1024 })
-	w.eventually("lower use", func() bool { u := w.get(r.ID).GPUUse; return u != nil && u.Percent == 20 })
-	w.gpus.set(1, func(g *fakeGPU) { g.percent, g.used = 2, 3 }) // As an unused one looks.
-	w.eventually("no use", func() bool { u := w.get(r.ID).GPUUse; return u != nil && u.Percent == 0 })
-	w.stopAgent() // What it has measured is kept.
+	w.eventually("lower use", func() bool { u := w.get(r.ID).GPUUse; return u != nil && u.Percent < 60 && u.Percent > 20 }) // It is the average of a minute.
+	w.gpus.set(1, func(g *fakeGPU) { g.percent, g.used = 2, 3 })                                                            // As an unused one looks.
+	w.eventually("no use", func() bool { u := w.get(r.ID).GPUUse; return u != nil && u.Memory == 1027<<20 })
+	w.stopAgent() // What it has measured is kept, but the last minute begins anew.
 	w.startAgent()
+	w.eventually("no use lately", func() bool { u := w.get(r.ID).GPUUse; return u != nil && u.Percent == 0 && u.Average > 0 })
 	w.rt.release("go")
 	got := w.until(r.ID, api.Succeeded)
 	if u := got.GPUUse; u == nil || u.Percent != 0 || u.Memory != 0 || u.MostMemory != 3<<30 || u.Average < 1 || u.Average > 60 || len(got.GPUs) != 2 {
 		t.Fatalf("%+v %+v", got, got.GPUUse)
 	}
+}
+
+// The driver's own average counts, but not one that reaches back to the time
+// before the run.
+func TestGPUWorksInBursts(t *testing.T) {
+	w := newWorld(t)
+	w.plug(&fakeGPU{id: "GPU-aaaa-1", model: "L40S", total: "46068 MiB", used: 2048, average: "40", during: "0.10"},
+		&fakeGPU{id: "GPU-bbbb-1", model: "L40S", total: "46068 MiB", used: 2048, average: "90", during: "3600.00"})
+	w.up()
+	one, two := w.submit(withGPUs(1, script("wait:go"))), w.submit(withGPUs(1, script("wait:go")))
+	for _, id := range []string{one.ID, two.ID} {
+		w.eventually("GPU use", func() bool { return w.get(id).GPUUse != nil })
+		r := w.get(id)
+		want := map[string]int{"GPU-aaaa-1": 40, "GPU-bbbb-1": 0}[r.GPUs[0].ID]
+		if r.GPUUse.Percent != want || r.GPUUse.Average != want {
+			t.Errorf("%+v %+v", r.GPUs, r.GPUUse)
+		}
+	}
+	w.rt.release("go")
 }
 
 // Where a GPU works in the machine's memory, no container limit covers what is
@@ -149,7 +178,10 @@ func TestGPUSharesMemory(t *testing.T) {
 		w.rt.mu.Unlock()
 	}
 	use(2500, 100<<20) // More than was asked for on the GPU, but not in all.
-	w.eventually("GPU use", func() bool { u := w.get(r.ID).GPUUse; return u != nil && u.Memory == 2500<<20 && u.Percent == 90 })
+	w.eventually("GPU use", func() bool {
+		u := w.get(r.ID).GPUUse
+		return u != nil && u.Memory == 2500<<20 && u.Percent > 0 && u.Percent <= 90
+	})
 	if got := w.get(r.ID); got.State != api.Running {
 		t.Fatalf("%+v", got)
 	}

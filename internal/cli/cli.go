@@ -619,13 +619,16 @@ func (a *app) show(ctx context.Context, args []string) error {
 	line("Image", r.Spec.Image)
 	line("Command", strings.Join(r.Spec.Command, " "))
 	line("Reserved", needs(r.Spec)+", "+r.Spec.Disk.Human()+" of disk")
+	if u := r.Use; u != nil {
+		line("In use", fmt.Sprintf("%g CPUs, %s", u.CPUs, u.Memory.Human()))
+	}
 	for _, g := range r.GPUs {
 		line("GPU", fmt.Sprintf("%s (%s)", g, g.ID))
 	}
 	if u := r.GPUUse; u != nil && r.State.Final() {
 		line("GPU use", fmt.Sprintf("%d%% on average, at most %s of memory", u.Average, u.MostMemory.Human()))
 	} else if u != nil {
-		line("GPU use", fmt.Sprintf("%d%% now, %d%% on average; %s of memory, at most %s so far", u.Percent, u.Average, u.Memory.Human(), u.MostMemory.Human()))
+		line("GPU use", fmt.Sprintf("%d%% in the last minute, %d%% on average; %s of memory, at most %s so far", u.Percent, u.Average, u.Memory.Human(), u.MostMemory.Human()))
 	}
 	if r.Spec.Workspace != "" {
 		line("Workspace", r.Spec.Workspace+" at "+r.Spec.WorkspacePath)

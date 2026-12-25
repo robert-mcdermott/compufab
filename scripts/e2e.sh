@@ -205,6 +205,12 @@ a=$!
 ) && say "CPU, memory, disk and time limits are enforced" &
 b=$!
 (
+	busy=$(cfab run -d --cpus 0.2 --memory 64MiB "$IMAGE" sh -c 'trap "exit 0" TERM; while :; do :; done')
+	wait_for "show $busy" 'In use  *0\.[12][0-9]* CPUs, [1-9]' # Its limit is 0.2.
+	cfab stop "$busy" >/dev/null
+) && say "what a job really uses is measured" &
+m=$!
+(
 	cfab run --memory 64MiB --cpus 0.1 "$IMAGE" seq 1 200000 2>/dev/null | cmp - <(seq 1 200000)
 	# One line of 300,000 characters, and no line break at the end.
 	long="head -c 300000 /dev/zero | tr '\\0' x; printf end"
@@ -230,7 +236,7 @@ d=$!
 	same "$(cfab outputs "$id" | awk 'NR == 2 {print $NF}')" y
 ) && say "files a job leaves can be downloaded" &
 e=$!
-for p in $a $b $c $d $e; do wait $p; done
+for p in $a $b $m $c $d $e; do wait $p; done
 
 # A notebook, as two people's browsers would use it.
 web() { # PERSON, then arguments for curl. Prints the status, and leaves the answer in $TMP/answer.

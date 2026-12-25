@@ -22,7 +22,8 @@ which machine does the work or how to reach it.
 - The owner of each machine decides how much the pool may use, and can take it back at any time
 - Workers connect out to the server and need no open ports
 - Jobs carry on when the server, the agent or the network between them fails. None is started twice unless you allow it
-- A web portal, one-time links to invite people, and a log of who did what
+- A dashboard of all machines: what is free, which run has which CPUs and GPUs, and how much of it is really used
+- A web portal that also works on phones, one-time links to invite people, and a log of who did what
 
 ## Try it
 

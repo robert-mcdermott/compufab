@@ -1,6 +1,7 @@
 // The frame around the pages: signing in, navigation and errors.
-import { h, api, ApiError, button, field, form, sentence, live } from './lib.js';
-import { poolPage } from './pool.js';
+import { h, svg, api, ApiError, button, field, form, sentence, live } from './lib.js';
+import { dashboardPage } from './dashboard.js';
+import { machinePage } from './machines.js';
 import { appsPage, launchPage, templatePage, stopsSoon } from './apps.js';
 import { runsPage, runPage, newRunPage } from './runs.js';
 import { projectsPage, peoplePage, auditPage, accountPage, passwordForm } from './admin.js';
@@ -11,12 +12,12 @@ let watching = null; // Whose apps the notices are about, and how to stop that.
 
 // A third entry limits who finds a page in the navigation, or who may see it.
 const pages = {
-  '': ['Pool', poolPage], apps: ['Apps', appsPage], runs: ['Runs', runsPage], projects: ['Projects', projectsPage],
+  '': ['Dashboard', dashboardPage], apps: ['Apps', appsPage], runs: ['Runs', runsPage], projects: ['Projects', projectsPage],
   people: ['People', peoplePage, 'admin'], audit: ['Audit log', auditPage, 'admin'],
   account: ['Account', accountPage, 'hidden'], new: ['New run', newRunPage, 'hidden'],
-  launch: ['Launch', launchPage, 'hidden'], template: ['App', templatePage, 'hidden'],
+  machines: ['Machine', machinePage, 'hidden'], launch: ['Launch', launchPage, 'hidden'], template: ['App', templatePage, 'hidden'],
 };
-const parents = { new: 'runs', launch: 'apps', template: 'apps' };
+const parents = { new: 'runs', launch: 'apps', template: 'apps', machines: '' };
 
 // watchApps shows on every page when an app is about to stop.
 function watchApps() {
@@ -30,17 +31,21 @@ function watchApps() {
 }
 
 function frame(current) {
-  const brand = h('a', { class: 'brand', href: '#/' }, 'CompuFab');
+  const box = (x, y, width, look) => svg('rect', { x, y, width, height: 5, rx: 1.5, class: look });
+  const mark = svg('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, box(1, 2, 9, ''), box(11.5, 2, 3.5, 'second'), box(1, 9, 3.5, ''), box(6, 9, 9, 'second'));
+  const brand = h('a', { class: 'brand', href: '#/' }, mark, 'CompuFab');
   if (!user) return top.replaceChildren(brand);
   const link = (id, text, props) => h('a', { href: '#/' + id, 'aria-current': id === current && 'page', ...props }, text);
   top.replaceChildren(brand,
     h('nav', { 'aria-label': 'Pages' }, Object.entries(pages).filter(([, p]) => !p[2] || p[2] === user.role).map(([id, [text]]) => link(id, text))),
-    link('account', user.name, { class: 'me' }));
+    link('account', user.name, { class: 'me' }), h('a', { class: 'button on-band', href: '#/new' }, 'New run'));
 }
 
+const name = (title) => (document.title = title ? `${title} – CompuFab` : 'CompuFab');
+const put = (content) => main.replaceChildren(...[content].flat(9).filter(Boolean));
 function display(title, content) {
-  document.title = title ? `${title} – CompuFab` : 'CompuFab';
-  main.replaceChildren(...[content].flat(9).filter(Boolean));
+  name(title);
+  put(content);
 }
 
 // route shows the page that the address names.
@@ -55,13 +60,16 @@ async function route() {
   const [where, search] = location.hash.replace(/^#\/?/, '').split('?');
   const [id, ...args] = where.split('/').map(decodeURIComponent);
   const [title, page, needs] = pages[id] || ['Not found'];
-  frame(parents[id] || id);
-  if (!page || (needs === 'admin' && user.role !== 'admin')) return display(title, [h('h1', {}, 'This page does not exist'), h('p', {}, h('a', { href: '#/' }, 'Go to the pool'))]);
+  frame(parents[id] ?? id);
+  if (!page || (needs === 'admin' && user.role !== 'admin')) return display(title, [h('h1', {}, 'This page does not exist'), h('p', {}, h('a', { href: '#/' }, 'Go to the dashboard'))]);
+  name(title);
   try {
     const again = async () => { await whoami(); await route(); };
     const content = await (id === 'runs' && args[0] ? runPage : page)({ signal, user, args, query: new URLSearchParams(search), signOut, again });
+    const regions = [content].flat(9).filter((x) => x?.ready).map((x) => x.ready);
+    await Promise.race([Promise.all(regions), new Promise((r) => setTimeout(r, 500))]); // So that pages do not flash by empty.
     if (signal.aborted) return;
-    display(title, content);
+    put(content); // Some pages have given themselves a better name by now.
     scrollTo(0, 0);
     main.focus({ preventScroll: true });
   } catch (e) {

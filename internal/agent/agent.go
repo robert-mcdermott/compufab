@@ -130,7 +130,7 @@ type Agent struct {
 // Open loads the identity in dir and picks up any runs already on this node.
 // It waits for the container runtime, which may still be starting. Smi answers
 // as NvidiaSMI does.
-func Open(ctx context.Context, dir string, rt Runtime, smi func(context.Context) ([]byte, error), version string, log *slog.Logger) (*Agent, error) {
+func Open(ctx context.Context, dir string, rt Runtime, smi func(context.Context, ...string) ([]byte, error), version string, log *slog.Logger) (*Agent, error) {
 	a := &Agent{dir: dir, rt: rt, gpus: &gpuWatch{query: smi, grace: 30 * time.Second}, version: version, log: log, roots: x509.NewCertPool(), looking: map[string]chan bool{}}
 	data, err := os.ReadFile(configPath(dir))
 	if errors.Is(err, os.ErrNotExist) {

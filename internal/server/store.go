@@ -92,6 +92,15 @@ CREATE TABLE app_sessions (
 `, `
 ALTER TABLE runs ADD COLUMN gpus TEXT;
 ALTER TABLE runs ADD COLUMN gpu_use TEXT;
+`, `
+CREATE TABLE load (
+	at INTEGER PRIMARY KEY, samples INTEGER NOT NULL,
+	offered_cpus REAL NOT NULL, offered_memory REAL NOT NULL, offered_gpus REAL NOT NULL,
+	reserved_cpus REAL NOT NULL, reserved_memory REAL NOT NULL, reserved_gpus REAL NOT NULL,
+	used_cpus REAL NOT NULL, used_memory REAL NOT NULL, used_gpus REAL NOT NULL);
+CREATE INDEX runs_started ON runs(started_at);
+CREATE INDEX runs_finished ON runs(finished_at);
+CREATE INDEX audit_at ON audit(at);
 `}
 
 // Runs that have not ended, and those that also hold capacity on a node. A

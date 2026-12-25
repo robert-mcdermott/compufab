@@ -1,6 +1,5 @@
 // Projects, people, the audit log, and one's own account.
-import { h, api, path, bytes, size, round, count, moment, ago, button, copyable, show, ask, dialog, table, live, field, form, whole } from './lib.js';
-import { bar } from './pool.js';
+import { h, api, path, bar, bytes, size, round, count, moment, ago, button, copyable, show, ask, dialog, table, live, field, form, whole } from './lib.js';
 
 const input = (name, props) => h('input', { name, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'none', ...props });
 
@@ -20,7 +19,7 @@ const quota = (v) => ({ cpus: Number(v.cpus) || 0, memory: v.memory.trim() || 0,
 export function projectsPage({ signal, user }) {
   const admin = user.role === 'admin';
   const use = (used, limit, text) => (limit
-    ? h('div', { class: 'meter' }, bar({ used, offered: limit, total: Math.max(limit, used), largest: Math.max(limit, used), label: `${text(used)} of ${text(limit)} in use` }), h('span', { class: 'num' }, `${text(used)} of ${text(limit)}`))
+    ? h('div', { class: 'meter' }, bar(used, limit, `${text(used)} of ${text(limit)} in use`), h('span', { class: 'num' }, `${text(used)} of ${text(limit)}`))
     : h('span', { class: 'num' }, text(used)));
   const region = live(signal, (o) => api('GET', '/projects', null, o), (ps) => table(['Project', 'CPUs', 'Memory', 'GPUs', 'Runs', 'Waiting', 'People', ...(admin ? [''] : [])], ps.map((p) => [
     p.name, use(p.used.cpus, p.quota.cpus, round), use(bytes(p.used.memory), bytes(p.quota.memory), size), use(p.used.gpus, p.quota.gpus, String), use(p.used.runs, p.quota.runs, String), String(p.queued),
