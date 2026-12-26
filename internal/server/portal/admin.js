@@ -18,11 +18,11 @@ const quota = (v) => ({ cpus: Number(v.cpus) || 0, memory: v.memory.trim() || 0,
 
 export function projectsPage({ signal, user }) {
   const admin = user.role === 'admin';
-  const use = (used, limit, text) => (limit
-    ? h('div', { class: 'meter' }, bar(used, limit, `${text(used)} of ${text(limit)} in use`), h('span', { class: 'num' }, `${text(used)} of ${text(limit)}`))
+  const use = (used, limit, text, about) => (limit
+    ? h('div', { class: 'meter' }, bar(used, limit, `${text(used)} of ${text(limit)} in use`, about), h('span', { class: 'num' }, `${text(used)} of ${text(limit)}`))
     : h('span', { class: 'num' }, text(used)));
   const region = live(signal, (o) => api('GET', '/projects', null, o), (ps) => table(['Project', 'CPUs', 'Memory', 'GPUs', 'Runs', 'Waiting', 'People', ...(admin ? [''] : [])], ps.map((p) => [
-    p.name, use(p.used.cpus, p.quota.cpus, round), use(bytes(p.used.memory), bytes(p.quota.memory), size), use(p.used.gpus, p.quota.gpus, String), use(p.used.runs, p.quota.runs, String), String(p.queued),
+    p.name, use(p.used.cpus, p.quota.cpus, round, 'cpus'), use(bytes(p.used.memory), bytes(p.quota.memory), size, 'memory'), use(p.used.gpus, p.quota.gpus, String, 'gpus'), use(p.used.runs, p.quota.runs, String, 'number'), String(p.queued),
     h('div', { class: 'chips' }, p.members.map((m) => h('span', {}, m, admin && button('×', () => ask(`Take ${m} out of ${p.name}?`, 'They cannot start new runs there. Their current ones continue.', 'Take out', () => api('DELETE', path('projects', p.name, 'members', m)).then(region.refresh)),
       { 'aria-label': `Take ${m} out of ${p.name}`, 'data-key': `${p.name} ${m}` }))), !p.members.length && 'Nobody'),
     ...(admin ? [h('div', { class: 'buttons' },

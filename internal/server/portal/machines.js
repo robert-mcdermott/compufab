@@ -47,10 +47,10 @@ function meters(n) {
   const tick = (p, i) => h('span', { class: p.look, style: { 'flex-grow': 100 * Math.min(1, p.n / step - i) } });
   return [
     h('div', { class: 'amount' }, h('div', {}, 'CPUs', h('b', {}, line(n, 'cpus'))),
-      h('div', { class: 'ticks', role: 'img', 'aria-label': c.label }, c.list.map((p) => h('span', { title: p.label, style: { 'flex-grow': 100 * p.n } },
+      h('div', { class: 'ticks cpus', role: 'img', 'aria-label': c.label }, c.list.map((p) => h('span', { title: p.label, style: { 'flex-grow': 100 * p.n } },
         p.look === 'kept' ? h('span', { class: p.look }) : Array.from({ length: Math.ceil(p.n / step - 0.001) }, (_, i) => tick(p, i)))))),
     h('div', { class: 'amount' }, h('div', {}, 'Memory', h('b', {}, line(n, 'memory'))),
-      h('div', { class: 'stripe', role: 'img', 'aria-label': m.label }, m.list.map((p) => h('span', { class: p.look, title: p.label, style: { 'flex-grow': (1000 * p.n) / m.all } })))),
+      h('div', { class: 'stripe memory', role: 'img', 'aria-label': m.label }, m.list.map((p) => h('span', { class: p.look, title: p.label, style: { 'flex-grow': (1000 * p.n) / m.all } })))),
   ];
 }
 
@@ -75,7 +75,7 @@ export function spare(n) {
 
 function block(n, x) {
   const gs = gpusOf(n, x), percent = x.gpu_percent, busy = percent !== undefined && x.state === 'running';
-  return h(x.run ? 'a' : 'div', { class: `hold${x.mine ? ' mine' : ''}${gs.length ? ' wide' : ''}`, href: x.run && `#/runs/${x.run}`, 'data-key': x.run && n.id + x.run },
+  return h(x.run ? 'a' : 'div', { class: `hold${x.mine ? ' mine' : ''}${gs.length ? ' gpus wide' : ' cpus'}`, href: x.run && `#/runs/${x.run}`, 'data-key': x.run && n.id + x.run },
     h('b', {}, holdName(x)),
     h('small', {}, [who(x), gs.length ? models(gs) : cpus(x.cpus), x.state !== 'running' && stateWord(x.state)].filter(Boolean).join(', ')),
     busy && h('span', { class: 'gauge', title: `${percent}% busy in the last minute` }, h('span', {}, h('span', { style: { width: `${percent}%` } })), `${percent}%`));

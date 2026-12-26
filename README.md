@@ -1,6 +1,6 @@
 # CompuFab
 
-**Many machines. One computer.**
+**Many machines. One computer.** See the [website](https://robert-mcdermott.github.io/compufab/) for screenshots and guides.
 
 CompuFab pools the CPU, memory, disk and GPUs of ordinary computers. Install an agent on each machine and choose
 how much of it to share. People then submit jobs and open web applications from one portal, without needing to know

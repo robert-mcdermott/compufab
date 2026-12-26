@@ -10,7 +10,9 @@ else. There are no packages to install.
 | `menu.mjs` | The order of the guides, and a line about each |
 | `scenes.mjs` | What each picture shows, and its words in the gallery |
 | `home.html`, `guide.html`, `layout.html` | The home page, and what is around every page |
-| `style.css`, `site.js`, `pool.js` | How it looks, what it can do, and the model of the scheduler on the home page |
+| `style.css`, `site.js` | How it looks, and what every page can do |
+| `pool.js`, `offer.js` | On the home page: the model of the scheduler, and trying out what to lend |
+| `blocks.mjs` | Draws the colored blocks |
 
 ## See it
 
@@ -41,6 +43,8 @@ about half a minute. Names after the command take only those, such as `dashboard
 
 With `ENGINE=docker` or `ENGINE=podman` it also takes the picture of JupyterLab, which runs for real. That needs the image
 of the JupyterLab app, and removes what it started.
+
+The home page names the latest release: the first one in `CHANGELOG.md` that has a tag.
 
 `node website/preview.mjs` draws `preview.png`, which other sites show beside a link to this one.
 

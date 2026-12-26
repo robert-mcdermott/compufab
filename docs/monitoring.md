@@ -3,7 +3,8 @@
 ## What to look at
 
 - **The dashboard** shows every machine, and what is free. **Load** shows how much of what is reserved is really used. If a GPU
-  is reserved all day and never busy, ask its user.
+  is reserved all day and never busy, ask its user. In both, CPUs are blue, memory is teal and GPUs are orange. Strong colors
+  are your own runs, or what is really used. Light ones are other people's runs, or what is only reserved.
 - **Disk space:** see [Keep the disk from filling up](storage.md#keep-the-disk-from-filling-up).
 - **Monitoring:** Prometheus and similar systems can collect [metrics](#metrics), and warn you.
 - **Who did what:** **Audit log** in the portal, or `cfab audit`.
