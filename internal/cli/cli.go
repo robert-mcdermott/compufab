@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -279,8 +280,36 @@ func howToStart(kind, option, dir string) string {
 
 func (a *app) logger() *slog.Logger { return slog.New(slog.NewTextHandler(a.err, nil)) }
 
-func (a *app) loginHint(host, fingerprint, token string) {
-	fmt.Fprintf(a.out, "  cfab login https://%s:8443 --fingerprint %s --token %s\n", host, fingerprint, token)
+func (a *app) loginHint(fingerprint, token string) {
+	host, _ := os.Hostname()
+	name, note := host, ""
+	if !leadsHere(host) {
+		name, note = "localhost", fmt.Sprintf("\nThis machine's own name, %s, does not lead to it. So this uses localhost, which works only here.\nAnywhere else, put a name or address in its place that does lead here.\n", host)
+	}
+	fmt.Fprintf(a.out, "  cfab login https://%s:8443 --fingerprint %s --token %s\n%s", name, fingerprint, token, note)
+}
+
+// leadsHere tells whether a name is one of this machine's. Its own name may be
+// missing from the network's directory, or belong to another machine there.
+func leadsHere(name string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	found, _ := net.DefaultResolver.LookupIPAddr(ctx, name)
+	own, _ := net.InterfaceAddrs()
+	return slices.ContainsFunc(found, func(f net.IPAddr) bool {
+		return f.IP.IsLoopback() || slices.ContainsFunc(own, func(o net.Addr) bool {
+			n, ok := o.(*net.IPNet)
+			return ok && n.IP.Equal(f.IP)
+		})
+	})
+}
+
+// count says "1 file" or "2 files".
+func count[N int | int64 | float64](n N, what string) string {
+	if n != 1 {
+		what += "s"
+	}
+	return fmt.Sprintf("%v %s", n, what)
 }
 
 func (a *app) serverInit(args []string) error {
@@ -296,9 +325,8 @@ func (a *app) serverInit(args []string) error {
 	if err != nil {
 		return err
 	}
-	host, _ := os.Hostname()
 	fmt.Fprintf(a.out, "Created a server in %s\n\nStart it:\n  %s\n\nThen log in as the administrator. This token is shown only once:\n", *dir, howToStart("server", "--data", *dir))
-	a.loginHint(host, fingerprint, token)
+	a.loginHint(fingerprint, token)
 	fmt.Fprintf(a.out, "\nAfter that, this opens the web portal:\n  cfab portal\n")
 	return nil
 }
@@ -316,8 +344,7 @@ func (a *app) serverToken(args []string) error {
 	if err != nil {
 		return err
 	}
-	host, _ := os.Hostname()
-	a.loginHint(host, fingerprint, token)
+	a.loginHint(fingerprint, token)
 	return nil
 }
 
@@ -721,7 +748,7 @@ func (a *app) show(ctx context.Context, args []string) error {
 	line("Command", strings.Join(r.Spec.Command, " "))
 	line("Reserved", needs(r.Spec)+", "+r.Spec.Disk.Human()+" of disk")
 	if u := r.Use; u != nil {
-		line("In use", fmt.Sprintf("%g CPUs, %s", u.CPUs, u.Memory.Human()))
+		line("In use", fmt.Sprintf("%s, %s", count(u.CPUs, "CPU"), u.Memory.Human()))
 	}
 	for _, g := range r.GPUs {
 		line("GPU", fmt.Sprintf("%s (%s)", g, g.ID))
@@ -752,7 +779,7 @@ func (a *app) show(ctx context.Context, args []string) error {
 	if o := r.Outputs; o != nil {
 		s := "being copied from the node"
 		if o.State != "pending" {
-			s = fmt.Sprintf("%d files, %s", o.Files, o.Size.Human())
+			s = fmt.Sprintf("%s, %s", count(o.Files, "file"), o.Size.Human())
 		}
 		if o.Note != "" {
 			s += "; " + o.Note
@@ -835,7 +862,7 @@ func (a *app) stop(ctx context.Context, args []string) error {
 
 // needs says how much a run, or an app of the catalog, asks for.
 func needs(s api.RunSpec) string {
-	out := fmt.Sprintf("%g CPUs, %s", s.CPUs, s.Memory.Human())
+	out := fmt.Sprintf("%s, %s", count(s.CPUs, "CPU"), s.Memory.Human())
 	if s.GPUs > 0 {
 		out += ", " + s.GPURequest()
 	}
@@ -901,9 +928,9 @@ func (a *app) nodes(ctx context.Context, args []string) error {
 	}
 	fmt.Fprintf(a.out, "Free in all: %s. ", needs(api.RunSpec{CPUs: p.Free.CPUs, Memory: p.Free.Memory, GPUs: p.Free.GPUs}))
 	if p.LargestNode != "" {
-		fmt.Fprintf(a.out, "The most one run can get now: %g CPUs and %s, on %s.", p.Largest.CPUs, p.Largest.Memory.Human(), p.LargestNode)
+		fmt.Fprintf(a.out, "The most one run can get now: %s and %s, on %s.", count(p.Largest.CPUs, "CPU"), p.Largest.Memory.Human(), p.LargestNode)
 	}
-	fmt.Fprintf(a.out, "\nWaiting: %d runs.\n", p.Queued)
+	fmt.Fprintf(a.out, "\nWaiting: %s.\n", count(p.Queued, "run"))
 	return nil
 }
 
@@ -919,8 +946,8 @@ func (a *app) nodesToken(ctx context.Context, args []string) error {
 	if err := c.call(ctx, "POST", "/join-tokens", nil, &t); err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, "Run this on the machine to add. It works once, until %s:\n\n  sudo cfab agent join %s --token %s\n\nOn a Mac, or if CompuFab was not installed there from its package, leave out sudo.\n",
-		t.ExpiresAt.Local().Format(time.TimeOnly), strings.TrimPrefix(c.Server, "https://"), t.Token)
+	fmt.Fprintf(a.out, "Run this on the machine to add. It works once, until %s:\n\n  sudo cfab agent join %s --token %s\n\nOn a Mac, or if CompuFab was not installed there from its package, leave out sudo.\n%s",
+		t.ExpiresAt.Local().Format(time.TimeOnly), strings.TrimPrefix(c.Server, "https://"), t.Token, c.onlyHere())
 	return nil
 }
 

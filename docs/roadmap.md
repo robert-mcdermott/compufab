@@ -87,7 +87,7 @@ Still to be confirmed: a pool with more than a few machines, and what people who
 - A package for Red Hat and its relatives
 - Installation without internet access
 - Metrics endpoint covering queue time, startup time, use and failures by cause
-- Operator and user guides
+- Guides for [the people who use a pool](using.md) and [whoever takes care of it](operating.md) (built)
 - Security review of the gateway, enrollment and agent
 
 **Done when** someone outside the project installs CompuFab from the guide and completes both the job and GPU notebook

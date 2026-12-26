@@ -1,11 +1,14 @@
 package cli
 
 import (
+	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestListenForApps(t *testing.T) {
@@ -34,5 +37,41 @@ func TestListenForApps(t *testing.T) {
 			t.Error("two listeners on one port")
 		}
 		l.Close()
+	}
+}
+
+func TestUnreachableServer(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0") // It accepts, and then says nothing.
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := newClient(login{Server: "https://" + l.Addr().String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	if err := c.call(ctx, "GET", "/whoami", nil, nil); err == nil || !strings.HasPrefix(err.Error(), c.Server+" does not answer.") {
+		t.Error(err)
+	}
+	l.Close()
+	if err := c.call(t.Context(), "GET", "/whoami", nil, nil); err == nil || !strings.HasPrefix(err.Error(), "cannot reach "+c.Server+": ") {
+		t.Error(err)
+	}
+	ctx, cancel = context.WithCancel(t.Context())
+	cancel()
+	if err := c.call(ctx, "GET", "/whoami", nil, nil); !errors.Is(err, context.Canceled) {
+		t.Error(err)
+	}
+}
+
+func TestAddressForOthers(t *testing.T) {
+	for server, here := range map[string]bool{"https://localhost:8443": true, "https://127.0.0.1": true, "https://[::1]:8443": true, "https://fab.example.org": false, "https://192.0.2.7:8443": false} {
+		if c := (&client{login: login{Server: server}}); (c.onlyHere() != "") != here {
+			t.Errorf("%s: %q", server, c.onlyHere())
+		}
+	}
+	if !leadsHere("localhost") || leadsHere("192.0.2.7") {
+		t.Error("it does not know its own addresses")
 	}
 }

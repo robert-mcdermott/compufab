@@ -40,6 +40,7 @@ func jupyterLab(t api.Template) api.Template {
 	// of its own, because the app gateway decides who gets in.
 	t.Command = []string{"jupyter", "lab", "--ServerApp.ip=127.0.0.1", "--ServerApp.port=8888", "--ServerApp.allow_remote_access=True",
 		"--IdentityProvider.token=", "--ServerApp.root_dir=/workspace"}
+	t.Env = map[string]string{"PYTHONUSERBASE": "/workspace/.python"} // What "pip install --user" adds is still there next time.
 	t.Port, t.Ready, t.Open, t.Workspace = 8888, "/api", "/lab", "/workspace"
 	t.Background = []string{"/lab/api/workspaces"} // An open tab saves its layout every 10 seconds.
 	return t

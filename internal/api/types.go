@@ -2,10 +2,12 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -292,6 +294,18 @@ func (e *Error) Error() string {
 		return e.Field + ": " + e.Message
 	}
 	return e.Message
+}
+
+// NoAnswer says in plain words why a server could not be asked.
+func NoAnswer(server string, err error) error {
+	var u *url.Error // It repeats the whole request.
+	if !errors.As(err, &u) || errors.Is(err, context.Canceled) {
+		return err
+	}
+	if u.Timeout() {
+		return fmt.Errorf("%s does not answer. Is that the server's address, and can this machine reach it?", server)
+	}
+	return fmt.Errorf("cannot reach %s: %w", server, u.Err)
 }
 
 // Bytes is a size that reads and writes as text such as "512MiB".

@@ -1,5 +1,5 @@
 // Projects, people, the audit log, and one's own account.
-import { h, api, path, bar, bytes, size, round, count, sentence, moment, ago, button, copyable, show, ask, dialog, table, live, field, form, whole } from './lib.js';
+import { h, api, path, bar, bytes, size, round, count, sentence, moment, ago, button, copyable, show, ask, dialog, table, live, field, form, whole, onlyHere } from './lib.js';
 
 const input = (name, props) => h('input', { name, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'none', ...props });
 
@@ -51,6 +51,7 @@ function invite(code, fresh) {
   show(fresh ? `${code.user} is added` : `A new link for ${code.user}`,
     h('p', {}, `Send them this link. It signs them in and lets them choose a password.`),
     copyable(`${location.origin}/#code=${code.code}`),
+    onlyHere(),
     h('p', { class: 'hint' }, 'It works once, until ', moment(code.expires_at), '. Whoever has it can sign in as them.'));
 }
 
@@ -176,7 +177,7 @@ export function accountPage({ signal, user, signOut, again }) {
         const [t, server] = await Promise.all([api('POST', '/me/tokens', { name: v.name }), api('GET', '/server')]);
         region.refresh();
         show('Sign in from the command line', h('p', {}, 'Run this where you use cfab. The token is shown only now.'),
-          copyable(`cfab login ${location.origin} --fingerprint ${server.fingerprint} --token ${t.token}`));
+          copyable(`cfab login ${location.origin} --fingerprint ${server.fingerprint} --token ${t.token}`), onlyHere());
       },
     }))),
     region,

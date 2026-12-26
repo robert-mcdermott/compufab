@@ -1,5 +1,5 @@
 // Machines: a card for each on the dashboard, and a page of its own.
-import { h, api, path, bytes, size, sizeOf, round, cpus, kind, count, sentence, state, stateWord, ago, button, copyable, show, ask, table, live } from './lib.js';
+import { h, api, path, bytes, size, sizeOf, round, cpus, kind, count, sentence, state, stateWord, ago, button, copyable, show, ask, table, live, onlyHere } from './lib.js';
 
 const sum = (xs, f) => xs.reduce((a, x) => a + f(x), 0);
 const open = (n) => n.state === 'ready';
@@ -128,6 +128,7 @@ export async function addMachine() {
   show('Add a machine',
     h('p', {}, 'On the machine to add, with CompuFab and Docker or Podman installed, run:'),
     copyable(`sudo cfab agent join ${host} --token ${t.token}`),
+    onlyHere(),
     h('p', {}, 'It then says how to start the agent. On a Mac, or if CompuFab was not installed from its package, leave out sudo.'),
     h('p', { class: 'hint' }, `The token works once, until ${new Date(t.expires_at).toLocaleTimeString([], { timeStyle: 'short' })}. The machine only connects out to this server and opens no port.`));
 }

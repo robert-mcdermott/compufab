@@ -70,7 +70,7 @@ func Join(ctx context.Context, dir, server, token, name string) (Config, error) 
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := hc.Do(req)
 	if err != nil {
-		return cfg, err
+		return cfg, api.NoAnswer("https://"+server, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusCreated {

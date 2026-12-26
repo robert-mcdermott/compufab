@@ -264,6 +264,11 @@ export function show(title, ...content) {
   const d = dialog(title, ...content, h('div', { class: 'buttons' }, button('Done', () => d.close(), { class: 'main' })));
 }
 
+// onlyHere warns that an address is of no use on other machines.
+export function onlyHere() {
+  return ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && h('p', { class: 'hint' }, `${location.hostname} always means the machine one is at. Anywhere else, put the server’s name or address in its place.`);
+}
+
 // live shows data and keeps it current for as long as the page is open. The
 // page changes only when the data does, so reading and typing are not
 // disturbed.
