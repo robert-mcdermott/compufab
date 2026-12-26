@@ -239,8 +239,13 @@ the templates that came with it, unless an administrator has changed or removed 
 
 Every run gets an empty directory, `/outputs` unless it asks for another, whose files are kept when it ends, also when it
 fails. The server copies them before the container is deleted. It keeps only plain files and directories, up to 10 GiB per
-run, and always sends them as downloads, so that nothing a job wrote can act as part of the portal. Nothing deletes
-old outputs or logs yet.
+run, and always sends them as downloads, so that nothing a job wrote can act as part of the portal.
+
+**Logs and outputs stay for good unless an administrator sets after how many days they are deleted,** separately for the two.
+Every run then says until when its own are kept. The days count from when the files arrived on the server, not from when the
+run ended, so that what a machine brings after a long absence is not deleted before anybody has seen it. A rule that would
+delete something right away is refused until the administrator confirms it. The record of the run itself stays, with what it
+was, how it ended and when its files were deleted. The audit log has every change of the rules and every deletion.
 
 Apps use the workspace `main` unless the user chooses another; it is made on first use. **A local workspace is not
 backed up.** While its machine is away, runs that need it wait, and if the machine is lost, so are the files.
@@ -367,6 +372,8 @@ GET    /api/v1/events                      what happened to runs and machines in
 POST   /api/v1/nodes/{name}/drain          and resume
 GET    /api/v1/projects                    limits, use and members
 GET    /api/v1/users
+GET    /api/v1/storage                     size of logs and outputs, and how long they are kept
+PUT    /api/v1/storage/keep                change that; force=1 if it deletes something right away
 GET    /api/v1/audit
 ```
 

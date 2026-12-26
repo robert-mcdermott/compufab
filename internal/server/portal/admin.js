@@ -1,5 +1,5 @@
 // Projects, people, the audit log, and one's own account.
-import { h, api, path, bar, bytes, size, round, count, moment, ago, button, copyable, show, ask, dialog, table, live, field, form, whole } from './lib.js';
+import { h, api, path, bar, bytes, size, round, count, sentence, moment, ago, button, copyable, show, ask, dialog, table, live, field, form, whole } from './lib.js';
 
 const input = (name, props) => h('input', { name, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'none', ...props });
 
@@ -101,6 +101,40 @@ export function peoplePage({ signal, user }) {
     });
   }
   return [h('div', { class: 'title' }, h('h1', {}, 'People'), button('Add a person', add)), region];
+}
+
+const keptFor = (days) => (days ? `For ${count(days, 'day')}` : 'For good');
+
+// storagePage shows what runs have left on the server, and for how long.
+export function storagePage({ signal }) {
+  const save = async (v) => {
+    const keep = { log_days: whole('log_days', v.log_days), output_days: whole('output_days', v.output_days) };
+    const put = (query) => api('PUT', '/storage/keep' + query, keep).then(region.refresh);
+    try {
+      await put('');
+    } catch (e) {
+      if (e.status !== 409) throw e;
+      setTimeout(() => ask('Delete old files now?', `${sentence(e.message)}. This cannot be undone.`, 'Delete them', () => put('?force=1'), { careful: true })); // Once the form has closed.
+    }
+  };
+  const change = (k) => openForm('How long to keep files', 'The days count from when a run has ended and its files have arrived here. Leave a field empty to keep them for good.', {
+    fields: [h('div', { class: 'pair' },
+      field('Days to keep logs', input('log_days', { value: k.log_days || '', inputmode: 'numeric', placeholder: 'For good' })),
+      field('Days to keep outputs', input('output_days', { value: k.output_days || '', inputmode: 'numeric', placeholder: 'For good' })))],
+    action: 'Save', submit: save,
+  });
+  const what = (name, about) => h('div', {}, name, h('small', {}, about));
+  const region = live(signal, (o) => api('GET', '/storage', null, o), (s) => [
+    table(['What', 'Size', 'Kept'], [
+      [what('Logs', 'What runs wrote to their output'), h('span', { class: 'line' }, size(s.logs)), keptFor(s.keep.log_days)],
+      [what('Outputs', 'The files they saved'), h('span', { class: 'line' }, size(s.outputs)), keptFor(s.keep.output_days)]], { label: 'Files on the server' }),
+    s.free && h('p', { class: 'hint' }, `${size(s.free)} of the server’s disk is free.`),
+  ], { every: 15000 });
+  return [
+    h('div', { class: 'title' }, h('h1', {}, 'Storage'), button('Change rules', async () => change((await api('GET', '/storage')).keep))),
+    h('p', { class: 'lead' }, 'What runs have left on the server. Workspaces are on the machines of the pool, and nothing here deletes them.'),
+    region,
+  ];
 }
 
 export function auditPage({ signal, query }) {

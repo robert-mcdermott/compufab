@@ -25,6 +25,7 @@ import (
 
 	"compufab/internal/api"
 	"compufab/internal/container"
+	"compufab/internal/disk"
 	"compufab/internal/pki"
 	"compufab/internal/tunnel"
 )
@@ -223,9 +224,9 @@ func (a *Agent) freeDisk(root string) (free api.Bytes, known bool) {
 	if root == "" {
 		return 0, false
 	}
-	n, err := freeDisk(root)
+	n, err := disk.Free(root)
 	if err != nil {
-		n, err = freeDisk(a.dir)
+		n, err = disk.Free(a.dir)
 	}
 	return api.Bytes(n), err == nil
 }

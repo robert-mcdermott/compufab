@@ -78,6 +78,8 @@ The pool, for administrators
   cfab templates show NAME                print an app's template
   cfab templates set NAME FILE            add an app, or a new version of one
   cfab templates remove NAME              take an app out of the catalog
+  cfab storage                            show what logs and outputs take up on the server
+  cfab storage keep [options]             set after how many days they are deleted
   cfab audit                              show who did what
 
 Add --help to a command to see its options.
@@ -203,6 +205,10 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.projectsLimit(ctx, sub, args)
 	case "projects join", "projects leave":
 		return a.projectsMember(ctx, sub, args)
+	case "storage":
+		return a.storage(ctx, args)
+	case "storage keep":
+		return a.storageKeep(ctx, args)
 	case "audit":
 		return a.audit(ctx, args)
 	}
@@ -210,7 +216,7 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 }
 
 // groups are the commands that have commands of their own.
-var groups = map[string]bool{"server": true, "agent": true, "nodes": true, "users": true, "projects": true, "workspaces": true, "templates": true}
+var groups = map[string]bool{"server": true, "agent": true, "nodes": true, "users": true, "projects": true, "workspaces": true, "templates": true, "storage": true}
 
 func (a *app) flags(name, args string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
@@ -745,13 +751,16 @@ func (a *app) show(ctx context.Context, args []string) error {
 	}
 	if o := r.Outputs; o != nil {
 		s := "being copied from the node"
-		if o.State == "ready" {
+		if o.State != "pending" {
 			s = fmt.Sprintf("%d files, %s", o.Files, o.Size.Human())
 		}
 		if o.Note != "" {
 			s += "; " + o.Note
 		}
-		line("Outputs", s)
+		line("Outputs", s+keptUntil(o.Until, o.DeletedAt))
+	}
+	if s := keptUntil(r.LogUntil, r.LogDeletedAt); s != "" {
+		line("Log", strings.TrimPrefix(s, ", "))
 	}
 	if w := r.Waiting; w != nil && w.Position > 0 {
 		line("Place in line", w.Position)
@@ -771,6 +780,17 @@ func (a *app) show(ctx context.Context, args []string) error {
 	}
 	when("Finished", r.FinishedAt)
 	return w.Flush()
+}
+
+// keptUntil says when something is deleted, if that is so.
+func keptUntil(until, deleted *time.Time) string {
+	switch {
+	case deleted != nil:
+		return ", deleted on " + deleted.Local().Format(time.DateOnly)
+	case until != nil:
+		return ", kept until " + until.Local().Format(time.DateOnly)
+	}
+	return ""
 }
 
 func (a *app) logs(ctx context.Context, args []string) error {

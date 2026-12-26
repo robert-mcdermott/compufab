@@ -188,6 +188,9 @@ type Run struct {
 	AssignedAt *time.Time `json:"assigned_at,omitempty"`
 	StartedAt  *time.Time `json:"started_at,omitempty"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
+
+	LogUntil     *time.Time `json:"log_until,omitempty"` // When its log will be deleted, if ever.
+	LogDeletedAt *time.Time `json:"log_deleted_at,omitempty"`
 }
 
 // Node is a worker as the API shows it.

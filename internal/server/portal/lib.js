@@ -113,6 +113,7 @@ export function clock(at) {
   const d = new Date(at), time = d.toLocaleTimeString([], { timeStyle: 'short' }), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
   return h('time', { datetime: d.toISOString(), title: d.toLocaleString() }, days === 0 ? time : days === 1 ? `Yesterday ${time}` : days === -1 ? `tomorrow ${time}` : d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }));
 }
+export const day = (at) => h('time', { datetime: at, title: new Date(at).toLocaleString() }, new Date(at).toLocaleDateString([], { dateStyle: 'medium' }));
 export const moment = (at) => h('time', { datetime: at }, new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }));
 
 // Parts of pages.
@@ -214,7 +215,7 @@ export function gpuFields(nodes, { gpus = 0, gpu_model = '', gpu_memory = '' } =
 }
 
 // form shows what the server objects to next to the field it is about.
-export function form({ fields, submit, action, cancel }) {
+export function form({ fields, submit, action, cancel, careful }) {
   const error = h('p', { class: 'error', role: 'alert', hidden: true });
   const go = h('button', { type: 'submit', class: 'main' }, action);
   const all = fields.flat(9).flatMap((f) => (f.input ? [f] : [...f.querySelectorAll('.field')].filter((x) => x.input)));
@@ -240,7 +241,7 @@ export function form({ fields, submit, action, cancel }) {
       }
       go.disabled = false;
     },
-  }, fields, error, h('div', { class: 'buttons' }, go, cancel && button('Cancel', cancel)));
+  }, fields, error, h('div', { class: 'buttons' }, go, cancel && button('Cancel', cancel, { autofocus: careful })));
 }
 
 export function dialog(title, ...content) {
@@ -250,10 +251,11 @@ export function dialog(title, ...content) {
   return d;
 }
 
-// ask makes sure before doing something that cannot simply be undone.
-export function ask(title, text, action, act) {
+// ask makes sure before doing something that cannot simply be undone. If it is
+// careful, pressing Enter once more by mistake does nothing.
+export function ask(title, text, action, act, { careful } = {}) {
   const d = dialog(title, h('p', {}, text), form({
-    fields: [], action, cancel: () => d.close(),
+    fields: [], action, careful, cancel: () => d.close(),
     submit: async () => { await act(); d.close(); },
   }));
 }
