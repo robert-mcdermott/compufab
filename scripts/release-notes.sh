@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 version=$1
 page=https://github.com/robert-mcdermott/compufab
 changes=$(awk -v want="## $version" '/^## / { on = $0 == want; next } on' CHANGELOG.md |
-	awk '/^$/ || /^- / { if (all != "") print all; all = $0; if (all == "") print; next } { sub(/^ +/, ""); all = all (all == "" ? "" : " ") $0 } END { print all }')
+	awk '/^$/ || /^- / { if (all != "") print all; all = $0; if (all == "") print; next } { sub(/^ +/, ""); all = all (all == "" ? "" : " ") $0 } END { print all }' | sed "s|](docs/|]($page/blob/v$version/docs/|g")
 [ -n "${changes//[[:space:]]/}" ] || { echo "CHANGELOG.md has no section \"## $version\"" >&2; exit 1; }
 cat <<END
 $changes

@@ -332,9 +332,11 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 				x.gather(id, func() error { return x.collectLog(ctx, id, name) })
 				continue
 			}
-			if err := x.s.store.requeueRun(name, attempt, st.Reason); err != nil {
+			n, err := x.s.store.requeueRun(name, attempt, st.Reason)
+			if err != nil {
 				return freed, err
 			}
+			x.s.tally.again(n)
 			x.log.Warn("starting a run again", "run", name, "reason", st.Reason)
 			r.State, freed = api.Queued, true
 		}
@@ -364,6 +366,7 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 			if err := x.s.store.report(x.nodeID, name, attempt, st); err != nil {
 				return freed, err
 			}
+			x.s.tally.changed(r, st, time.Now())
 			x.log.Info("run changed", "run", id, "state", st.State, "reason", st.Reason)
 			freed = freed || final || st.State == api.Running // Now its end can be foreseen.
 			r.State = st.State
@@ -403,11 +406,13 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 		now := time.Now()
 		switch {
 		case r.State != api.Assigned:
-			st.State, st.Reason, st.StartedAt, st.FinishedAt = api.Failed, "the node lost track of this run", r.StartedAt, &now
+			st.State, st.Cause, st.Reason, st.StartedAt, st.FinishedAt = api.Failed, api.CauseMachine, "the node lost track of this run", r.StartedAt, &now
 			if r.mayRerun() {
-				if err := x.s.store.requeueRun(r.ID, r.Attempt, st.Reason); err != nil {
+				n, err := x.s.store.requeueRun(r.ID, r.Attempt, st.Reason)
+				if err != nil {
 					return freed, err
 				}
+				x.s.tally.again(n)
 				freed = true
 				continue
 			}
@@ -440,7 +445,7 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 				continue
 			}
 			if refused(err, http.StatusBadRequest) {
-				st.State, st.Reason, st.FinishedAt = api.Failed, err.Error(), &now
+				st.State, st.Cause, st.Reason, st.FinishedAt = api.Failed, api.CauseStart, err.Error(), &now
 				break
 			}
 			// The run stays "assigned" until the agent itself reports it. A
@@ -453,6 +458,7 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 		if err := errors.Join(x.s.store.report(x.nodeID, r.ID, r.Attempt, st), x.s.store.logsDone(r.ID), x.s.store.outputsDone(r.ID, nil)); err != nil {
 			return freed, err
 		}
+		x.s.tally.changed(r, st, now)
 		x.log.Warn("closed a run the node does not have", "run", id, "state", st.State, "reason", st.Reason)
 		freed = true
 	}

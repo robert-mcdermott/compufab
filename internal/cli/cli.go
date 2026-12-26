@@ -83,6 +83,8 @@ The pool, for administrators
   cfab templates remove NAME              take an app out of the catalog
   cfab storage                            show what logs and outputs take up on the server
   cfab storage keep [options]             set after how many days they are deleted
+  cfab metrics                            print the numbers for monitoring
+  cfab metrics token                      make the token that Prometheus needs for them
   cfab audit                              show who did what
 
 This program
@@ -222,6 +224,10 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.projectsMember(ctx, sub, args)
 	case "storage":
 		return a.storage(ctx, args)
+	case "metrics":
+		return a.metrics(ctx, args)
+	case "metrics token":
+		return a.metricsToken(ctx, args)
 	case "storage keep":
 		return a.storageKeep(ctx, args)
 	case "audit":
@@ -231,7 +237,7 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 }
 
 // groups are the commands that have commands of their own.
-var groups = map[string]bool{"server": true, "agent": true, "nodes": true, "users": true, "projects": true, "workspaces": true, "templates": true, "storage": true}
+var groups = map[string]bool{"server": true, "agent": true, "nodes": true, "users": true, "projects": true, "workspaces": true, "templates": true, "storage": true, "metrics": true}
 
 func (a *app) flags(name, args string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)

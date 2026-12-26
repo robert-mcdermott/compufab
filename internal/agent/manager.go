@@ -561,7 +561,8 @@ func (m *Manager) drive(r *run) {
 type ending struct {
 	state          api.State
 	reason         string
-	lost           bool // The node is to blame, so it may be worth running again.
+	cause          api.Cause // If it failed.
+	lost           bool      // The node is to blame, so it may be worth running again.
 	code           *int
 	started, ended time.Time
 }
@@ -571,7 +572,10 @@ func (m *Manager) finish(r *run, e ending) (bool, error) {
 		e.ended = time.Now()
 	}
 	err := m.update(r, func(rec *record) {
-		rec.State, rec.Reason, rec.Lost, rec.ExitCode = e.state, e.reason, e.lost, e.code
+		rec.State, rec.Reason, rec.Lost, rec.ExitCode, rec.Cause = e.state, e.reason, e.lost, e.code, e.cause
+		if e.lost {
+			rec.Cause = api.CauseMachine
+		}
 		if e.started.Year() > 1970 {
 			rec.StartedAt = &e.started
 		}
@@ -624,20 +628,20 @@ func (m *Manager) step(r *run) (done bool, err error) {
 			if link, err := m.rt.IsLink(m.ctx, name, rec.Spec.WorkspacePath); err != nil && !container.Refused(err) {
 				return false, err
 			} else if err != nil {
-				return m.finish(r, ending{state: api.Failed, reason: "could not check the container: " + err.Error()})
+				return m.finish(r, ending{state: api.Failed, cause: api.CauseStart, reason: "could not check the container: " + err.Error()})
 			} else if link {
-				return m.finish(r, ending{state: api.Failed, reason: "its image has a link at " + rec.Spec.WorkspacePath + ", where the shared storage belongs"})
+				return m.finish(r, ending{state: api.Failed, cause: api.CauseStart, reason: "its image has a link at " + rec.Spec.WorkspacePath + ", where the shared storage belongs"})
 			}
 		}
 		files, err := m.files(rec)
 		if err != nil {
-			return m.finish(r, ending{state: api.Failed, reason: err.Error()})
+			return m.finish(r, ending{state: api.Failed, cause: api.CauseStart, reason: err.Error()})
 		}
 		if len(files) > 0 {
 			err = m.rt.Put(m.ctx, name, files...)
 		}
 		if container.Refused(err) {
-			return m.finish(r, ending{state: api.Failed, reason: "could not prepare the container: " + err.Error()})
+			return m.finish(r, ending{state: api.Failed, cause: api.CauseStart, reason: "could not prepare the container: " + err.Error()})
 		} else if err != nil {
 			return false, err
 		}
@@ -645,7 +649,7 @@ func (m *Manager) step(r *run) (done bool, err error) {
 			return false, err
 		}
 		if err := m.rt.Start(m.ctx, name); container.Refused(err) {
-			return m.finish(r, ending{state: api.Failed, reason: "could not start: " + err.Error()})
+			return m.finish(r, ending{state: api.Failed, cause: api.CauseStart, reason: "could not start: " + err.Error()})
 		} else if err != nil {
 			return false, err
 		}
@@ -679,19 +683,19 @@ func (m *Manager) step(r *run) (done bool, err error) {
 	case rec.Evicted:
 		e.lost, e.reason = true, evicted
 	case rec.TimedOut:
-		e.reason = "reached its time limit (" + rec.Spec.TimeLimit.String() + ")"
+		e.cause, e.reason = api.CauseTime, "reached its time limit ("+rec.Spec.TimeLimit.String()+")"
 	case rec.DiskUsed > 0:
-		e.reason = fmt.Sprintf("used %s of disk space (limit %s)", rec.DiskUsed.Human(), rec.Spec.Disk.Human())
+		e.cause, e.reason = api.CauseDisk, fmt.Sprintf("used %s of disk space (limit %s)", rec.DiskUsed.Human(), rec.Spec.Disk.Human())
 	case rec.MemUsed > 0:
-		e.reason = fmt.Sprintf("used %s of memory, with what it took on the GPU (limit %s)", rec.MemUsed.Human(), rec.Spec.MemoryOn(rec.Spec.Devices).Human())
+		e.cause, e.reason = api.CauseMemory, fmt.Sprintf("used %s of memory, with what it took on the GPU (limit %s)", rec.MemUsed.Human(), rec.Spec.MemoryOn(rec.Spec.Devices).Human())
 	case st.OOMKilled:
-		e.reason = "ran out of memory" + limit
+		e.cause, e.reason = api.CauseMemory, "ran out of memory"+limit
 	case rebooted && st.ExitCode != 0:
 		e.lost, e.reason = true, "the machine restarted while it was running"
 	case killed:
-		e.reason = "was killed, possibly for running out of memory" + limit
+		e.cause, e.reason = api.CauseKilled, "was killed, possibly for running out of memory"+limit
 	case st.ExitCode != 0:
-		e.reason = fmt.Sprintf("exited with code %d", st.ExitCode)
+		e.cause, e.reason = api.CauseExit, fmt.Sprintf("exited with code %d", st.ExitCode)
 	default:
 		e.state = api.Succeeded
 	}
@@ -699,6 +703,7 @@ func (m *Manager) step(r *run) (done bool, err error) {
 }
 
 func (m *Manager) create(r *run, rec record) (bool, error) {
+	cause := api.CauseImage
 	fail := func(what string, err error) (bool, error) {
 		switch rec := m.get(r); {
 		case rec.StopRequested:
@@ -709,7 +714,7 @@ func (m *Manager) create(r *run, rec record) (bool, error) {
 		if !container.Refused(err) {
 			return false, err
 		}
-		return m.finish(r, ending{state: api.Failed, reason: what + ": " + err.Error()})
+		return m.finish(r, ending{state: api.Failed, cause: cause, reason: what + ": " + err.Error()})
 	}
 	// A stop request interrupts a long download.
 	ctx, cancel := context.WithCancel(m.ctx)
@@ -730,6 +735,7 @@ func (m *Manager) create(r *run, rec record) (bool, error) {
 			return fail("could not download the image", err)
 		}
 	}
+	cause = api.CauseStart
 	id, attempt, _ := api.ParseAssignment(rec.ID)
 	vars := map[string]string{"CFAB_RUN_ID": id, "CFAB_ATTEMPT": fmt.Sprint(attempt), "CFAB_OUTPUTS": rec.Spec.Outputs}
 	if rec.Spec.Workspace != "" {
@@ -765,7 +771,7 @@ func (m *Manager) create(r *run, rec record) (bool, error) {
 	case rec.Spec.Share != "":
 		path, err := m.shares(rec.Spec.Share, rec.Spec.User)
 		if err != nil {
-			return m.finish(r, ending{state: api.Failed, reason: err.Error()})
+			return m.finish(r, ending{state: api.Failed, cause: api.CauseStart, reason: err.Error()})
 		}
 		cfg.Mounts = append(cfg.Mounts, container.Mount{Type: "bind", Source: path, Target: rec.Spec.WorkspacePath})
 	}

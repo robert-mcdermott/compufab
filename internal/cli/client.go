@@ -89,6 +89,14 @@ func savedClient() (*client, error) {
 	return newClient(l)
 }
 
+// address is where to find something. All but the metrics is part of the API.
+func (c *client) address(path string) string {
+	if path == "/metrics" {
+		return path
+	}
+	return "/api/v1" + path
+}
+
 func (c *client) open(ctx context.Context, method, path string, header http.Header, in any) (*http.Response, error) {
 	var body io.Reader
 	if in != nil {
@@ -98,7 +106,7 @@ func (c *client) open(ctx context.Context, method, path string, header http.Head
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.Server+"/api/v1"+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, c.Server+c.address(path), body)
 	if err != nil {
 		return nil, err
 	}

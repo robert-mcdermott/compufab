@@ -427,7 +427,7 @@ func (s *Store) removeNode(by actor, id, name string, force bool) error {
 		if _, err := tx.Exec(`UPDATE workspaces SET node_id = NULL WHERE node_id = ?`, id); err != nil {
 			return err
 		}
-		if err := requeue(tx, `node_id = ?`, "node "+name+" was removed", id); err != nil {
+		if _, err := requeue(tx, `node_id = ?`, "node "+name+" was removed", id); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE runs SET state = 'failed', reason = 'its node was removed', finished_at = ?
@@ -447,26 +447,32 @@ const maxLosses = 3
 // requeue puts runs that lost their node back in the queue, if they said that
 // running twice is safe. They keep their node and attempt, so that the old
 // copy can be taken back if it returns before a new one starts.
-func requeue(tx *sql.Tx, where, why string, args ...any) error {
+func requeue(tx *sql.Tx, where, why string, args ...any) (n int64, err error) {
 	where += ` AND ` + placed + ` AND stop_requested = 0 AND losses + 1 < ` + fmt.Sprint(maxLosses) +
 		` AND json_extract(spec, '$.on_node_loss') = 'rerun'`
 	if _, err := tx.Exec(`INSERT INTO audit(at, user, action, target, detail, address)
 		SELECT ?, '', 'run.requeue', id, ?, '' FROM runs WHERE `+where, append([]any{millis(time.Now()), why}, args...)...); err != nil {
-		return err
+		return 0, err
 	}
-	_, err := tx.Exec(`UPDATE runs SET state = 'queued', reason = '', losses = losses + 1, exit_code = NULL,
+	res, err := tx.Exec(`UPDATE runs SET state = 'queued', reason = '', losses = losses + 1, exit_code = NULL,
 		assigned_at = NULL, started_at = NULL, ready_at = NULL, finished_at = NULL WHERE `+where, args...)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
-// requeueNode gives up waiting for a node that has been away too long.
-func (s *Store) requeueNode(id, why string) error {
-	return s.tx(func(tx *sql.Tx) error { return requeue(tx, `node_id = ?`, why, id) })
+// requeueNode gives up waiting for a node that has been away too long. It says
+// how many runs that moved.
+func (s *Store) requeueNode(id, why string) (n int64, err error) {
+	err = s.tx(func(tx *sql.Tx) error { n, err = requeue(tx, `node_id = ?`, why, id); return err })
+	return n, err
 }
 
 // requeueRun does the same for one attempt that its node reports as lost.
-func (s *Store) requeueRun(id string, attempt int, why string) error {
-	return s.tx(func(tx *sql.Tx) error { return requeue(tx, `id = ? AND attempt = ?`, why, id, attempt) })
+func (s *Store) requeueRun(id string, attempt int, why string) (n int64, err error) {
+	err = s.tx(func(tx *sql.Tx) error { n, err = requeue(tx, `id = ? AND attempt = ?`, why, id, attempt); return err })
+	return n, err
 }
 
 // takeBack returns a requeued run to the node that turned out to still have

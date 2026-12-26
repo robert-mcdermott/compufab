@@ -51,6 +51,7 @@ func (s *Server) routes() http.Handler {
 		io.WriteString(w, "ok\n")
 		return nil
 	})
+	open("GET /metrics", s.serveMetrics)
 	open("/api/", func(w http.ResponseWriter, r *http.Request) error {
 		return &api.Error{Status: 404, Message: "no such address"}
 	})
@@ -171,6 +172,7 @@ func (s *Server) routes() http.Handler {
 		}
 		return send(w, 201, api.JoinToken{Token: s.ca.JoinToken(secret), ExpiresAt: expires.UTC()})
 	})
+	admin("POST /api/v1/metrics/token", s.newMetricsToken)
 	admin("GET /api/v1/storage", s.showStorage)
 	admin("PUT /api/v1/storage/keep", s.changeKeep)
 	admin("GET /api/v1/audit", func(w http.ResponseWriter, r *http.Request, u user) error {
@@ -396,8 +398,12 @@ func (s *Server) stopRun(w http.ResponseWriter, r *http.Request, u user) error {
 		n.nudge()
 	}
 	go s.place() // It may have been first in the queue.
+	before := x.State
 	if x, err = s.store.run(x.ID); err != nil {
 		return err
+	}
+	if before == api.Queued && x.State == api.Cancelled {
+		s.tally.finished(x, api.Cancelled, "")
 	}
 	return send(w, 202, s.view(x))
 }
@@ -516,6 +522,10 @@ func (s *Server) removeNode(w http.ResponseWriter, r *http.Request, u user) erro
 	if err != nil {
 		return err
 	}
+	held, err := s.store.runs(`WHERE r.node_id = ? AND r.`+placed, id)
+	if err != nil {
+		return err
+	}
 	err = s.store.removeNode(u.actor(), id, name, r.URL.Query().Get("force") == "1")
 	if errors.As(err, new(*errNodeBusy)) {
 		return &api.Error{Status: 409, Message: err.Error()}
@@ -524,6 +534,17 @@ func (s *Server) removeNode(w http.ResponseWriter, r *http.Request, u user) erro
 	}
 	if x := s.session(id); x != nil {
 		x.peer.Close()
+	}
+	for _, x := range held {
+		if x, err = s.store.run(x.ID); err != nil {
+			return err
+		}
+		switch x.State {
+		case api.Failed:
+			s.tally.finished(x, api.Failed, api.CauseMachine)
+		case api.Queued:
+			s.tally.again(1)
+		}
 	}
 	s.place()
 	w.WriteHeader(http.StatusNoContent)

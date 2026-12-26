@@ -410,11 +410,14 @@ GET    /api/v1/users
 GET    /api/v1/sign-in                     the name of the sign-in provider, if there is one; needs no sign-in
 GET    /api/v1/storage                     size of logs and outputs, and how long they are kept
 PUT    /api/v1/storage/keep                change that; force=1 if it deletes something right away
+POST   /api/v1/metrics/token               the only token that a monitoring system needs; replaces the last one
 GET    /api/v1/audit
 ```
 
 Unknown or misplaced fields are errors, never ignored. Submitting twice with the same idempotency key creates one run.
-`/open/{id}`, outside the API, sends a signed-in browser to its app. `/sign-in/callback` is where a sign-in provider sends it back.
+`/metrics`, outside the API, has numbers in the text format of Prometheus. The server counts them in memory, from its
+start. Each agent says why a run failed with one word from a fixed list, so that failures can be counted. `/open/{id}`
+sends a signed-in browser to its app. `/sign-in/callback` is where a sign-in provider sends it back.
 
 ## Dependencies
 

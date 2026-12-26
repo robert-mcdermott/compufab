@@ -99,6 +99,7 @@ type Server struct {
 	sessions map[string]*session  // By node ID.
 	gone     map[string]time.Time // When each node that was here left.
 
+	tally    *tally
 	placing  sync.Mutex
 	board    atomic.Pointer[board]
 	signIns  throttle
@@ -137,7 +138,7 @@ func Open(dir string, o Options) (*Server, error) {
 	}
 	s := &Server{Options: o, dir: dir, store: store, ca: ca, log: o.Log, renewBelow: pki.NodeRenewBelow,
 		lostAfter: cmp.Or(o.LostAfter, 5*time.Minute), began: time.Now(),
-		sessions: map[string]*session{}, gone: map[string]time.Time{}, tidy: make(chan struct{}, 1)}
+		sessions: map[string]*session{}, gone: map[string]time.Time{}, tally: newTally(), tidy: make(chan struct{}, 1)}
 	s.MaxOutputs = cmp.Or(s.MaxOutputs, 10<<30)
 	s.signIns = throttle{fails: map[string][]time.Time{}, waiting: map[string]int{}, busy: make(chan struct{}, 2)}
 	s.used.last = map[string]time.Time{}

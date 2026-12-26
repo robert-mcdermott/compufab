@@ -313,3 +313,11 @@ func registry(image string) string {
 	}
 	return ""
 }
+
+// MetricsToken is what a monitoring system needs to read /metrics. The server's
+// built-in certificate is for ServerName, whatever address leads there.
+type MetricsToken struct {
+	Token      string `json:"token"`
+	CA         string `json:"ca"`
+	ServerName string `json:"server_name"`
+}

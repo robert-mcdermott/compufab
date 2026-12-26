@@ -35,6 +35,23 @@ const (
 	Unreachable State = "unreachable"
 )
 
+// Cause is why a run failed, for counting. Its reason has the details.
+type Cause string
+
+const (
+	CauseExit    Cause = "exit_code"  // The program itself ended with an error.
+	CauseMemory  Cause = "memory"     // It needed more than it had asked for.
+	CauseDisk    Cause = "disk"       // The same.
+	CauseTime    Cause = "time_limit" // The same.
+	CauseKilled  Cause = "killed"     // Something killed it, perhaps for its memory.
+	CauseImage   Cause = "image"      // Its image could not be downloaded.
+	CauseStart   Cause = "start"      // Its container could not be made or started.
+	CauseMachine Cause = "machine"    // The machine was lost, or its owner took it back.
+	CauseOther   Cause = "other"      // Its agent is older than this list.
+)
+
+var Causes = []Cause{CauseExit, CauseMemory, CauseDisk, CauseTime, CauseKilled, CauseImage, CauseStart, CauseMachine, CauseOther}
+
 // Final reports whether a run has ended for good.
 func (s State) Final() bool { return s == Succeeded || s == Failed || s == Cancelled }
 
@@ -262,6 +279,7 @@ type RunStatus struct {
 	State      State      `json:"state"`
 	Reason     string     `json:"reason,omitempty"`
 	Lost       bool       `json:"lost,omitempty"` // It failed because of the node, not by itself.
+	Cause      Cause      `json:"cause,omitempty"`
 	ExitCode   *int       `json:"exit_code,omitempty"`
 	StartedAt  *time.Time `json:"started_at,omitempty"`
 	ReadyAt    *time.Time `json:"ready_at,omitempty"` // When an app first answered.
