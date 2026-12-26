@@ -34,13 +34,21 @@ On a Linux machine, for the server or for a machine of the pool:
 curl -fsSL https://github.com/robert-mcdermott/compufab/releases/latest/download/install.sh | sudo sh
 ```
 
-For the command line alone, also on a Mac, leave out `sudo`. Later, `cfab update` gets the latest release. [Installing, updating
-and backing up](docs/install.md) explains the next steps, and how to do without administrator rights or internet access.
-[The changelog](CHANGELOG.md) says what is in each release.
+For the command line alone, also on a Mac, leave out `sudo`. [Installing](docs/install.md) explains the next
+steps, and how to do without administrator rights or internet access. Later, `cfab update` gets the latest release:
+[the changelog](CHANGELOG.md) says what is in each, and [Updates and backups](docs/backup.md) how to be safe.
 
-Then there are two guides: [Using CompuFab](docs/using.md) for the people who run jobs and notebooks, and [Running a
-pool](docs/operating.md) for whoever takes care of the server, the machines and the people. People can also
-[sign in with Microsoft Entra ID or another provider](docs/sign-in.md), if you have one.
+## Guides
+
+- **To begin:** [what CompuFab is](docs/overview.md), and a [quick start](docs/quick-start.md) on one machine
+- **For people who use a pool:** [notebooks and other apps](docs/notebooks.md), [jobs](docs/jobs.md), [files](docs/files.md) and
+  [the command line](docs/command-line.md)
+- **For whoever takes care of one:** [setting it up](docs/setup.md), [machines and GPUs](docs/machines.md),
+  [people and projects](docs/people.md), [apps in the catalog](docs/catalog.md), [storage](docs/storage.md),
+  [monitoring](docs/monitoring.md), and [signing in with Microsoft Entra ID or another provider](docs/sign-in.md), if you have
+  one
+- **To look things up:** [when something goes wrong](docs/troubleshooting.md), [all commands](docs/commands.md),
+  [security](docs/security.md) and [the architecture](docs/architecture.md)
 
 ## Try it
 
@@ -148,6 +156,8 @@ go test -race ./...
 Docker by default; the top of the file explains how to use Podman, or a Mac. `scripts/fake-gpus.sh` gives a machine without
 GPUs two pretend ones to test with. `scripts/install-test.sh` installs, updates and removes a release on a machine that is
 thrown away afterwards.
+
+The [website](website/README.md) is built from the guides in `docs/`, and `website/capture.mjs` takes their pictures.
 
 To make a release, give it a section in [CHANGELOG.md](CHANGELOG.md), merge that, and push a tag such as `v0.1.0` on `main`.
 GitHub does [the rest](.github/workflows/release.yml).

@@ -173,12 +173,14 @@ The scheduler first removes nodes that cannot run a request, then picks the full
 keeps large gaps open for large requests.
 
 - **Reservations, not measurements.** A run holds what it asked for until it ends, even when idle.
-- **Order.** The project using the least of the pool goes first, and within it the person using the least, then the oldest request.
+- **Order.** The project using the least of the pool goes first, and within it the person using the least, then the
+  oldest request.
 - **Quotas.** A project can be limited in CPUs, memory, GPUs and number of runs at once. When one of its runs has to wait for
   the quota, its later ones wait behind it.
-- **No starvation.** The first request that has to wait for room gets one node held for it. Others may use that node only
-  if their time limit ensures that they are gone in time, or if there is room for both. A run without a time limit counts as never ending.
-  The first request for a GPU gets a node of its own in the same way, so that neither kind waits behind the other.
+- **No starvation.** The first request that has to wait for room gets one node held for it. Others may use that node
+  only if their time limit ensures that they are gone in time, or if there is room for both. A run without a time limit
+  counts as never ending. The first request for a GPU gets a node of its own in the same way, so that neither kind waits
+  behind the other.
 - **Reasons.** Every request says what it is waiting for, and why it is not on each node:
 
 ```text
@@ -364,8 +366,8 @@ does not stop or delete them by itself, since that would destroy work, but an ad
 - **Guessing passwords:** ten wrong ones lock a name for 15 minutes, for the address they came from. An address with a
   hundred gets one try per second. Behind a proxy or a router that hides addresses, all people share one. Sign-in links
   always work, and whoever is signed in notices nothing.
-- **Audit:** sign-ins, failed ones too, submitted and stopped runs, and changes to nodes, quotas or access are recorded, in the same
-  transaction as the change itself. The values of a run's variables are not.
+- **Audit:** sign-ins, failed ones too, submitted and stopped runs, and changes to nodes, quotas or access are recorded,
+  in the same transaction as the change itself. The values of a run's variables are not.
 
 The portal is an ordinary client of the API. Its pages may load nothing from elsewhere, show everything that comes from
 jobs or people as plain text, and hold their session in a cookie that scripts and other sites cannot use.
@@ -440,5 +442,6 @@ portal is plain JavaScript modules with no build step, to be reconsidered if it 
 ## Still to decide
 
 - **Who the first users are**, and which job and app they will bring. This decides the next templates.
-- **Whether one hour is right for an idle app that holds a GPU.** That is the limit of the GPU notebook, half that of the ordinary one.
+- **Whether one hour is right for an idle app that holds a GPU.** That is the limit of the GPU notebook, half that of
+  the ordinary one.
 - **Whether a drained node should stop its runs after a deadline.** For now it waits for them.
