@@ -43,17 +43,21 @@ const high = 120; // The height of the drawing. Its width, 400, is stretched.
 
 function chart(name, key, { list, start, end, step }, words) {
   const x = (t) => (400 * (t - start)) / (end - start), y = (v) => high - (high * v) / 100, last = list.at(-1);
-  let area = '', line = '', before;
+  let area = '', line = '', under = '', before;
   for (const s of list) {
     const joined = before && s.from - before.to < step / 2; // Not after a time without measurements.
     area += `M${x(s.from)} ${high}V${y(s[key].held)}H${x(s.to)}V${high}Z`;
-    line += `${joined ? 'L' : 'M'}${x(s === last ? end : (s.from + s.to) / 2)} ${y(s[key].used)}`;
+    const now = x(s === last ? end : (s.from + s.to) / 2);
+    if (!joined && before) under += `V${high}Z`;
+    line += `${joined ? 'L' : 'M'}${now} ${y(s[key].used)}`;
+    under += `${joined ? 'L' : `M${now} ${high}L`}${now} ${y(s[key].used)}`;
     before = s;
   }
+  under += `V${high}Z`;
   const cross = h('span', { class: 'cross', hidden: true }), tip = h('div', { class: 'tip', hidden: true });
   const plot = h('div', { class: 'plot' },
     svg('svg', { viewBox: `0 0 400 ${high}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': `${name} until now. Now ${last[key].held}% reserved and ${last[key].used}% used.` },
-      svg('path', { class: 'grid', d: `M0 0H400M0 ${high / 2}H400M0 ${high}H400` }), svg('path', { class: 'held', d: area }), svg('path', { class: 'busy', d: line })),
+      svg('path', { class: 'grid', d: `M0 0H400M0 ${high / 2}H400M0 ${high}H400` }), svg('path', { class: 'held', d: area }), svg('path', { class: 'under', d: under }), svg('path', { class: 'busy', d: line })),
     h('span', { class: 'dot', style: { left: '100%', top: `${y(last[key].used)}px` } }), cross, tip);
   // mark shows the numbers at one moment, or nothing.
   plot.mark = (t) => {
@@ -65,7 +69,7 @@ function chart(name, key, { list, start, end, step }, words) {
     tip.replaceChildren(h('b', {}, s === last ? 'Now' : clock(s ? s.from : t)), s ? `${s[key].used}% used, ${s[key].held}% reserved` : 'Not measured');
   };
   plot.time = (e) => { const box = plot.getBoundingClientRect(); return start + ((end - start) * Math.min(1, Math.max(0, (e.clientX - box.left) / box.width))); };
-  return { plot, box: h('section', { class: 'chart' },
+  return { plot, box: h('section', { class: `chart ${key}` },
     h('div', { class: 'top' }, h('div', {}, h('h3', {}, name), h('div', { class: 'big' }, `${last[key].used}%`, h('span', {}, ' used'))), h('div', {}, words)), plot,
     h('div', { class: 'axis', 'aria-hidden': 'true' }, h('span', {}, clock(start)), h('span', {}, clock((start + end) / 2)), h('span', {}, 'Now'))) };
 }
@@ -95,7 +99,7 @@ export function charts(signal) {
     if (at !== null) mark(at);
     return [
       h('div', { class: 'title' }, h('h2', {}, all.end - all.start > day * 0.95 ? 'The last 24 hours' : 'So far'),
-        h('div', { class: 'legend', 'aria-hidden': 'true' }, h('span', { class: 'busy' }, 'Used'), h('span', { class: 'held' }, 'Reserved'))),
+        h('div', { class: 'legend', 'aria-hidden': 'true' }, h('span', { class: 'strong' }, 'Used'), h('span', { class: 'light' }, 'Reserved'))),
       h('div', { class: 'charts' }, made.map((m) => m.box)),
       h('details', { class: 'numbers', open: shown, ontoggle: (e) => (shown = e.target.open) }, h('summary', { 'data-key': 'numbers' }, 'Hour by hour, as a table'), numbers(all, keys)),
     ];
@@ -103,9 +107,9 @@ export function charts(signal) {
 }
 
 // bullet is one bar: what is used, inside what is reserved, inside what is offered.
-function bullet({ used, held, offered, kept = 0, off, label }) {
+function bullet(about, { used, held, offered, kept = 0, off, label }) {
   const all = Math.max(offered, held) + kept || 1;
-  return h('span', { class: 'bullet', role: 'img', 'aria-label': label, title: label },
+  return h('span', { class: `bullet ${about}`, role: 'img', 'aria-label': label, title: label },
     h('span', { class: `offer${off ? ' off' : ''}`, style: { 'flex-grow': (100 * (all - kept)) / all } },
       held > 0 && h('span', { class: 'held', style: { width: `${percent(held, all - kept)}%` } }), used > 0 && h('span', { class: 'busy', style: { width: `${percent(used, all - kept)}%` } })),
     kept > all / 1000 && h('span', { class: 'kept', style: { 'flex-grow': (100 * kept) / all } }));
@@ -114,21 +118,21 @@ function bullet({ used, held, offered, kept = 0, off, label }) {
 function cell(n, what, text, both = (a, b) => `${text(a)} of ${text(b)}`) {
   if (!n.last_seen_at) return '–';
   const { held, offered, all, kept } = amounts(n, what), num = (x) => (what === 'cpus' ? x.cpus : bytes(x.memory));
-  if (n.state === 'offline') return h('div', {}, bullet({ used: 0, held: 0, offered: all, off: true, label: 'Offline' }), h('small', {}, `${text(all)}, offline`));
+  if (n.state === 'offline') return h('div', {}, bullet(what, { used: 0, held: 0, offered: all, off: true, label: 'Offline' }), h('small', {}, `${text(all)}, offline`));
   const known = (n.holds || []).filter((x) => x.use), used = sum(known, (x) => Math.min(num(x.use), num(x)));
   const words = !held ? (open(n) ? (offered === 1 ? 'Free' : `All ${text(offered)} free`) : 'Nothing reserved') : [known.length > 0 && h('b', {}, `${text(used)} used`), known.length > 0 && ', ', `${both(held, offered)} reserved`];
-  return h('div', {}, bullet({ used, held, offered, kept, off: !open(n), label: `${text(used)} used, ${text(held)} reserved, ${text(offered)} offered${kept ? `, ${text(kept)} kept by its owner` : ''}` }), h('small', {}, words));
+  return h('div', {}, bullet(what, { used, held, offered, kept, off: !open(n), label: `${text(used)} used, ${text(held)} reserved, ${text(offered)} offered${kept ? `, ${text(kept)} kept by its owner` : ''}` }), h('small', {}, words));
 }
 
 function gpuCell(n) {
   if (!n.info.gpus) return h('span', { class: 'sub' }, 'None');
-  if (n.state === 'offline') return h('div', {}, bullet({ held: 0, offered: 1, off: true, label: 'Offline' }), h('small', {}, `${models(n.info.gpus)}, offline`));
+  if (n.state === 'offline') return h('div', {}, bullet('gpus', { held: 0, offered: 1, off: true, label: 'Offline' }), h('small', {}, `${models(n.info.gpus)}, offline`));
   return h('div', { class: 'stack' },
     (n.holds || []).filter((x) => x.gpus).map((x) => {
       const name = models(gpusOf(n, x)), p = x.gpu_percent, known = p !== undefined;
-      return h('div', {}, bullet({ used: known ? p : 0, held: 100, offered: 100, label: `${name}: ${known ? `${p}% used, ` : ''}reserved by ${holdName(x)}` }), h('small', {}, known ? [h('b', {}, `${p}% used`), `, ${name}`] : `${name}, reserved`));
+      return h('div', {}, bullet('gpus', { used: known ? p : 0, held: 100, offered: 100, label: `${name}: ${known ? `${p}% used, ` : ''}reserved by ${holdName(x)}` }), h('small', {}, known ? [h('b', {}, `${p}% used`), `, ${name}`] : `${name}, reserved`));
     }),
-    spare(n).map(({ why, gs, looks }) => h('div', {}, looks === 'kept' ? h('span', { class: 'bullet' }, h('span', { class: 'kept' })) : bullet({ held: 0, offered: 1, off: looks === 'closed', label: `${models(gs)}: ${why}` }),
+    spare(n).map(({ why, gs, looks }) => h('div', {}, looks === 'kept' ? h('span', { class: 'bullet' }, h('span', { class: 'kept' })) : bullet('gpus', { held: 0, offered: 1, off: looks === 'closed', label: `${models(gs)}: ${why}` }),
       h('small', {}, `${models(gs)}, ${why[0].toLowerCase()}${why.slice(1)}`))));
 }
 

@@ -141,10 +141,10 @@ export function state(name, text = sentence(stateWord(name))) {
   return h('span', { class: `state ${look}` }, svg('svg', { viewBox: '0 0 14 14', 'aria-hidden': 'true' }, svg('path', { d })), text);
 }
 
-// bar draws what is used of a limit.
-export function bar(used, limit, label) {
+// bar draws what is used of a limit, in the color of what it is about.
+export function bar(used, limit, label, about) {
   const part = (name, n) => n > 0 && h('span', { class: name, style: { 'flex-grow': (100 * n) / Math.max(limit, used) } });
-  return h('span', { class: 'bar', role: 'img', 'aria-label': label, title: label }, part('used', used), part('free', limit - used));
+  return h('span', { class: `bar ${about}`, role: 'img', 'aria-label': label, title: label }, part('used', used), part('free', limit - used));
 }
 
 export function table(heads, rows, { label, empty = 'Nothing here yet.', wide, look } = {}) {

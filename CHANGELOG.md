@@ -2,6 +2,12 @@
 
 What each release brings. To get the latest one, run `sudo cfab update`, after a [backup](docs/backup.md#back-up).
 
+## 0.3.0
+
+- **A color for each resource.** In the portal, CPUs are blue, memory is teal and GPUs are orange, in every bar, gauge and
+  chart. Strong colors are your own runs, or what is really used. Light ones are other people's runs, or what is only
+  reserved.
+
 ## 0.2.0
 
 - **Metrics for monitoring.** Prometheus and similar systems can collect how long runs wait and take to start, how much of the

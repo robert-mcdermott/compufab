@@ -73,8 +73,8 @@ export function dashboardPage({ signal, user, query }) {
     const lead = !pool.ready ? 'Runs wait until one is ready again.' : view ? 'Reserved is what runs asked for. Used is what they really take.' : largest(pool);
     return [
       hero(view, headline, lead), history,
-      view ? [head([['busy', 'Used'], ['held', 'Reserved'], ['free', 'Free'], ['kept', 'Kept by its owner']]), loadTable(nodes)]
-        : [head([['yours', 'Yours'], ['others', 'Other people’s'], ['free', 'Free'], ['kept', 'Kept by its owner']]), h('div', { class: 'machines' }, nodes.map(card))],
+      view ? [head([['strong', 'Used'], ['light', 'Reserved'], ['free', 'Free'], ['kept', 'Kept by its owner']]), loadTable(nodes)]
+        : [head([['strong', 'Yours'], ['light', 'Other people’s'], ['free', 'Free'], ['kept', 'Kept by its owner']]), h('div', { class: 'machines' }, nodes.map(card))],
       h('div', { class: 'two' }, waiting(queued, pool.queued - queued.length, user), lately),
     ];
   });

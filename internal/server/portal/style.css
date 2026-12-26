@@ -1,12 +1,15 @@
 /* One look for the whole portal. Color carries data and state; the rest is
-   ink on paper. */
+   ink on paper. Each resource has a color of its own: CPUs are blue, memory is
+   teal, GPUs are orange. Its strength says whose it is, or how much of it is
+   used: strong for yours and for used, light for others and for reserved. */
 :root {
   --page: #f3f4f6; --paper: #ffffff; --ink: #11141a; --soft: #5a606b; --line: #dfe3e9; --shade: #eceff4;
   --band: #1d4ed8; --band-soft: #d3defb; --band-mark: #8fb0ff; --on-band: #ffffff; --band-button: #173fb0;
   --main: #1d4ed8; --on-main: #ffffff; --link: #1d4ed8;
-  --yours: #1d4ed8; --others: #838ea0; --free: #dfe4ec; --kept: #b9c0cc; --track: #cfd5df; --quiet: #5d6879;
-  --mine: #1d4ed8; --on-mine: #ffffff; --mine-soft: #dbe5ff; --mine-track: #4c74e4; --mine-mark: #ffffff;
-  --busy: #d9480f; --held: #f6bd9f;
+  --cpu: #1d5fe0; --cpu-soft: #93b7fb; --cpu-wash: #e6eeff; --cpu-solid: #1d4ed8;
+  --mem: #0b9c8a; --mem-soft: #74cdbf;
+  --gpu: #e8590c; --gpu-soft: #fbab7c; --gpu-wash: #ffebdf; --gpu-solid: #c2410c;
+  --edge: #838ea0; --free: #e3e7ee; --kept: #b9c0cc; --track: #cfd5df; --quiet: #5d6879;
   --good: #0b7a3b; --bad: #b3292a; --warn: #8f5600; --live: #1d4ed8;
   --gut: max(40px, calc(50% - 660px));
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
@@ -17,9 +20,10 @@
     --page: #0e0f12; --paper: #17191e; --ink: #f1f2f4; --soft: #a2a8b4; --line: #2a2e37; --shade: #22262e;
     --band: #14224d; --band-soft: #b4c5f3; --band-mark: #5b8cff; --band-button: #14224d;
     --main: #5b8cff; --on-main: #0b1430; --link: #8fb0ff;
-    --yours: #5b8cff; --others: #59616f; --free: #282c35; --kept: #4a505c; --track: #3a404c; --quiet: #a2a8b4;
-    --mine: #1d3370; --on-mine: #f1f2f4; --mine-soft: #b4c5f3; --mine-track: #35509b; --mine-mark: #5b8cff;
-    --busy: #f2703a; --held: #7a3f25;
+    --cpu: #4f8df8; --cpu-soft: #2c4f98; --cpu-wash: #1b2748; --cpu-solid: #2450b0;
+    --mem: #16ab99; --mem-soft: #17635a;
+    --gpu: #ee6f2d; --gpu-soft: #8a4422; --gpu-wash: #3a231a; --gpu-solid: #a8430f;
+    --edge: #59616f; --free: #282c35; --kept: #4a505c; --track: #3a404c; --quiet: #a2a8b4;
     --good: #4cc77c; --bad: #ff8a85; --warn: #f0b13c; --live: #8fb0ff;
   }
 }
@@ -126,18 +130,20 @@ td { font-variant-numeric: tabular-nums; }
 .bar span:only-child { border-radius: 4px; }
 .blocks { gap: 4px; }
 .blocks span, .blocks span:only-child { flex: none; width: 16px; border-radius: 3px; }
-.used, .yours { background: var(--yours); }
-.others { background: var(--others); }
+.cpus { --strong: var(--cpu); --tint: var(--cpu-soft); --wash: var(--cpu-wash); --solid: var(--cpu-solid); }
+.memory { --strong: var(--mem); --tint: var(--mem-soft); }
+.gpus { --strong: var(--gpu); --tint: var(--gpu-soft); --wash: var(--gpu-wash); --solid: var(--gpu-solid); }
+.number { --strong: var(--quiet); }
+.used, .yours, .busy { background: var(--strong); }
+.others, .held { background: var(--tint); }
 .free { background: var(--free); }
 .closed { box-shadow: inset 0 0 0 1px var(--kept); }
 .kept { background: repeating-linear-gradient(135deg, var(--kept) 0 1.5px, transparent 1.5px 5px); box-shadow: inset 0 0 0 1px var(--kept); }
 .legend { display: flex; gap: 6px 20px; flex-wrap: wrap; font-size: 14px; color: var(--soft); }
 .legend span { background: none; box-shadow: none; display: inline-flex; align-items: center; gap: 7px; }
 .legend span::before { content: ""; width: 18px; height: 10px; border-radius: 3px; }
-.legend .yours::before { background: var(--yours); }
-.legend .others::before { background: var(--others); }
-.legend .busy::before { background: var(--busy); }
-.legend .held::before { background: var(--held); }
+.legend .strong::before, .legend .light::before { width: 32px; border-radius: 0; --a: var(--cpu); --b: var(--mem); --c: var(--gpu); background: linear-gradient(90deg, var(--a) 0 10px, transparent 0 11px, var(--b) 0 21px, transparent 0 22px, var(--c) 0); }
+.legend .light::before { --a: var(--cpu-soft); --b: var(--mem-soft); --c: var(--gpu-soft); }
 .legend .free::before { background: var(--free); }
 .legend .kept::before { background: repeating-linear-gradient(135deg, var(--kept) 0 1.5px, transparent 1.5px 5px); box-shadow: inset 0 0 0 1px var(--kept); }
 
@@ -160,19 +166,19 @@ td { font-variant-numeric: tabular-nums; }
 .stripe > span { flex: 1 1 0; min-width: 2px; border-radius: 3px; }
 .ticks .kept, .stripe .kept, .bullet .kept { box-shadow: none; background: repeating-linear-gradient(135deg, var(--kept) 0 1.5px, transparent 1.5px 6px); }
 .holds { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
-.hold { flex: 1 1 110px; min-width: 0; padding: 11px 13px 12px; border-radius: 8px; background: var(--shade); color: var(--ink); text-decoration: none; line-height: 1.3; }
+.hold { flex: 1 1 110px; min-width: 0; padding: 11px 13px 12px; border-radius: 8px; background: var(--wash, var(--shade)); color: var(--ink); text-decoration: none; line-height: 1.3; }
 .hold.wide { flex-basis: 150px; }
 .hold b { display: block; font-weight: 650; overflow-wrap: anywhere; }
 .hold small { margin-top: 2px; font-size: 13.5px; }
 a.hold:hover b { text-decoration: underline; text-underline-offset: 3px; }
-.hold.mine { background: var(--mine); color: var(--on-mine); }
-.hold.mine small { color: var(--mine-soft); }
+.hold.mine { background: var(--solid); color: #ffffff; }
+.hold.mine small { color: inherit; }
 .hold.idle { background: none; box-shadow: inset 0 0 0 1px var(--track); }
 .gauge { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.gauge > span { flex: 1; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
-.gauge > span > span { display: block; height: 100%; border-radius: 3px; background: var(--quiet); }
-.mine .gauge > span { background: var(--mine-track); }
-.mine .gauge > span > span { background: var(--mine-mark); }
+.gauge > span { flex: 1; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--strong) 26%, transparent); overflow: hidden; }
+.gauge > span > span { display: block; height: 100%; border-radius: 3px; background: var(--strong); }
+.mine .gauge > span { background: rgb(255 255 255 / 0.3); }
+.mine .gauge > span > span { background: #ffffff; }
 .note { font-size: 14px; line-height: 1.45; color: var(--soft); overflow-wrap: anywhere; }
 
 /* What is reserved, and how much of it is really used. */
@@ -180,16 +186,19 @@ a.hold:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .chart { min-width: 0; padding: 18px 20px 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
 .chart .top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
 .chart .top > :last-child { padding-bottom: 4px; text-align: right; font-size: 14px; line-height: 1.35; color: var(--soft); }
-.chart h3 { font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.chart h3 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.chart h3::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--strong); }
 .big { font-size: 44px; line-height: 1.08; font-weight: 700; letter-spacing: -0.025em; }
 .big span { font-size: 16px; font-weight: 500; letter-spacing: 0; color: var(--soft); }
 .plot { position: relative; margin-top: 14px; touch-action: pan-y; cursor: crosshair; }
 .plot svg { display: block; width: 100%; height: 120px; overflow: visible; }
 .plot path { vector-effect: non-scaling-stroke; }
 .plot .grid { fill: none; stroke: var(--line); }
-.plot .held { fill: var(--held); opacity: 0.8; }
-.plot .busy { fill: none; stroke: var(--busy); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
-.dot { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--busy); box-shadow: 0 0 0 2px var(--paper); }
+.plot path { background: none; }
+.plot .held { fill: var(--tint); opacity: 0.55; }
+.plot .under { fill: var(--strong); opacity: 0.3; }
+.plot .busy { fill: none; stroke: var(--strong); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.dot { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--strong); box-shadow: 0 0 0 2px var(--paper); }
 .cross { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink); pointer-events: none; }
 .tip { position: absolute; top: calc(100% + 5px); z-index: 1; padding: 7px 11px 8px; border-radius: 8px; background: var(--ink); color: var(--page); font-size: 13px; line-height: 1.4; white-space: nowrap; pointer-events: none; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
 .tip b { display: block; font-weight: 600; }
@@ -199,8 +208,6 @@ a.hold:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .bullet .offer { position: relative; background: var(--free); }
 .bullet .offer.off { background: none; box-shadow: inset 0 0 0 1px var(--kept); }
 .bullet .offer > span { position: absolute; inset: 0 auto 0 0; border-radius: 3px; }
-.bullet .held { background: var(--held); }
-.bullet .busy { background: var(--busy); }
 .stack { display: grid; gap: 9px; }
 .load th:first-child { width: 15%; }
 .load td { min-width: 150px; }
@@ -258,7 +265,7 @@ form { display: grid; gap: 16px; }
 .field.check > p { grid-column: 2; }
 .check label { font-weight: 400; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 16px; }
-input:not([type=checkbox]), textarea, select { font: inherit; width: 100%; color: var(--ink); background: var(--paper); border: 1px solid var(--others); border-radius: 8px; padding: 9px 12px; }
+input:not([type=checkbox]), textarea, select { font: inherit; width: 100%; color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: 8px; padding: 9px 12px; }
 input[name=image], input[name=outputs], textarea { font-family: var(--mono); font-size: 13px; line-height: 1.6; }
 .filters select { width: auto; border-color: var(--track); padding-block: 6px; }
 input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--main); }
