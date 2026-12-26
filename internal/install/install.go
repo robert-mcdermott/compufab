@@ -318,7 +318,7 @@ func Uninstall(ctx context.Context, dir string) (r Removed, err error) {
 		if err != nil {
 			return r, err
 		}
-		config, err := os.UserConfigDir()
+		config, err := ConfigDir()
 		if err != nil {
 			return r, err
 		}
@@ -361,8 +361,20 @@ func Uninstall(ctx context.Context, dir string) (r Removed, err error) {
 
 func hasSystemd() bool { return runtime.GOOS == "linux" && exists("/run/systemd/system") }
 
+// ConfigDir is where the user's own data and options are. Some machines set
+// XDG_CONFIG_HOME to the text "$HOME/.config", which nothing replaces. Such a
+// value does not count, by the rules for that variable.
+func ConfigDir() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err == nil || filepath.IsAbs(os.Getenv("XDG_CONFIG_HOME")) {
+		return dir, err
+	}
+	home, err := os.UserHomeDir()
+	return filepath.Join(home, ".config"), err
+}
+
 func userUnit() (string, error) {
-	config, err := os.UserConfigDir()
+	config, err := ConfigDir()
 	return filepath.Join(config, "systemd", "user", "cfab@.service"), err
 }
 

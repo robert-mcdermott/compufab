@@ -263,6 +263,19 @@ func TestInstallForOneself(t *testing.T) {
 	}
 }
 
+func TestConfigDir(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("other systems do not use this variable")
+	}
+	t.Setenv("HOME", "/home/ann")
+	for value, want := range map[string]string{"": "/home/ann/.config", "/data/ann": "/data/ann", "$HOME/.config": "/home/ann/.config", "conf": "/home/ann/.config"} {
+		t.Setenv("XDG_CONFIG_HOME", value)
+		if got, err := ConfigDir(); got != want || err != nil {
+			t.Errorf("%q: got %q, want %q: %v", value, got, want, err)
+		}
+	}
+}
+
 func TestServiceFiles(t *testing.T) {
 	for _, name := range []string{"cfab-server.service", "cfab-agent.service", "cfab@.service"} {
 		if bytes.Count(File(name), []byte("\nExecStart="+PackageDir+"/cfab ")) != 1 {

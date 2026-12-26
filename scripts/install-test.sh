@@ -49,6 +49,7 @@ finish() {
 		echo "FAILED" >&2
 		tail -n 20 "$tmp"/said "$tmp"/nodes >&2 || true
 		journalctl --no-pager -n 60 -u cfab-server -u cfab-agent >&2 || true
+		journalctl --no-pager -n 20 _SYSTEMD_USER_UNIT=cfab@server.service >&2 || true
 		ss -Hltnp >&2 || true # In case something else has a port that the test needs.
 	fi
 	rm -rf "$tmp"

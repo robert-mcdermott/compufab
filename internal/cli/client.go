@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"compufab/internal/api"
+	"compufab/internal/install"
 	"compufab/internal/pki"
 )
 
@@ -30,7 +31,7 @@ func loginPath() (string, error) {
 	if p := os.Getenv("CFAB_CONFIG"); p != "" {
 		return p, nil
 	}
-	dir, err := os.UserConfigDir()
+	dir, err := install.ConfigDir()
 	return filepath.Join(dir, "cfab", "login.json"), err
 }
 

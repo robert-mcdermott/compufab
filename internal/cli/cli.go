@@ -25,6 +25,7 @@ import (
 	"compufab/internal/agent"
 	"compufab/internal/api"
 	"compufab/internal/container"
+	"compufab/internal/install"
 	"compufab/internal/server"
 )
 
@@ -268,7 +269,7 @@ func defaultDir(kind string) string {
 	if os.Geteuid() == 0 {
 		return systemDir(kind)
 	}
-	dir, err := os.UserConfigDir()
+	dir, err := install.ConfigDir()
 	if err != nil {
 		return "cfab-" + kind
 	}
