@@ -41,6 +41,7 @@ finish() {
 		echo "FAILED" >&2
 		cat "$tmp/nodes" >&2 || true
 		journalctl --no-pager -n 60 -u cfab-server -u cfab-agent >&2 || true
+		ss -Hltnp >&2 || true # In case something else has a port that the test needs.
 	fi
 	rm -rf "$tmp"
 	exit $status
@@ -59,6 +60,12 @@ until_ok() { # Tries for 30 seconds.
 state() { systemctl is-active "$1" || true; }
 ready() { cfab nodes >"$tmp/nodes" && grep -q ' ready ' "$tmp/nodes"; }
 runs() { cfab show "$1" >"$tmp/show" && grep -q '^State *running' "$tmp/show"; }
+
+port=443 # One that needs rights. Something else on this machine may have it.
+while taken=$(ss -Hltnp "sport = :$port") && [ -n "$taken" ]; do
+	echo "  port $port is taken: $taken"
+	port=$((port + 1))
+done
 
 say "install: nothing runs yet"
 dpkg -i "$old" >"$tmp/dpkg"
@@ -83,9 +90,9 @@ until_ok ready
 same "$(cfab run "$IMAGE" echo hello 2>/dev/null)" hello
 
 say "options, and a port that needs rights"
-echo 'OPTIONS=--listen :443 --lost-after 1m' >/etc/cfab/server.conf
+echo "OPTIONS=--listen :$port --lost-after 1m" >/etc/cfab/server.conf
 systemctl restart cfab-server
-curl -ksf -o /dev/null https://localhost/
+curl -ksf -o /dev/null "https://localhost:$port/"
 echo 'OPTIONS=--lost-after 1m' >/etc/cfab/server.conf
 systemctl restart cfab-server
 until_ok ready
