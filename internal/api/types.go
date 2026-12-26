@@ -249,6 +249,15 @@ type RunStatus struct {
 	GPU        *GPUUse    `json:"gpu,omitempty"`
 	Use        *Use       `json:"use,omitempty"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
+
+	// What it takes up until it ends. The server knows that by itself, unless
+	// it was restored from a backup that is older than the run.
+	Holds *Holding `json:"holds,omitempty"`
+}
+
+type Holding struct {
+	Amount
+	Devices []string `json:"devices,omitempty"` // The IDs of its GPUs.
 }
 
 type EnrollRequest struct {

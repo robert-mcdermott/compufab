@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+[ ! -d /run/systemd/system ] || systemctl daemon-reload
+if [ "$1" = purge ] && [ -d /var/lib/cfab ]; then
+	echo "The pool's data is still in /var/lib/cfab. Delete it yourself if nobody needs it."
+fi

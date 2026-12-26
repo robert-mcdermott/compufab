@@ -30,6 +30,9 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request, u user) error
 			if h.Mine = x.User == u.Name; !h.Mine && u.Role != api.Admin {
 				h.Run, h.Name, h.User = "", "", ""
 			}
+			if x.stranger { // There is nothing more to show.
+				h.Run = ""
+			}
 			n.Holds = append(n.Holds, h)
 		}
 	}

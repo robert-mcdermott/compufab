@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -357,7 +359,14 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request, u user) error 
 func (s *Server) stopRun(w http.ResponseWriter, r *http.Request, u user) error {
 	x, err := s.runFor(u, r.PathValue("id"))
 	if err != nil {
-		return err
+		y, found, stopErr := s.stopStranger(r.Context(), u, r.PathValue("id"))
+		switch {
+		case !found:
+			return err
+		case stopErr != nil:
+			return stopErr
+		}
+		return send(w, 202, y.Run)
 	}
 	if err := s.store.requestStop(u.actor(), x.ID, ""); errors.Is(err, errLocked) {
 		return &api.Error{Status: 409, Message: err.Error()}
@@ -372,6 +381,32 @@ func (s *Server) stopRun(w http.ResponseWriter, r *http.Request, u user) error {
 		return err
 	}
 	return send(w, 202, s.view(x))
+}
+
+// stopStranger ends a run that a node has and the database does not, for an
+// administrator.
+func (s *Server) stopStranger(ctx context.Context, u user, id string) (x run, found bool, err error) {
+	if u.Role != api.Admin {
+		return x, false, nil
+	}
+	for _, n := range s.connected() {
+		list := n.strange.Load()
+		if list == nil {
+			continue
+		}
+		for _, x := range *list {
+			if x.ID != id {
+				continue
+			}
+			err := s.store.tx(func(tx *sql.Tx) error { return audit(tx, u.actor(), "run.stop", id, "not known to this server") })
+			if err == nil {
+				_, err = n.call(ctx, "POST", "/v1/runs/"+api.AssignmentID(x.ID, x.Attempt)+"/stop", nil)
+			}
+			x.State = api.Stopping
+			return x, true, err
+		}
+	}
+	return x, false, nil
 }
 
 // restarted separates the output of one attempt from the next.

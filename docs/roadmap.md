@@ -83,7 +83,8 @@ Still to be confirmed: a pool with more than a few machines, and what people who
   that a lab without an IT department needs nothing else
 - Rules for how long logs and outputs are kept
 - An OpenAPI document
-- Linux packages, a service file, and tested upgrade, backup and restore
+- A Debian and Ubuntu package, service files, and tested upgrade, backup and restore (built, see [installing](install.md))
+- A package for Red Hat and its relatives
 - Installation without internet access
 - Metrics endpoint covering queue time, startup time, use and failures by cause
 - Operator and user guides

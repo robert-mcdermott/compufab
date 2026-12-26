@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -115,8 +116,8 @@ var errNotFound = errors.New("not found")
 // Store keeps all durable state except certificates and log files.
 type Store struct{ db *sql.DB }
 
-func openStore(dir string) (*Store, error) {
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "cfab.db")+
+func openDatabase(file string) (*sql.DB, error) {
+	db, err := sql.Open("sqlite", "file:"+file+
 		"?_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate")
 	if err != nil {
 		return nil, err
@@ -124,27 +125,67 @@ func openStore(dir string) (*Store, error) {
 	// One connection avoids lock conflicts inside the process. Every query
 	// here is short and finishes before the next begins.
 	db.SetMaxOpenConns(1)
-	s := &Store{db}
-	return s, s.migrate()
+	return db, nil
 }
 
-func (s *Store) migrate() error {
+// openStore opens the database in dir, and upgrades one of an older version.
+func openStore(dir string) (*Store, error) { return openStoreAs(dir, true) }
+
+func openStoreAs(dir string, keepCopy bool) (*Store, error) {
+	db, err := openDatabase(filepath.Join(dir, "cfab.db"))
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{db}
+	if err := s.migrate(dir, keepCopy); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// migrate brings the database up to date, all at once or not at all. First it
+// makes a copy, for going back to the older version.
+func (s *Store) migrate(dir string, keepCopy bool) error {
 	var v int
 	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil {
 		return err
 	}
+	copied := filepath.Join(dir, upgradeCopy)
 	if v > len(migrations) {
-		return fmt.Errorf("the database is from a newer CompuFab (version %d, this one knows %d)", v, len(migrations))
+		err := fmt.Errorf("the database is from a newer CompuFab (version %d, this one knows %d)", v, len(migrations))
+		if _, missing := os.Stat(copied); missing == nil {
+			err = fmt.Errorf("%w; to go back to how it was before the upgrade: cfab server restore --data %s %s", err, dir, copied)
+		}
+		return err
 	}
-	for ; v < len(migrations); v++ {
-		if err := s.tx(func(tx *sql.Tx) error {
-			_, err := tx.Exec(migrations[v] + fmt.Sprintf("PRAGMA user_version = %d;", v+1))
+	if v == len(migrations) {
+		return nil
+	}
+	unlock, err := lockDir(dir) // A server of the older version may still be running.
+	if err != nil {
+		return fmt.Errorf("the database has to be upgraded: %w", err)
+	}
+	defer unlock()
+	if v > 0 && keepCopy {
+		if err := os.Remove(copied + ".new"); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
-		}); err != nil {
-			return fmt.Errorf("upgrading the database to version %d: %w", v+1, err)
+		}
+		if _, err := copyDatabase(filepath.Join(dir, "cfab.db"), copied+".new"); err != nil {
+			return fmt.Errorf("the database has to be upgraded, but could not be copied before: %w", err)
+		}
+		if err := os.Rename(copied+".new", copied); err != nil {
+			return err
 		}
 	}
-	return nil
+	return s.tx(func(tx *sql.Tx) error {
+		for ; v < len(migrations); v++ {
+			if _, err := tx.Exec(migrations[v] + fmt.Sprintf("PRAGMA user_version = %d;", v+1)); err != nil {
+				return fmt.Errorf("upgrading the database to version %d: %w", v+1, err)
+			}
+		}
+		return nil
+	})
 }
 
 func (s *Store) tx(f func(*sql.Tx) error) error {
@@ -460,7 +501,8 @@ type run struct {
 	logsDone      bool
 	outputsDone   bool
 	readyAt       *time.Time
-	port          int // The app's own port on the server, once it has one.
+	port          int  // The app's own port on the server, once it has one.
+	stranger      bool // It is not in the database. See session.stranger.
 
 	workspaceID   string // Set if it has one that lives on one node.
 	workspaceNode string

@@ -1,0 +1,24 @@
+#!/bin/sh
+set -e
+[ "$1" = configure ] || exit 0
+
+getent group cfab >/dev/null || groupadd --system cfab
+getent passwd cfab >/dev/null ||
+	useradd --system --gid cfab --home-dir /var/lib/cfab/server --no-create-home --shell /usr/sbin/nologin cfab
+[ -d /var/lib/cfab ] || install -d -m 755 /var/lib/cfab
+[ -d /var/lib/cfab/server ] || install -d -m 700 -o cfab -g cfab /var/lib/cfab/server
+[ -d /var/lib/cfab/agent ] || install -d -m 700 /var/lib/cfab/agent
+
+if [ -d /run/systemd/system ]; then
+	systemctl daemon-reload
+	for unit in cfab-server cfab-agent; do # Only those that are running.
+		systemctl try-restart $unit || echo "$unit did not start again. This shows why: sudo journalctl -u $unit" >&2
+	done
+fi
+
+if [ -z "$2" ]; then
+	cat <<-END
+		To make this machine the server of a new pool:  sudo cfab server init
+		To add it to a pool that is there already:      sudo cfab agent join SERVER --token TOKEN
+	END
+fi
