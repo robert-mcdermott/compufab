@@ -180,6 +180,9 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 			ErrorLog:  slog.NewLogLogger(s.log.Handler(), slog.LevelDebug),
 		}
 	}
+	if a, ok := l.Addr().(*net.TCPAddr); ok {
+		s.gate.portal = a.Port
+	}
 	routes := s.routes()
 	srv, apps := newServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := s.gate.label(r.Host); ok {

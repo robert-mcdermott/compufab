@@ -198,6 +198,7 @@ func TestApp(t *testing.T) {
 	_, fresh := annTab.open(r.ID, false)
 	for who, b := range map[string]*tab{"bob": bobTab, "admin": adminTab, "thief": thief} {
 		b.want(403, "Open this app from the portal", "GET", origin+"/", "")
+		b.want(403, `<a href="https://`+w.addr+`/#/apps">`, "GET", origin+"/", "")
 		b.want(403, "Open this app from the portal", "GET", origin+"/files/notebook", "", "Sec-Fetch-Mode", "navigate")
 		b.want(403, "already been used", "GET", used, "")
 		b.want(403, "already been used", "GET", fresh, "")
@@ -421,12 +422,32 @@ func TestAppDomain(t *testing.T) {
 	ann.want(200, "home", "GET", origin+"/", "")
 	ann.want(200, "", "GET", origin+"/echo", "", "Service-Worker", "script")
 	bob.want(403, "Open this app", "GET", origin+"/", "")
+	if _, got := bob.do("GET", origin+"/", ""); strings.Contains(got, "<a ") { // It would lead nowhere.
+		t.Error(got)
+	}
 	bob.want(403, "already been used", "GET", ticket, "")
 	ann.want(404, "no app here", "GET", "https://nothing.apps.test/", "")
 	ann.want(200, "ok", "GET", "https://portal.test/healthz", "")
 	c, err := w.srv.serverCert()
 	if err != nil || c.Leaf.VerifyHostname(r.ID+".apps.test") != nil {
 		t.Fatal(err, c.Leaf.DNSNames)
+	}
+}
+
+func TestPortalAddress(t *testing.T) {
+	for _, x := range []struct {
+		g          *gateway
+		host, want string
+	}{
+		{&gateway{portal: 8443}, "fab.example.org:8500", "https://fab.example.org:8443/#/apps"},
+		{&gateway{portal: 443}, "fab.example.org:8500", "https://fab.example.org/#/apps"},
+		{&gateway{portal: 8443}, "[fd00::1]:8500", "https://[fd00::1]:8443/#/apps"},
+		{&gateway{portal: 443}, "[fd00::1]:8500", "https://[fd00::1]/#/apps"},
+		{&gateway{portal: 8443, domain: "apps.example.org"}, "x.apps.example.org:8443", ""},
+	} {
+		if got := x.g.apps(&http.Request{Host: x.host}); got != x.want {
+			t.Errorf("%s: %q", x.host, got)
+		}
 	}
 }
 
