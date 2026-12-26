@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"compufab/internal/api"
 	"compufab/internal/pki"
 	"compufab/internal/tunnel"
 )
@@ -102,6 +103,10 @@ type Server struct {
 	signIns throttle
 	gate    *gateway
 	used    activity
+
+	keep    atomic.Pointer[api.Keep]
+	keeping sync.Mutex    // Held while the rules change or are applied.
+	tidy    chan struct{} // Looks for old files at once.
 }
 
 func loadCA(dir string) (*pki.CA, error) {
@@ -130,7 +135,7 @@ func Open(dir string, o Options) (*Server, error) {
 	}
 	s := &Server{Options: o, dir: dir, store: store, ca: ca, log: o.Log, renewBelow: pki.NodeRenewBelow,
 		lostAfter: cmp.Or(o.LostAfter, 5*time.Minute), began: time.Now(),
-		sessions: map[string]*session{}, gone: map[string]time.Time{}}
+		sessions: map[string]*session{}, gone: map[string]time.Time{}, tidy: make(chan struct{}, 1)}
 	s.MaxOutputs = cmp.Or(s.MaxOutputs, 10<<30)
 	s.signIns = throttle{fails: map[string][]time.Time{}, busy: make(chan struct{}, 2)}
 	s.used.last = map[string]time.Time{}
@@ -138,10 +143,12 @@ func Open(dir string, o Options) (*Server, error) {
 	if s.gate.domain != "" {
 		s.Hosts = append(slices.Clone(s.Hosts), "*."+s.gate.domain)
 	}
-	if err := store.addBuiltIn(); err != nil {
+	keep, err := store.keep()
+	if err := errors.Join(err, store.addBuiltIn()); err != nil {
 		store.db.Close()
 		return nil, err
 	}
+	s.keep.Store(&keep)
 	s.ctx, s.stop = context.WithCancel(context.Background())
 	if o.Cert != "" {
 		if _, err := s.browserCert(); err != nil {
@@ -193,6 +200,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	watching.Go(s.watchNodes)
 	watching.Go(s.watchIdle)
 	watching.Go(s.watchLoad)
+	watching.Go(s.watchOld)
 	watching.Go(s.gate.sweep)
 	defer watching.Wait()
 	notifyReady()

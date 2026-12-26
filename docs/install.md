@@ -216,6 +216,25 @@ sudo systemctl start cfab-server
 What happened after the upgrade is then forgotten, as described [below](#what-a-restored-server-does-not-know). The newer
 database is kept as `replaced.db`.
 
+## Keep the disk from filling up
+
+The server keeps the log of every run and the files it leaves, for good unless you decide otherwise. An administrator sees what
+that takes up, and what is free, under **Storage** in the portal or with:
+
+```bash
+cfab storage
+```
+
+There you can also set after how many days they are deleted. This keeps logs for 90 days and outputs for 30:
+
+```bash
+cfab storage keep --logs 90 --outputs 30
+```
+
+If that deletes something right away, it says what and does nothing, unless you add `--force`. From then on, every run shows
+until when its files are kept, so tell people to download what they need for longer. Workspaces are not affected, and backups
+still have what was deleted after they were made.
+
 ## Back up
 
 ```bash
@@ -271,6 +290,8 @@ It knows the world as it was when the backup was made. So right after restoring 
 - **Runs started since then go on,** but the server does not know them. It never stops them by itself. Administrators see
   each on its machine as "Unknown run", and can end it with `cfab stop`. Its container, `cfab-` and the run's ID, stays
   there with its output until someone deletes it.
+- **Old logs and outputs are deleted here too,** by the rules in the backup, an hour after the server starts. If you want them
+  back, first run `cfab storage keep --logs 0 --outputs 0`.
 - **Workspaces made since then** are still on their machines, but no longer listed.
 - **Machines that joined since then** have to join again. On each, delete `/var/lib/cfab/agent` first.
 

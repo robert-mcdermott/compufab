@@ -161,6 +161,8 @@ func (s *Server) routes() http.Handler {
 		}
 		return send(w, 201, api.JoinToken{Token: s.ca.JoinToken(secret), ExpiresAt: expires.UTC()})
 	})
+	admin("GET /api/v1/storage", s.showStorage)
+	admin("PUT /api/v1/storage/keep", s.changeKeep)
 	admin("GET /api/v1/audit", func(w http.ResponseWriter, r *http.Request, u user) error {
 		before, err := strconv.ParseInt(cmpOr(r.URL.Query().Get("before"), "0"), 10, 64)
 		if err != nil {
@@ -419,6 +421,9 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request, u user) error {
 	x, err := s.runFor(u, r.PathValue("id"))
 	if err != nil {
 		return err
+	}
+	if x.LogDeletedAt != nil {
+		return &api.Error{Status: 410, Message: "the output of this run was deleted because of its age"}
 	}
 	follow := r.URL.Query().Get("follow") == "1"
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")

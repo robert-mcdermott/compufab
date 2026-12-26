@@ -71,8 +71,8 @@ func Backup(ctx context.Context, dir string, w io.Writer, version string, output
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	// The database goes first. All files that it speaks of exist by then, and
-	// are only ever added to.
+	// The database goes first. All files that it speaks of exist by then. Only
+	// what is too old to keep may be deleted before it is copied.
 	at, db := time.Now().UTC(), filepath.Join(tmp, "cfab.db")
 	v, err := copyDatabase(filepath.Join(dir, "cfab.db"), db)
 	if err != nil {

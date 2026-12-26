@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"path"
 	"reflect"
@@ -26,10 +27,42 @@ type Verdict struct {
 
 // Outputs describes the files a run left behind.
 type Outputs struct {
-	State string `json:"state"` // "pending" until they have been copied, then "ready".
-	Files int    `json:"files"`
-	Size  Bytes  `json:"size"`
-	Note  string `json:"note,omitempty"`
+	State     string     `json:"state"` // "pending" until they have been copied, then "ready", and in the end maybe "deleted".
+	Files     int        `json:"files"`
+	Size      Bytes      `json:"size"`
+	Note      string     `json:"note,omitempty"`
+	Until     *time.Time `json:"until,omitempty"` // When they will be deleted, if ever.
+	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+}
+
+// Keep is how many days after a run logs and outputs are deleted. 0 means that
+// they stay for good.
+type Keep struct {
+	LogDays    int `json:"log_days"`
+	OutputDays int `json:"output_days"`
+}
+
+func (k Keep) String() string {
+	return "logs " + KeptFor(k.LogDays) + ", outputs " + KeptFor(k.OutputDays)
+}
+
+// KeptFor says for how long something is kept.
+func KeptFor(days int) string {
+	switch days {
+	case 0:
+		return "for good"
+	case 1:
+		return "for 1 day"
+	}
+	return fmt.Sprintf("for %d days", days)
+}
+
+// Storage is what runs have left on the server.
+type Storage struct {
+	Keep    Keep   `json:"keep"`
+	Logs    Bytes  `json:"logs"`
+	Outputs Bytes  `json:"outputs"`
+	Free    *Bytes `json:"free,omitempty"` // On the same disk, if known.
 }
 
 // OutputFile is one file among a run's outputs.

@@ -102,6 +102,11 @@ CREATE TABLE load (
 CREATE INDEX runs_started ON runs(started_at);
 CREATE INDEX runs_finished ON runs(finished_at);
 CREATE INDEX audit_at ON audit(at);
+`, `
+CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+ALTER TABLE runs ADD COLUMN saved_at INTEGER;
+ALTER TABLE runs ADD COLUMN log_deleted_at INTEGER;
+ALTER TABLE runs ADD COLUMN outputs_deleted_at INTEGER;
 `}
 
 // Runs that have not ended, and those that also hold capacity on a node. A
@@ -501,8 +506,10 @@ type run struct {
 	logsDone      bool
 	outputsDone   bool
 	readyAt       *time.Time
-	port          int  // The app's own port on the server, once it has one.
-	stranger      bool // It is not in the database. See session.stranger.
+	savedAt       *time.Time // When the last of its log and outputs arrived. Older runs may lack it.
+	outputsGone   *time.Time // When its outputs were deleted.
+	port          int        // The app's own port on the server, once it has one.
+	stranger      bool       // It is not in the database. See session.stranger.
 
 	workspaceID   string // Set if it has one that lives on one node.
 	workspaceNode string
@@ -518,7 +525,7 @@ const runQuery = `SELECT r.seq, r.id, p.name, u.name, r.spec, r.state, r.reason,
 	r.attempt, r.losses, r.outputs, r.outputs_done,
 	coalesce(r.node_id, ''), coalesce(n.name, ''), r.exit_code, r.created_at, r.assigned_at, r.started_at, r.finished_at,
 	r.ready_at, coalesce(r.locked_by, ''), r.stop_reason, coalesce(r.app_port, 0), coalesce(w.id, ''), coalesce(w.node_id, ''), u.identity,
-	r.gpus, r.gpu_use
+	r.gpus, r.gpu_use, r.saved_at, r.log_deleted_at, r.outputs_deleted_at
 	FROM runs r JOIN projects p ON p.id = r.project_id JOIN users u ON u.id = r.user_id LEFT JOIN nodes n ON n.id = r.node_id
 	LEFT JOIN workspaces w ON w.id = r.workspace_id `
 
@@ -533,12 +540,12 @@ func (s *Store) runs(where string, args ...any) ([]run, error) {
 		var r run
 		var spec string
 		var outputs, identity, gpus, gpuUse sql.NullString
-		var code, created, assigned, started, finished, ready sql.NullInt64
+		var code, created, assigned, started, finished, ready, saved, logGone, outputsGone sql.NullInt64
 		if err := rows.Scan(&r.seq, &r.ID, &r.Project, &r.User, &spec, &r.State, &r.Reason, &r.stopRequested, &r.logsDone,
 			&r.Attempt, &r.losses, &outputs, &r.outputsDone,
 			&r.nodeID, &r.Node, &code, &created, &assigned, &started, &finished,
 			&ready, &r.LockedBy, &r.stopReason, &r.port, &r.workspaceID, &r.workspaceNode, &identity,
-			&gpus, &gpuUse); err != nil {
+			&gpus, &gpuUse, &saved, &logGone, &outputsGone); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(spec), &r.Spec); err != nil {
@@ -560,6 +567,7 @@ func (s *Store) runs(where string, args ...any) ([]run, error) {
 		}
 		r.CreatedAt = *fromMillis(created)
 		r.AssignedAt, r.StartedAt, r.FinishedAt, r.readyAt = fromMillis(assigned), fromMillis(started), fromMillis(finished), fromMillis(ready)
+		r.savedAt, r.LogDeletedAt, r.outputsGone = fromMillis(saved), fromMillis(logGone), fromMillis(outputsGone)
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -736,11 +744,11 @@ func (s *Store) outputsDone(id string, o *api.Outputs) error {
 		}
 		data = string(b)
 	}
-	_, err := s.db.Exec(`UPDATE runs SET outputs_done = 1, outputs = ? WHERE id = ?`, data, id)
+	_, err := s.db.Exec(`UPDATE runs SET outputs_done = 1, outputs = ?, saved_at = ? WHERE id = ?`, data, millis(time.Now()), id)
 	return err
 }
 
 func (s *Store) logsDone(id string) error {
-	_, err := s.db.Exec(`UPDATE runs SET logs_done = 1 WHERE id = ?`, id)
+	_, err := s.db.Exec(`UPDATE runs SET logs_done = 1, saved_at = ? WHERE id = ?`, millis(time.Now()), id)
 	return err
 }

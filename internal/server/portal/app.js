@@ -4,7 +4,7 @@ import { dashboardPage } from './dashboard.js';
 import { machinePage } from './machines.js';
 import { appsPage, launchPage, templatePage, stopsSoon } from './apps.js';
 import { runsPage, runPage, newRunPage } from './runs.js';
-import { projectsPage, peoplePage, auditPage, accountPage, passwordForm } from './admin.js';
+import { projectsPage, peoplePage, storagePage, auditPage, accountPage, passwordForm } from './admin.js';
 
 const top = document.getElementById('top'), main = document.getElementById('main'), notices = document.getElementById('notices');
 let user = null, leave = new AbortController();
@@ -13,7 +13,7 @@ let watching = null; // Whose apps the notices are about, and how to stop that.
 // A third entry limits who finds a page in the navigation, or who may see it.
 const pages = {
   '': ['Dashboard', dashboardPage], apps: ['Apps', appsPage], runs: ['Runs', runsPage], projects: ['Projects', projectsPage],
-  people: ['People', peoplePage, 'admin'], audit: ['Audit log', auditPage, 'admin'],
+  people: ['People', peoplePage, 'admin'], storage: ['Storage', storagePage, 'admin'], audit: ['Audit log', auditPage, 'admin'],
   account: ['Account', accountPage, 'hidden'], new: ['New run', newRunPage, 'hidden'],
   machines: ['Machine', machinePage, 'hidden'], launch: ['Launch', launchPage, 'hidden'], template: ['App', templatePage, 'hidden'],
 };

@@ -77,6 +77,8 @@ func (a *app) outputs(ctx context.Context, args []string) error {
 			return errors.New("this run left no files in its outputs directory")
 		case r.Outputs.State == "pending" && r.Outputs.Note != "":
 			return errors.New("the files are not here yet: " + r.Outputs.Note)
+		case r.Outputs.DeletedAt != nil:
+			return fmt.Errorf("the files were deleted on %s because of their age", r.Outputs.DeletedAt.Local().Format(time.DateOnly))
 		}
 		if r.Outputs.State == "ready" {
 			if r.Outputs.Note != "" {
@@ -510,6 +512,75 @@ func (a *app) projectsMember(ctx context.Context, what string, args []string) er
 	}
 	method := map[string]string{"join": "PUT", "leave": "DELETE"}[what]
 	return c.call(ctx, method, "/projects/"+url.PathEscape(pos[0])+"/members/"+url.PathEscape(pos[1]), nil, nil)
+}
+
+// storage shows what runs have left on the server, and how long it stays.
+func (a *app) storage(ctx context.Context, args []string) error {
+	if _, err := parse(a.flags("storage", ""), args, 0); err != nil {
+		return err
+	}
+	c, err := savedClient()
+	if err != nil {
+		return err
+	}
+	var s api.Storage
+	if err := c.call(ctx, "GET", "/storage", nil, &s); err != nil {
+		return err
+	}
+	if err := a.table("WHAT\tSIZE\tKEPT", func(row func(...any)) {
+		row("logs", s.Logs.Human(), api.KeptFor(s.Keep.LogDays))
+		row("outputs", s.Outputs.Human(), api.KeptFor(s.Keep.OutputDays))
+	}); err != nil {
+		return err
+	}
+	if s.Free != nil {
+		fmt.Fprintf(a.out, "\n%s of the server's disk is free.\n", s.Free.Human())
+	}
+	return nil
+}
+
+func (a *app) storageKeep(ctx context.Context, args []string) error {
+	fs := a.flags("storage keep", "[options]")
+	var want api.Keep
+	fs.IntVar(&want.LogDays, "logs", 0, "delete logs after this many `days`; 0 keeps them for good")
+	fs.IntVar(&want.OutputDays, "outputs", 0, "delete outputs after this many `days`; 0 keeps them for good")
+	force := fs.Bool("force", false, "also if that deletes something right away")
+	if _, err := parse(fs, args, 0); err != nil {
+		return err
+	}
+	c, err := savedClient()
+	if err != nil {
+		return err
+	}
+	var s api.Storage
+	if err := c.call(ctx, "GET", "/storage", nil, &s); err != nil {
+		return err
+	}
+	keep, some := s.Keep, false
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "logs":
+			keep.LogDays, some = want.LogDays, true
+		case "outputs":
+			keep.OutputDays, some = want.OutputDays, true
+		}
+	})
+	if !some {
+		fs.Usage()
+		return errors.New("say how long to keep logs, outputs or both")
+	}
+	path := "/storage/keep"
+	if *force {
+		path += "?force=1"
+	}
+	err = c.call(ctx, "PUT", path, keep, nil)
+	if e := new(api.Error); errors.As(err, &e) && e.Status == 409 {
+		return fmt.Errorf("%w. To do it anyway, add --force", err)
+	} else if err != nil {
+		return err
+	}
+	fmt.Fprintf(a.out, "Logs are kept %s, outputs %s.\n", api.KeptFor(keep.LogDays), api.KeptFor(keep.OutputDays))
+	return nil
 }
 
 func (a *app) audit(ctx context.Context, args []string) error {

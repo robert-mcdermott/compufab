@@ -1,5 +1,5 @@
 // Runs: the list, one run, and starting a new one.
-import { h, api, path, bytes, size, cpus, gpus, kind, needs, count, sentence, duration, state, ago, since, moment, final, title, button, ask, table, live, field, form, gpuFields, whole } from './lib.js';
+import { h, api, path, bytes, size, cpus, gpus, kind, needs, count, sentence, duration, state, ago, since, moment, day, final, title, button, ask, table, live, field, form, gpuFields, whole } from './lib.js';
 import { appState, openButton, stopButton, stopsSoon, variables, workspaceField } from './apps.js';
 
 export function runsTable(runs, { admin, empty }) {
@@ -91,6 +91,7 @@ function facts(r) {
     [final(r.state) ? 'Took' : 'Running for']: took(r),
     'Time limit': s.time_limit,
     'Stops when unused for': s.app && (s.app.idle_after || 'Never'),
+    'Output kept until': r.log_until && day(r.log_until),
     'If its machine is lost': s.on_node_loss === 'rerun' ? 'Start again on another' : 'Wait for it to come back',
   };
   const whole = { Image: s.image.length > 28, Command: (s.command || []).join(' ').length > 40 };
@@ -119,7 +120,8 @@ export function runPage({ signal, user, args: [id] }) {
   let listed = false;
   const top = live(signal, (o) => api('GET', path('runs', id), null, o), (r) => {
     document.title = `${title(r)} – CompuFab`;
-    if (!rest.hasChildNodes()) rest.append(log(id, signal));
+    if (!rest.hasChildNodes()) rest.append(r.log_deleted_at ? gone('Output', 'Deleted on ', r.log_deleted_at, ' because of its age.') : log(id, signal));
+    if (r.outputs?.state === 'deleted') files.replaceChildren(...gone('Files', `${count(r.outputs.files, 'file')}, ${size(r.outputs.size)}. Deleted on `, r.outputs.deleted_at, ' because of their age.').childNodes);
     if (r.outputs?.state === 'ready' && !listed) {
       listed = true;
       outputs(r, signal).then((x) => files.replaceChildren(...x), () => (listed = false));
@@ -138,6 +140,9 @@ export function runPage({ signal, user, args: [id] }) {
   return [top, files, rest];
 }
 
+// gone stands where something was before the rules for old files deleted it.
+const gone = (what, before, at, after) => h('section', {}, h('div', { class: 'title' }, h('h2', {}, what)), h('p', { class: 'hint' }, before, day(at), after));
+
 async function outputs(r, signal) {
   if (!r.outputs.files && !r.outputs.note) return [];
   const base = '/api/v1' + path('runs', r.id);
@@ -145,6 +150,7 @@ async function outputs(r, signal) {
   return [
     h('div', { class: 'title' }, h('h2', {}, 'Files'), list.files.length > 0 && h('a', { class: 'button', href: base + '/outputs.tar', download: `${r.id}.tar` }, `Download all (${size(r.outputs.size)})`)),
     r.outputs.note && h('p', { class: 'hint' }, sentence(r.outputs.note) + '.'),
+    r.outputs.until && h('p', { class: 'hint' }, 'Kept until ', day(r.outputs.until), '.'),
     list.files.length > 0 && table(['File', 'Size', 'Changed'], list.files.map((f) => [
       h('a', { href: `${base}/outputs/${f.path.split('/').map(encodeURIComponent).join('/')}`, download: f.path.split('/').pop() }, f.path), size(f.size), moment(f.modified)]), { label: 'Files' }),
     list.truncated && h('p', { class: 'hint' }, `Only the first ${list.files.length} of ${count(r.outputs.files, 'file')} are listed. The download has all of them.`),

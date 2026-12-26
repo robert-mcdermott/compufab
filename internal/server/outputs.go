@@ -115,6 +115,9 @@ func (s *Server) openOutputs(u user, id string) (*os.File, error) {
 	if !x.State.Final() || !x.outputsDone {
 		return nil, &api.Error{Status: 409, Message: "the outputs are not ready yet"}
 	}
+	if x.outputsGone != nil {
+		return nil, &api.Error{Status: 410, Message: "the files of this run were deleted because of their age"}
+	}
 	f, err := os.Open(s.outputsPath(x.ID))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, &api.Error{Status: 404, Message: "this run left no outputs"}

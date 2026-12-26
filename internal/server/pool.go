@@ -295,6 +295,16 @@ func (s *Server) view(x run) api.Run {
 			if !s.online(x.nodeID) {
 				x.Outputs.Note = "its node is not connected"
 			}
+			break
+		}
+		keep, since := s.keep.Load(), cmp.Or(x.savedAt, x.FinishedAt)
+		if x.LogDeletedAt == nil && x.logsDone && x.Attempt > 0 {
+			x.LogUntil = deadline(since, keep.LogDays)
+		}
+		if o := x.Outputs; o != nil && x.outputsGone != nil {
+			o.State, o.DeletedAt = "deleted", x.outputsGone
+		} else if o != nil && o.Files > 0 {
+			o.Until = deadline(since, keep.OutputDays)
 		}
 	default:
 		if y := s.session(x.nodeID); y != nil {
