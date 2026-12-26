@@ -135,6 +135,20 @@ await step('the model makes a run wait, and then starts it', async () => {
   if (!(await page.run(`document.querySelector('#told').textContent`)).includes('waits')) return false;
   await page.until(`document.querySelector('#told').textContent.startsWith('There is room now')`);
 });
+await step('the model shows by itself what happens, until someone uses it', async () => {
+  await opened('index.html', 'no-preference');
+  await page.until(`document.querySelector('#told').textContent.startsWith('Your ')`);
+});
+await step('the owner of a machine gets the right command, by keyboard', async () => {
+  await opened('index.html', 'reduce');
+  const command = `document.querySelector('#offer code').textContent`, kept = `document.querySelectorAll('#offer .ticks .kept').length`;
+  await page.run(`document.querySelector('#offer-cpus').focus()`);
+  await page.key('ArrowRight');
+  if ((await page.run(command)) !== 'sudo cfab agent offer --cpus 9 --memory 32GiB --gpu none' || (await page.run(kept)) !== 3) return false;
+  await page.run(`(() => { const e = document.querySelector('#offer-cpus'); e.value = 0; e.dispatchEvent(new Event('input')); })()`);
+  await page.click('#offer-gpu');
+  return page.run(`${command} === 'sudo cfab agent offer --cpus 1 --memory 32GiB --gpu all'`);
+});
 await step('a page that does not exist says so', async () => {
   await opened('nothing/here.html');
   return page.run(`document.querySelector('h1').textContent.includes('does not exist') && getComputedStyle(document.querySelector('.top')).position === 'sticky'`);

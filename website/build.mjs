@@ -3,10 +3,12 @@
 //   node website/build.mjs           needs only Node 22
 //   node website/build.mjs --serve   also shows it at http://localhost:4173
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
-import { escape, markdown } from './markdown.mjs';
+import { escape, markdown, whole } from './markdown.mjs';
+import { blocks } from './blocks.mjs';
 import { menu } from './menu.mjs';
 import { scenes } from './scenes.mjs';
 
@@ -42,7 +44,7 @@ const order = Object.keys(titles);
 const file = (id) => (id === 'changes' ? 'CHANGELOG.md' : `docs/${id}.md`);
 
 const version = createHash('sha256');
-for (const f of ['style.css', 'site.js', 'pool.js']) { cpSync(join(here, f), join(out, f)); version.update(read(f)); }
+for (const f of ['style.css', 'site.js', 'pool.js', 'offer.js']) { cpSync(join(here, f), join(out, f)); version.update(read(f)); }
 const stamp = version.digest('hex').slice(0, 8);
 const favicon = join(root, 'internal/server/portal/favicon.svg');
 cpSync(favicon, join(out, 'favicon.svg'));
@@ -52,11 +54,12 @@ const layout = read('layout.html');
 const fill = (template, values) => template.replace(/\{\{#(\w+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (_, k, inner) => (values[k] ? inner : ''))
   .replace(/\{\{(\w+)\}\}/g, (all, k) => { if (!(k in values)) problems.push(`the layout wants ${k}`); return values[k] ?? ''; });
 const known = new Set();
+const maps = menu.map(([group, pages]) => `<nav aria-label="${group}"><h2>${group}</h2><ul>${pages.map(([id, name]) => `<li><a href="${id}.html">${escape(name)}</a></li>`).join('')}</ul></nav>`).join('');
 function page(name, values) {
   known.add(name);
   const title = values.title ? `${values.title} – CompuFab` : 'CompuFab: many machines, one computer';
   const at = (here) => (values.at === here ? ' aria-current="page"' : '');
-  writeFileSync(join(out, name), fill(layout, { repo, stamp, docs: '', home: '', ...values, title: escape(title), description: escape(values.description), kind: values.docs ? 'article' : 'website',
+  writeFileSync(join(out, name), fill(layout, { repo, stamp, maps, docs: '', home: '', ...values, title: escape(title), description: escape(values.description), kind: values.docs ? 'article' : 'website',
     canonical: address + (name === 'index.html' ? '' : name), preview: address + 'preview.png', inHome: at('home'), inGallery: at('gallery'), inGuides: at('guides') }));
 }
 
@@ -100,9 +103,25 @@ for (const [group, pages] of menu) {
 for (const [from, to, hash] of wanted) if (!anchors[to].has(hash)) problems.push(`${from} links to ${to}#${hash}, which does not exist`);
 writeFileSync(join(out, 'search.json'), JSON.stringify(search));
 
+// news is what the latest release brings: the first section of the changelog
+// that has a tag, or simply the first where the tags are not known.
+function news() {
+  let tags = [];
+  try { tags = execFileSync('git', ['tag', '--list', 'v*'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean); } catch { /* Not a checkout. */ }
+  const sections = readFileSync(join(root, 'CHANGELOG.md'), 'utf8').split(/^## /m).slice(1).map((s) => ({ version: s.split('\n')[0].trim(), items: [...s.matchAll(/^- \*\*(.+?)[.,]?\*\*/gm)].map((m) => m[1]) }));
+  const { version, items } = sections.find((s) => tags.includes(`v${s.version}`)) || sections[0], id = version.replaceAll('.', '');
+  if (!anchors.changes.has(id)) problems.push(`the release notes have no section ${version}`);
+  return `<aside class="news" aria-label="Latest release"><div class="wrap"><p><strong>Version ${escape(version)} is out.</strong> ${items.slice(0, 3).map(escape).join('. ')}.</p><p><a href="changes.html#${id}">What is new</a><a href="roadmap.html">What comes next</a></p></div></aside>`;
+}
+
+// banner is the colored head of a page that is not a guide.
+const banner = (title, lead, seed) => `<div class="banner"><div class="wrap"><h1>${title}</h1><p class="lead">${lead}</p></div>${blocks(seed, { chances: [0.92, 0.6, 0.3] })}</div>`;
+
 // The pages that are not guides.
 const parts = {
   repo,
+  news: news(),
+  blocks: (seed) => blocks(Number(seed)),
   shot: (name, eager) => shot(name, scenes[name].alt, { eager }),
   figure: (name, eager) => figure(name, scenes[name].alt, '', { eager }),
 };
@@ -110,18 +129,19 @@ const own = (name) => read(name).replace(/\{\{(\w+)(?: ([\w-]+))?( eager)?\}\}/g
   if (!(what in parts)) problems.push(`nothing is called ${all}`);
   return typeof parts[what] === 'function' ? parts[what](name, Boolean(eager)) : parts[what];
 });
-page('index.html', { title: '', description: 'CompuFab pools the CPUs, memory and GPUs of the computers you already have. People open notebooks and run jobs from one portal. Open source.', at: 'home', home: 'home', main: own('home.html') });
+page('index.html', { title: '', description: 'CompuFab pools the CPUs, memory and GPUs of the computers you already have. People open notebooks and run jobs from one portal. Open source.', at: 'home', home: 'home', main: own('home.html').replace(/(<div class="code shell"><pre[^>]*><code>)([^<]*)/g, (_, before, code) => before + whole(code)) });
 
 const kinds = [...new Set(Object.values(scenes).map((s) => s.kind))];
 page('gallery.html', {
   title: 'Screenshots', description: 'Every part of the CompuFab portal in pictures.', at: 'gallery',
-  main: `<div class="wrap page"><h1>Screenshots</h1><p class="lead">All of them show the real portal. The people, machines and jobs in it are invented. Select one to enlarge it.</p>
+  main: `${banner('Screenshots', 'All of them show the real portal. The people, machines and jobs in it are invented. Select one to enlarge it.', 5)}<div class="wrap page">
 <div class="filters" role="group" aria-label="Show" hidden><button type="button" aria-pressed="true" data-kind="">All</button>${['Work', 'Pool', 'Administration'].filter((k) => kinds.includes(k)).map((k) => `<button type="button" aria-pressed="false" data-kind="${k}">${{ Work: 'Your work', Pool: 'The pool' }[k] || k}</button>`).join('')}</div>
 <div class="tiles">${Object.entries(scenes).sort(([, a], [, b]) => (a.mobile ? 1 : 0) - (b.mobile ? 1 : 0)).map(([name, s]) => `<article class="tile" data-kind="${s.kind}">${figure(name, s.alt, '')}<h2><a href="${s.guide}.html">${escape(s.title)}</a></h2><p>${escape(s.says)}</p></article>`).join('')}</div></div>`,
 });
+const shelves = { Start: 'What it is, and a first look.', 'Use a pool': 'For everyone who has an account.', 'Run a pool': 'For whoever takes care of one.', Reference: 'To look things up.' };
 page('guides.html', {
   title: 'Guides', description: 'Guides for people who use a CompuFab pool and for whoever takes care of one.', at: 'guides',
-  main: `<div class="wrap page"><h1>Guides</h1><p class="lead">New here? The <a href="quick-start.html">quick start</a> takes about ten minutes, and one Linux machine.</p>${menu.map(([g, ps]) => `<section class="shelf"><h2>${g}</h2><ul>${ps.map(([id, t, about]) => `<li><a href="${id}.html">${escape(t)}</a><p>${escape(about)}</p></li>`).join('')}</ul></section>`).join('')}</div>`,
+  main: `${banner('Guides', 'New here? The <a href="quick-start.html">quick start</a> takes about ten minutes, and one Linux machine.', 11)}<div class="wrap page">${menu.map(([g, ps]) => `<section class="shelf"><div><h2>${g}</h2><p>${escape(shelves[g])}</p></div><ul>${ps.map(([id, t, about]) => `<li><a href="${id}.html"><b>${escape(t)}</b><span>${escape(about)}</span></a></li>`).join('')}</ul></section>`).join('')}</div>`,
 });
 page('404.html', { title: 'Not found', description: 'This page does not exist.', at: '', main: '<div class="wrap page"><h1>This page does not exist</h1><p class="lead"><a href="/compufab/guides.html">See all guides</a></p></div>' });
 // It is shown at any address, so it cannot find its files next to itself.

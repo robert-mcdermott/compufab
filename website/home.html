@@ -2,11 +2,11 @@
 <div class="say">
 <h1>Many machines. One&nbsp;computer.</h1>
 <p>CompuFab pools the CPUs, memory and GPUs of the computers you already have. People open notebooks and run jobs from one portal, and nobody has to ask which machine is free.</p>
-<div class="go"><a class="button" href="quick-start.html">Try it on one machine</a><a class="quiet" href="#portal">See the portal</a></div>
+<div class="go"><a class="button" href="quick-start.html">Try it on one machine</a><a class="button second" href="#portal">See the portal</a></div>
 <p class="fine">Open source, for Linux machines with Docker or Podman. In early development.</p>
 </div>
 <div class="model" id="model">
-<div class="rows" role="img" aria-label="Four machines. Each square is a CPU, and each circle a GPU.">
+<div class="rows" role="img" aria-label="Four machines. Each square is a CPU, the bar below is memory, and each circle is a GPU.">
 <noscript><p>With JavaScript, a small model of the scheduler runs here.</p></noscript>
 </div>
 <p class="told" id="told">Start something, and see which machine gets it.</p>
@@ -16,14 +16,36 @@
 <button type="button" data-ask="training">Train on 2 GPUs</button>
 <button type="button" class="hold" id="hold">Pause</button>
 </div>
-<p class="key"><span class="yours">Yours</span><span class="others">Other people’s</span><span class="free">Free</span><span class="kept">Kept by its owner</span></p>
+<p class="key"><span class="strong">Yours</span><span class="light">Other people’s</span><span class="free">Free</span><span class="kept">Kept by its owner</span></p>
 </div>
-</div></section>
+</div>
+{{blocks 7}}
+</section>
+{{news}}
 
 <section class="wrap portal" id="portal">
 <div class="lede"><h2>Everything the pool has, on one page</h2>
-<p>The dashboard says in one sentence what is free. Each tick is a CPU, and your own runs stand out. If a run has to wait, its page says for what, machine by machine.</p></div>
+<p>The dashboard says in one sentence what is free. If a run has to wait, its page says for what, machine by machine.</p></div>
 {{figure dashboard eager}}
+<ul class="colors">
+<li class="cpus"><strong>Blue is CPUs.</strong> One tick for each.</li>
+<li class="memory"><strong>Teal is memory.</strong> One bar, divided by run.</li>
+<li class="gpus"><strong>Orange is GPUs,</strong> with how busy each one is.</li>
+<li class="both"><strong>Strong is yours.</strong> Light is other people’s.</li>
+</ul>
+</section>
+
+<section class="wrap change">
+<h2>What changes when they are a pool</h2>
+<table>
+<thead><tr><th scope="col">Machines on their own</th><th scope="col">With CompuFab</th></tr></thead>
+<tbody>
+<tr><td>To find a free GPU, you ask around or log in to one machine after the other.</td><td>You say what you need. It finds the machine, or tells you what it is waiting for.</td></tr>
+<tr><td>Two people start on the same GPU, and both run out of memory.</td><td>Whoever has a GPU has it alone, until the work ends.</td></tr>
+<tr><td>Every machine has its own accounts, and results are spread over all of them.</td><td>One account. Results are in the portal, whichever machine did the work.</td></tr>
+<tr><td>A good workstation sits idle all night, because lending it is a bother.</td><td>Its owner offers a part of it, and takes it back with one command.</td></tr>
+</tbody>
+</table>
 </section>
 
 <section class="tour"><div class="wrap">
@@ -45,6 +67,26 @@
 <p class="more"><a href="notebooks.html">The guide for people who use a pool</a></p>
 </div></section>
 
+<section class="turns"><div class="wrap">
+<div class="lede"><h2>Large jobs get their turn too</h2>
+<p>On a busy pool, small jobs would slip into every gap, and a large one would wait forever. So the first in line gets a machine kept for it, and only work that does not delay it may use the gap.</p></div>
+<div class="plan" role="img" aria-label="The work on one machine over time. Two jobs of other people end one after the other. The room they leave is kept for your training on two GPUs, which starts when all of it is free. A short job with a time limit fits in before that.">
+<span class="when ask">You ask for 2 GPUs</span><span class="when go">Your training starts</span>
+<span class="run gpus a">Lena’s job, 1 GPU</span>
+<span class="run cpus b">Jonas’s job</span>
+<span class="run cpus c">Priya’s job</span>
+<span class="run cpus mine d">A short job</span>
+<span class="gap e">Kept for you</span>
+<span class="run gpus mine g"><b>Your training</b><small>Both GPUs, 8&nbsp;CPUs</small></span>
+</div>
+<div class="points">
+<p><strong>You see why it waits.</strong> The page of a waiting job names what is missing and, where that is known, when it starts at the latest.</p>
+<p><strong>Short jobs start sooner.</strong> Give a job a time limit, and it can use a gap that would otherwise stay empty.</p>
+<p><strong>Nobody takes it all.</strong> On a full pool, the project that uses the least goes first, and within it the person who uses the least.</p>
+</div>
+<p class="more"><a href="jobs.html#when-it-has-to-wait">What to do when a job waits</a></p>
+</div></section>
+
 <section class="owners"><div class="wrap">
 <div><h2>Lend a machine, and keep it yours</h2>
 <p>The owner of each machine decides what the pool may use, on the machine itself. The pool never gets more, whatever people ask for.</p>
@@ -54,25 +96,31 @@
 <li><strong>Open nothing.</strong> The agent connects out to the server. The machine needs no open port, and works behind a router.</li>
 </ul>
 <p class="more"><a href="machines.html">What owners can set</a></p></div>
-<div class="terminal"><pre tabindex="0"><code><b>sudo cfab agent offer --cpus 8 --memory 32GiB --gpu none</b>
-CPUs:    8
-Memory:  32 GiB
-Disk:    most of what is free
-GPUs:    none
-Shares:  none
-Images:  any
-State:   taking work
-
-<b>sudo cfab agent pause --evict</b>
-Paused. Running work is being stopped, which may take a few seconds.</code></pre></div>
+<div class="model offer" id="offer">
+<div class="about"><h3>How much of yours would you lend?</h3><p>A workstation with 12 CPUs, 64 GiB of memory and one GPU</p></div>
+<div class="set cpus"><label for="offer-cpus">CPUs</label><output for="offer-cpus">8 of 12</output>
+<div class="slide"><div class="ticks" aria-hidden="true"><i class="yours"></i><i class="yours"></i><i class="yours"></i><i class="yours"></i><i class="yours"></i><i class="yours"></i><i class="yours"></i><i class="yours"></i><i class="kept"></i><i class="kept"></i><i class="kept"></i><i class="kept"></i></div><input type="range" id="offer-cpus" name="cpus" min="0" max="12" value="8" aria-label="CPUs to lend" disabled></div></div>
+<div class="set memory"><label for="offer-memory">Memory</label><output for="offer-memory">32 of 64 GiB</output>
+<div class="slide"><div class="stripe" aria-hidden="true"><i class="yours" style="flex-grow:32"></i><i class="kept" style="flex-grow:32"></i></div><input type="range" id="offer-memory" name="memory" min="0" max="64" step="4" value="32" aria-label="Memory to lend, in GiB" disabled></div></div>
+<div class="set gpus"><label for="offer-gpu"><input type="checkbox" id="offer-gpu" name="gpu" aria-label="Lend the GPU too" disabled>Lend the GPU too</label><div class="gpus" aria-hidden="true"><i class="kept"></i></div></div>
+<p class="told" role="status">The pool may use 8 CPUs and 32 GiB. You keep 4 CPUs, 32 GiB and the GPU for yourself.</p>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab agent offer --cpus 8 --memory 32GiB --gpu none</code></pre></div>
+<p class="or">And when you need all of it, right now:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab agent pause --evict</code></pre></div>
+</div>
 </div></section>
 
 <section class="wrap care">
 <div class="lede"><h2>One person can look after it</h2>
 <p>There is no cluster and no separate database. The server, the agent and the command line are one program. One command installs it, one updates it while jobs go on, and one makes a backup.</p></div>
+<div class="feature"><div><h3>See what is really used</h3>
+<p>Asking for a GPU is not the same as using it. The Load view shows both, for each machine and over the last 24 hours, and says so first if a GPU is reserved but idle.</p>
+<p>Prometheus and similar systems can collect the same numbers.</p>
+<p class="more"><a href="monitoring.html">Monitoring</a></p></div>{{figure load}}</div>
+<div class="feature flip"><div><h3>Set limits where you need them</h3>
+<p>Group people in projects, and say how many CPUs, how much memory and how many GPUs each may use at once. Without limits, turns are fair anyway.</p>
+<p class="more"><a href="people.html#projects-and-limits">Projects and limits</a></p></div>{{figure projects}}</div>
 <div class="pairs">
-<article>{{figure load}}<h3><a href="monitoring.html">See what is really used</a></h3><p>A GPU that is reserved all day and never busy is easy to spot. Prometheus can collect the same numbers.</p></article>
-<article>{{figure projects}}<h3><a href="people.html#projects-and-limits">Share it fairly</a></h3><p>When the pool is full, whoever uses the least goes first. Projects can have limits.</p></article>
 <article>{{figure people}}<h3><a href="people.html">Invite people with a link</a></h3><p>No email server and no directory needed. Microsoft Entra ID and other providers are optional.</p></article>
 <article>{{figure template}}<h3><a href="catalog.html">Add your own apps</a></h3><p>Anything in a container that serves a web page can be in the catalog, without a login of its own.</p></article>
 </div>
@@ -89,9 +137,9 @@ Paused. Running work is being stopped, which may take a few seconds.</code></pre
 <g class="core"><rect x="390" y="20" width="290" height="290" rx="16"/><text x="418" y="62" class="name">CompuFab server</text>
 <g class="cell"><rect x="418" y="84" width="234" height="44" rx="8"/><rect x="418" y="138" width="234" height="44" rx="8"/><rect x="418" y="192" width="234" height="44" rx="8"/><rect x="418" y="246" width="234" height="44" rx="8"/>
 <text x="434" y="111">Portal and accounts</text><text x="434" y="165">Queue and scheduler</text><text x="434" y="219">Gateway to apps</text><text x="434" y="273">Logs and results</text></g></g>
-<g class="box"><rect x="849" y="20" width="250" height="84" rx="12"/><text x="872" y="55" class="name">GPU server</text><text x="872" y="80">Agent, Docker, 3 runs</text>
-<rect x="849" y="123" width="250" height="84" rx="12"/><text x="872" y="158" class="name">Workstation</text><text x="872" y="183">Agent, Podman, 1 run</text>
-<rect x="849" y="226" width="250" height="84" rx="12"/><text x="872" y="261" class="name">An older machine</text><text x="872" y="286">Agent, Docker, 2 runs</text></g>
+<g class="box"><rect x="849" y="20" width="250" height="84" rx="12"/><text x="872" y="55" class="name">GPU server</text><g class="chips"><rect class="cpu" x="872" y="72" width="14" height="16" rx="3"/><rect class="cpu" x="889" y="72" width="14" height="16" rx="3"/><rect class="cpu" x="906" y="72" width="14" height="16" rx="3"/><rect class="cpu" x="923" y="72" width="14" height="16" rx="3"/><rect class="cpu-soft" x="940" y="72" width="14" height="16" rx="3"/><rect class="cpu-soft" x="957" y="72" width="14" height="16" rx="3"/><rect class="cpu-soft" x="974" y="72" width="14" height="16" rx="3"/><rect class="free" x="991" y="72" width="14" height="16" rx="3"/><rect class="free" x="1008" y="72" width="14" height="16" rx="3"/><circle class="gpu" cx="1039" cy="80" r="8"/><circle class="gpu-soft" cx="1061" cy="80" r="8"/></g>
+<rect x="849" y="123" width="250" height="84" rx="12"/><text x="872" y="158" class="name">Workstation</text><g class="chips"><rect class="cpu-soft" x="872" y="175" width="14" height="16" rx="3"/><rect class="cpu-soft" x="889" y="175" width="14" height="16" rx="3"/><rect class="cpu-soft" x="906" y="175" width="14" height="16" rx="3"/><rect class="cpu-soft" x="923" y="175" width="14" height="16" rx="3"/><rect class="free" x="940" y="175" width="14" height="16" rx="3"/><rect class="free" x="957" y="175" width="14" height="16" rx="3"/><rect class="free" x="974" y="175" width="14" height="16" rx="3"/><rect class="free" x="991" y="175" width="14" height="16" rx="3"/><rect class="free" x="1008" y="175" width="14" height="16" rx="3"/><circle class="gpu-soft" cx="1039" cy="183" r="8"/></g>
+<rect x="849" y="226" width="250" height="84" rx="12"/><text x="872" y="261" class="name">An older machine</text><g class="chips"><rect class="cpu" x="872" y="278" width="14" height="16" rx="3"/><rect class="cpu" x="889" y="278" width="14" height="16" rx="3"/><rect class="cpu" x="906" y="278" width="14" height="16" rx="3"/><rect class="cpu-soft" x="923" y="278" width="14" height="16" rx="3"/><rect class="cpu-soft" x="940" y="278" width="14" height="16" rx="3"/><rect class="cpu-soft" x="957" y="278" width="14" height="16" rx="3"/><rect class="free" x="974" y="278" width="14" height="16" rx="3"/><rect class="free" x="991" y="278" width="14" height="16" rx="3"/><rect class="free" x="1008" y="278" width="14" height="16" rx="3"/><rect class="free" x="1025" y="278" width="14" height="16" rx="3"/><rect class="free" x="1042" y="278" width="14" height="16" rx="3"/><rect class="free" x="1059" y="278" width="14" height="16" rx="3"/></g></g>
 <g class="line"><path d="M225 100C300 100 310 140 384 140"/><path d="M225 230C300 230 310 190 384 190"/><path d="M845 62C770 62 760 130 686 130"/><path d="M845 165H686"/><path d="M845 268C770 268 760 200 686 200"/></g>
 </svg>
 <svg class="diagram down" viewBox="0 0 360 520" role="img" aria-label="Browsers and the command line reach the server. The server has the portal, the queue, the gateway to apps, and results. The agents of three machines each connect out to it.">
@@ -113,12 +161,26 @@ Paused. Running work is being stopped, which may take a few seconds.</code></pre
 <p class="more"><a href="architecture.html">The architecture, and the reasons for it</a></p>
 </section>
 
+<section class="asked"><div class="wrap">
+<h2>Good to know</h2>
+<div class="answers">
+<details open><summary>Do I need Kubernetes, or any other cluster?</summary><p>No. The server is one program of about 15 MB, and each machine of the pool needs Docker or Podman. If you want hundreds of machines or services that must never stop, <a href="overview.html#when-it-fits-and-when-not">Kubernetes is the better choice</a>.</p></details>
+<details><summary>Which machines can join?</summary><p>Linux machines with x86-64 or ARM processors, with or without NVIDIA GPUs, all in one pool. A Mac can run jobs, but no notebooks yet. Windows machines cannot join. To use the pool, any computer with a browser will do.</p></details>
+<details><summary>What happens to my work when something restarts?</summary><p>Jobs and notebooks go on when the server restarts or is updated, and when the network fails for a while. If the machine itself restarts, a job on it starts again only if you allowed that.</p></details>
+<details><summary>Can others see my notebook?</summary><p>Only you can open it, though it has no password of its own. Whoever has administrator rights on the machine it runs on could look into it there, as on any shared computer. <a href="security.html">What is protected, and what is not</a></p></details>
+<details><summary>Do we need our IT department?</summary><p>Not to begin with. People get local accounts, the server creates its own certificate, and no machine of the pool opens a port. A certificate that browsers trust and single sign-on can come later.</p></details>
+<details><summary>Is it ready for important work?</summary><p>Not yet. It is young, so try it first with work that you can repeat. The <a href="roadmap.html">roadmap</a> says what is there and what is missing.</p></details>
+</div>
+</div></section>
+
 <section class="start"><div class="wrap">
-<div><h2>Start with one machine</h2><p>It can be the server and the whole pool. Add others when you like it.</p>
-<div class="go"><a class="button" href="quick-start.html">Quick start</a><a class="quiet" href="guides.html">All guides</a></div></div>
+<div class="lede"><div><h2>Start with one machine</h2><p>It can be the server and the whole pool. Add others when you like it.</p></div>
+<div class="go"><a class="button" href="quick-start.html">Quick start</a><a class="button second" href="setup.html">Set up a pool</a></div></div>
 <ol>
 <li><span>Install it on a Linux machine</span><div class="code shell"><pre tabindex="0"><code>curl -fsSL {{repo}}/releases/latest/download/install.sh | sudo sh</code></pre></div></li>
 <li><span>Make it the server</span><div class="code shell"><pre tabindex="0"><code>sudo cfab server init</code></pre></div></li>
 <li><span>Start it. Then the portal has a button to add machines</span><div class="code shell"><pre tabindex="0"><code>sudo systemctl enable --now cfab-server</code></pre></div></li>
 </ol>
-</div></section>
+</div>
+{{blocks 23}}
+</section>

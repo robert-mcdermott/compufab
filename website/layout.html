@@ -20,7 +20,8 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css?{{stamp}}">
 <script src="site.js?{{stamp}}" defer></script>
-{{#home}}<script src="pool.js?{{stamp}}" defer></script>{{/home}}
+{{#home}}<script src="pool.js?{{stamp}}" defer></script>
+<script src="offer.js?{{stamp}}" defer></script>{{/home}}
 </head>
 <body class="{{home}}{{docs}}">
 <a class="skip" href="#main">Skip to the page</a>
@@ -34,8 +35,9 @@
 {{main}}
 </main>
 <footer class="end"><div class="wrap">
-<p><strong>CompuFab</strong> is open source under the <a href="{{repo}}/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
-<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="{{repo}}/issues">Report a problem</a></nav>
+<div class="maps">{{maps}}</div>
+<div class="last"><p><strong>CompuFab</strong> is open source under the <a href="{{repo}}/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="Project"><a href="{{repo}}">Source code</a><a href="{{repo}}/releases">Releases</a><a href="{{repo}}/issues">Report a problem</a></nav></div>
 </div></footer>
 <dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
 <dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>

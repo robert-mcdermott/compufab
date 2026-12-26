@@ -15,7 +15,7 @@ export const scenes = {
     title: 'JupyterLab', says: 'It runs on a machine of the pool and opens in your browser. Only you can open it.',
     alt: 'A notebook in JupyterLab with text, code and a bar chart, and a list of files beside it.' },
   dashboard: { who: 'maya', at: '', ready: '.machine', size: [1320, 960], kind: 'Pool', guide: 'monitoring',
-    title: 'The dashboard', says: 'What is free, in one sentence. Each tick is a CPU, and your own runs stand out in blue.',
+    title: 'The dashboard', says: 'What is free, in one sentence. CPUs are blue, memory is teal and GPUs are orange, and your own runs are the strong ones.',
     alt: 'The dashboard says how many CPUs, how much memory and how many GPUs are free. A card for each machine shows which runs hold its CPUs, memory and GPUs.' },
   load: { who: 'admin', at: '?view=load', ready: '.plot', size: [1320, 960], kind: 'Pool', guide: 'monitoring',
     title: 'Reserved and used', says: 'Reserved is what people asked for. Used is what their programs really take.',

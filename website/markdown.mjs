@@ -1,3 +1,6 @@
+// whole keeps the words of a command together, so that no line ends within "--cpus".
+export const whole = (html) => html.replace(/\S*-\S*/g, '<span>$&</span>');
+
 // Turns the Markdown of the guides into HTML. It knows what they use: headings,
 // paragraphs, lists, tables, code, pictures, links, bold and code in a line.
 export const escape = (s) => s.replace(/&(?!(?:[a-z]+|#\d+);)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -33,7 +36,7 @@ export function markdown(source, { link, picture }) {
         const from = ++i;
         while (i < lines.length && !lines[i].startsWith('```')) i++;
         const text = lines.slice(from, i++).join('\n');
-        out.push(`<div class="code${m[1] === 'bash' ? ' shell' : ''}"><pre tabindex="0"><code>${escape(text)}</code></pre></div>`);
+        out.push(`<div class="code${m[1] === 'bash' ? ' shell' : ''}"><pre tabindex="0"><code>${m[1] === 'bash' ? whole(escape(text)) : escape(text)}</code></pre></div>`);
       } else if ((m = line.match(/^(#{1,4}) (.*)/))) {
         let id = slug(m[2]);
         used[id] = (used[id] ?? -1) + 1;
