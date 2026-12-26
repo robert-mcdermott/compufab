@@ -2,6 +2,12 @@
 
 What each release brings. To get the latest one, run `sudo cfab update`, after a [backup](docs/backup.md#back-up).
 
+## 0.4.0
+
+- **An API for your own programs.** Whatever the portal does, a program can do too. [The API](docs/api.md) shows how, from the
+  first request to a script that runs a job and gets its files, and the [reference](docs/api-reference.md) lists every request.
+  Each server also describes its API in the OpenAPI format, from which other tools make clients.
+
 ## 0.3.0
 
 - **A color for each resource.** In the portal, CPUs are blue, memory is teal and GPUs are orange, in every bar, gauge and

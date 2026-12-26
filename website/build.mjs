@@ -48,6 +48,7 @@ for (const f of ['style.css', 'site.js', 'pool.js', 'offer.js']) { cpSync(join(h
 const stamp = version.digest('hex').slice(0, 8);
 const favicon = join(root, 'internal/server/portal/favicon.svg');
 cpSync(favicon, join(out, 'favicon.svg'));
+cpSync(join(root, 'internal/server/openapi.json'), join(out, 'openapi.json'));
 
 const layout = read('layout.html');
 // fill replaces {{name}}, and {{#name}}…{{/name}} if there is something to show.

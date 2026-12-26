@@ -12,10 +12,11 @@ const site = join(import.meta.dirname, '../dist/site'), pages = readdirSync(site
 const wrong = [], must = (ok, what) => { if (!ok) wrong.push(what); };
 
 // Nothing about the computer that built it belongs on the website.
-const names = [hostname().split('.')[0], userInfo().username, '/Users/', '/private/'];
+const names = [hostname().split('.')[0], userInfo().username], folders = ['/Users/', '/private/']; // The API has a /users/.
 for (const f of readdirSync(site).filter((f) => /\.(html|js|json|css|xml|svg)$/.test(f))) {
   const text = readFileSync(join(site, f), 'utf8');
   for (const n of names) must(!text.toLowerCase().includes(n.toLowerCase()), `${f} contains ${n}`);
+  for (const n of folders) must(!text.includes(n), `${f} contains ${n}`);
   must(!/\{\{|undefined|\[object|\u0000/.test(f.endsWith('.js') ? '' : text), `${f} has something that was not filled in`);
 }
 

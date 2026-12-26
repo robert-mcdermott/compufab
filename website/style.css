@@ -74,6 +74,7 @@ kbd { padding: 1px 7px; border: 1px solid rgb(255 255 255 / 0.35); border-radius
 :is(.hero, .start) .second:hover { box-shadow: inset 0 0 0 1.5px var(--on-band); }
 .go { display: flex; flex-wrap: wrap; gap: 12px; }
 .more { font-weight: 600; }
+.other { margin-top: -26px !important; }
 .lead, .lede p { color: var(--soft); font-size: 1.16rem; line-height: 1.55; max-width: 64ch; }
 
 /* The home page */
@@ -363,6 +364,13 @@ h3 > code { background: none !important; padding: 0 !important; }
 .code button { position: absolute; top: 8px; right: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 7px; background: var(--paper); font-size: 0.9rem; font-weight: 580; }
 .code:has(button) pre { padding-right: 92px; }
 :is(.start, .offer) .code { background: var(--paper); }
+.request { display: flex; align-items: baseline; gap: 12px; max-width: none !important; padding: 11px 14px; border-radius: 10px; background: var(--shade); line-height: 1.5; }
+.request b { flex: none; padding: 1px 10px; border-radius: 6px; background: #1d4ed8; color: #ffffff; font: 700 0.8rem/1.7 var(--mono); }
+.request.post b { background: #0a7364; }
+.request:is(.put, .patch) b { background: #a8470b; }
+.request.delete b { background: #b3261e; }
+.request code { padding: 0; background: none; font-size: 0.95em; }
+.request i { color: var(--link); font-style: normal; }
 .shell pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .shell code span { display: inline-block; max-width: 100%; }
 .table { overflow-x: auto; }

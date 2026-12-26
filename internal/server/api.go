@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"database/sql"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"io"
@@ -21,6 +22,11 @@ const (
 	joinLifetime = time.Hour
 	readTimeout  = 30 * time.Second
 )
+
+// openAPI describes this API for other programs. Package apidoc writes it.
+//
+//go:embed openapi.json
+var openAPI []byte
 
 type handler func(w http.ResponseWriter, r *http.Request, u user) error
 
@@ -56,6 +62,12 @@ func (s *Server) routes() http.Handler {
 		return &api.Error{Status: 404, Message: "no such address"}
 	})
 	mux.Handle("/", portal())
+	open("GET /api/v1/openapi.json", func(w http.ResponseWriter, r *http.Request) error { // It is no secret.
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(openAPI)
+		return nil
+	})
 	open("POST /api/v1/enroll", s.enroll)
 	open("POST /api/v1/sign-in", s.signIn)
 	open("GET /api/v1/sign-in", s.signInOptions)

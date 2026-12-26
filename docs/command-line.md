@@ -55,4 +55,4 @@ cfab run -d --name squares --cpus 2 --memory 2GiB --time-limit 2h --workspace ma
 [All commands](commands.md) lists every one with its options, as does `cfab help`. Options go before the image. What
 comes after it belongs to your command.
 
-In scripts, `cfab run` ends with the job's own exit code.
+In scripts, `cfab run` ends with the job's own exit code. A program can also ask the server itself, through [the API](api.md).

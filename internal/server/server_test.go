@@ -81,7 +81,7 @@ func newWorld(t *testing.T, change ...func(*world)) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.hc = &http.Client{Transport: &http.Transport{TLSClientConfig: cfg, DisableKeepAlives: true}}
+	w.hc = &http.Client{Transport: checked{&http.Transport{TLSClientConfig: cfg, DisableKeepAlives: true}, t}}
 	w.startServer()
 	t.Cleanup(func() {
 		if w.stopServer != nil {

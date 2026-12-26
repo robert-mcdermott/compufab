@@ -11,7 +11,8 @@
 # download images and to clean up. JupyterLab is downloaded if it is not there
 # yet, about 400 MB; LAB=no leaves out what needs it. GPU=yes also tests GPUs,
 # real ones or those of scripts/fake-gpus.sh. With AGENT=container, AGENT_ARGS
-# has to give the agents nvidia-smi and the files that describe the GPUs.
+# has to give the agents nvidia-smi and the files that describe the GPUs. PYTHON
+# is what runs the script from the API guide.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -239,6 +240,21 @@ d=$!
 ) && say "files a job leaves can be downloaded" &
 e=$!
 for p in $a $b $m $c $d $e; do wait $p; done
+
+# The script from docs/api.md, as someone would copy it from there.
+sed -n '/^```python$/,/^```$/p' docs/api.md | sed '1d;$d' >"$TMP/run.py"
+openssl s_client -showcerts -connect "localhost:$PORT" </dev/null 2>/dev/null |
+	awk '/BEGIN CERT/ {c = ""} {c = c $0 "\n"} /END CERT/ {last = c} END {printf "%s", last}' >"$TMP/server.pem"
+(
+	cd "$TMP"
+	export FAB="https://localhost:$PORT" SSL_CERT_FILE="$TMP/server.pem" TOKEN=$(sed -n 's/.*--token //p' init)
+	${PYTHON:-python3} run.py "$IMAGE" sh -c 'echo hello; echo 42 >/outputs/answer' >api.out 2>api.err || die "$(cat api.err)"
+	same "$(cat api.out)" hello
+	same "$(tar xOf "$(sed -n 's/^Saved its files in //p' api.err)" answer)" 42
+	! ${PYTHON:-python3} run.py "$IMAGE" sh -c 'exit 3' >/dev/null 2>api.err || die 'should have failed'
+	grep -q 'It failed: exited with code 3' api.err || die "$(cat api.err)"
+)
+say "the script from the API guide runs a job and gets its files"
 
 # A notebook, as two people's browsers would use it.
 web() { # PERSON, then arguments for curl. Prints the status, and leaves the answer in $TMP/answer.
