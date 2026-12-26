@@ -24,6 +24,8 @@ import (
 //     get this, since GPUs can stay taken for days.
 //   - Runs without a GPU avoid machines that have some, if they can.
 //   - A run whose files are on one machine only goes there.
+//   - What workspaces hold is not free, whether or not a run uses them. A run
+//     holds only the disk space that it may add to that.
 
 // size is an amount of capacity. Disk decides where a run fits, but not whose
 // turn it is.
@@ -39,7 +41,9 @@ func (a size) minus(b size) size {
 
 // fits leaves GPUs out. For them it matters which ones are free, as claim.fits
 // knows.
-func (a size) fits(b size) bool { return a.cpus <= b.cpus && a.mem <= b.mem && a.disk <= b.disk }
+func (a size) fits(b size) bool {
+	return a.cpus <= b.cpus && a.mem <= b.mem && (a.disk <= b.disk || a.disk == 0) // Workspaces can take up more than is offered.
+}
 
 func (a size) String() string {
 	return fmt.Sprintf("%s and %s", cpuText(a.cpus), api.Bytes(max(0, a.mem)).Human())
@@ -106,7 +110,8 @@ func (r room) and(o room) room {
 // slot is a node as the scheduler sees it.
 type slot struct {
 	id, name string
-	offer    room
+	offer    room      // What runs can get, so without what workspaces hold.
+	kept     int64     // That, as far as it is known.
 	images   []string  // Patterns its owner allows. Empty means any.
 	shares   []string  // Shared storages it has.
 	closed   string    // Why it takes no new work, or "".
@@ -139,6 +144,18 @@ func (s *slot) refuses(c *claim) *mismatch {
 		return &mismatch{here: "cannot run apps: " + s.noApps, needed: "can run apps"}
 	}
 	return nil
+}
+
+// filled says why s has too little disk space for a run that needs this much,
+// if that is only because of the workspaces there. Otherwise it returns "".
+func (s *slot) filled(need size) string {
+	empty := s.offer.size
+	empty.disk += s.kept
+	if need.fits(s.offer.size) || !need.fits(empty) {
+		return ""
+	}
+	return fmt.Sprintf("workspaces take up %s of the %s of disk that it offers, and this needs %s more",
+		api.Bytes(s.kept).Human(), api.Bytes(empty.disk).Human(), api.Bytes(need.disk).Human())
 }
 
 // lacks says why s can never give c the GPUs it asks for.
@@ -186,6 +203,7 @@ type claim struct {
 	share             string // The shared storage it uses, if any.
 	workspace         string // The ID of the workspace it uses, if that is on one machine.
 	workspaceName     string
+	there             int64         // What it holds already, which is part of the disk space that is asked for.
 	pin               string        // The node that has the workspace, once one does.
 	node              string        // Set if it already runs somewhere.
 	need              size          // As it was asked for.
@@ -201,7 +219,16 @@ type claim struct {
 func (c *claim) takes(gpus []api.GPU) size {
 	n := c.need
 	n.mem = int64(c.spec().MemoryOn(gpus))
+	n.disk = max(0, n.disk-c.there)
 	return n
+}
+
+// against describes what c asks for, and what a machine has for it. Its own
+// files are part of both.
+func (c *claim) against(s *slot, have size) (string, string) {
+	need := c.takes(s.offer.devices)
+	need.disk, have.disk = c.need.disk, have.disk+c.there
+	return need.against(have)
 }
 
 func (c *claim) spec() api.RunSpec {
@@ -437,7 +464,7 @@ func schedule(now time.Time, slots []slot, active, queue []claim, quotas map[str
 			if busy := c.busy(s, b.free[s.id]); busy != "" {
 				wait(c, "first in line for a GPU: %s is being kept for this run, and %s", s.name, busy)
 			} else {
-				need, free := c.takes(s.offer.devices).against(b.free[s.id].size)
+				need, free := c.against(s, b.free[s.id].size)
 				wait(c, "first in line for capacity: needs %s. %s is being kept for it and has %s free so far", need, s.name, free)
 			}
 			w := b.waiting[c.id]
@@ -449,7 +476,7 @@ func schedule(now time.Time, slots []slot, active, queue []claim, quotas map[str
 			wait(c, "%s", behind(passed))
 		default:
 			s := slices.MaxFunc(possible, func(x, y *slot) int { return cmp.Compare(c.reach(b.free[x.id]), c.reach(b.free[y.id])) })
-			need, free := c.takes(s.offer.devices).against(b.free[s.id].size)
+			need, free := c.against(s, b.free[s.id].size)
 			busy := c.busy(s, b.free[s.id])
 			switch {
 			case c.pin != "" && busy != "":
@@ -609,6 +636,7 @@ func (b *board) impossible(c claim) string {
 	open, suited := 0, 0
 	var there []api.GPU // On the nodes that take work.
 	var no *mismatch    // From a node that is large enough.
+	full := ""          // About one that would be, without the workspaces there.
 	needs := c.need.String()
 	for _, s := range b.slots {
 		r, need := s.refuses(&c), c.takes(s.offer.devices)
@@ -619,7 +647,10 @@ func (b *board) impossible(c claim) string {
 					why += ". With another workspace it can run elsewhere"
 				}
 			} else if why == "" {
-				needs, offer = need.against(s.offer.size)
+				why = s.filled(need)
+			}
+			if why == "" {
+				needs, offer = c.against(&s, s.offer.size)
 				why = fmt.Sprintf("it offers only %s, and this needs %s", offer, needs)
 			}
 			return fmt.Sprintf("waiting for %s, which has the workspace %s: %s", s.name, c.workspaceName, why)
@@ -634,6 +665,8 @@ func (b *board) impossible(c claim) string {
 		}
 		if suited++; need.fits(s.offer.size) {
 			no = r
+		} else if why := s.filled(need); why != "" && r == nil {
+			full = s.name + ", where " + why
 		} else if need.disk > s.offer.disk || need.mem > c.need.mem {
 			needs, _ = need.against(s.offer.size)
 		}
@@ -647,6 +680,8 @@ func (b *board) impossible(c claim) string {
 		return "waiting for a node that offers " + c.gpuText() + ": none that takes new work has any to offer"
 	case suited == 0:
 		return "waiting for a node that offers " + c.gpuText() + ". There is only: " + models(there)
+	case full != "":
+		return "waiting for disk space. The closest is " + full
 	case no == nil:
 		return fmt.Sprintf("waiting for a larger node: needs %s, and no available node offers that much", needs)
 	}
@@ -659,14 +694,16 @@ func (b *board) verdicts(c claim) []api.Verdict {
 	for _, s := range b.slots {
 		why := ""
 		no, need := s.refuses(&c), c.takes(s.offer.devices)
-		_, offer := need.against(s.offer.size)
-		_, free := need.against(b.free[s.id].size)
+		_, offer := c.against(&s, s.offer.size)
+		_, free := c.against(&s, b.free[s.id].size)
 		busy := c.busy(&s, b.free[s.id])
 		switch {
 		case no != nil && (no.gpus || c.pin != "" && c.pin != s.id): // Nothing else about it matters.
 			why = no.here
 		case s.closed != "":
 			why = s.closed
+		case no == nil && s.filled(need) != "":
+			why = s.filled(need)
 		case !need.fits(s.offer.size):
 			why = "too small: offers " + offer
 		case no != nil:

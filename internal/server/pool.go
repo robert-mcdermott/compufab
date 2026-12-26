@@ -42,6 +42,9 @@ func (s *Server) survey() ([]api.Node, []run, error) {
 			if more := x.strange.Load(); more != nil {
 				held = append(held, *more...)
 			}
+			if k := x.kept.Load(); k != nil {
+				n.WorkspaceDisk, n.Reserved.Disk = k.total, k.total
+			}
 		}
 		switch {
 		case info == nil:
@@ -62,7 +65,7 @@ func (s *Server) survey() ([]api.Node, []run, error) {
 			n.ActiveRuns++
 			n.Reserved.CPUs = float64(n.Reserved.MilliCPUs()+r.Spec.MilliCPUs()) / 1000
 			n.Reserved.Memory += r.Spec.MemoryOn(r.GPUs)
-			n.Reserved.Disk += r.Spec.Disk
+			n.Reserved.Disk += max(0, r.Spec.Disk-s.keeps(n.ID, r.workspaceID)) // What it may add.
 			n.Reserved.GPUs += len(r.GPUs)
 			for i := range n.Info.GPUs {
 				g := &n.Info.GPUs[i]
@@ -73,12 +76,19 @@ func (s *Server) survey() ([]api.Node, []run, error) {
 	return nodes, held, nil
 }
 
+// slotOf is a node as the scheduler sees it. What its workspaces hold is not
+// there for runs, even when these are gone.
 func slotOf(n api.Node) slot {
 	o := n.Info.Offer
+	disk, kept := int64(plenty), int64(0)
+	if o.Disk > 0 {
+		kept = int64(n.WorkspaceDisk)
+		disk = int64(o.Disk) - kept
+	}
 	usable := slices.DeleteFunc(slices.Clone(n.Info.GPUs), func(g api.GPU) bool { return !g.Usable() })
 	return slot{id: n.ID, name: n.Name, images: o.Images, shares: o.Shares, closed: n.Reason, old: n.Info.Level < 1, noApps: n.Info.NoApps,
-		gpus: n.Info.GPUs, noGPUs: n.Info.NoGPUs,
-		offer: room{size{o.MilliCPUs(), int64(o.Memory), cmp.Or(int64(o.Disk), plenty), int64(len(usable))}, usable}}
+		gpus: n.Info.GPUs, noGPUs: n.Info.NoGPUs, kept: kept,
+		offer: room{size{o.MilliCPUs(), int64(o.Memory), disk, int64(len(usable))}, usable}}
 }
 
 func sizeOf(s api.RunSpec) size {
@@ -104,6 +114,15 @@ func claimOf(r run, now time.Time) claim {
 				c.ends = now.Add(15 * time.Second)
 			}
 		}
+	}
+	return c
+}
+
+// claimOf also looks up what the run's workspace holds at this moment.
+func (s *Server) claimOf(r run, now time.Time) claim {
+	c := claimOf(r, now)
+	if c.workspace != "" {
+		c.there = int64(s.keeps(c.pin, c.workspace))
 	}
 	return c
 }
@@ -137,10 +156,10 @@ func (s *Server) tryPlace() error {
 	}
 	var active, waiting []claim
 	for _, r := range held {
-		active = append(active, claimOf(r, now))
+		active = append(active, s.claimOf(r, now))
 	}
 	for _, r := range queue {
-		waiting = append(waiting, claimOf(r, now))
+		waiting = append(waiting, s.claimOf(r, now))
 	}
 	b := schedule(now, slots, active, waiting, quotas)
 	for _, p := range b.starts {
@@ -340,7 +359,7 @@ func (s *Server) view(x run) api.Run {
 func (s *Server) explain(x run) api.Run {
 	v := s.view(x)
 	if b := s.board.Load(); v.Waiting != nil && b != nil {
-		v.Waiting.Nodes = b.verdicts(claimOf(x, time.Now()))
+		v.Waiting.Nodes = b.verdicts(s.claimOf(x, time.Now()))
 	}
 	return v
 }
@@ -365,6 +384,8 @@ func (s *Server) pool() (api.Pool, error) {
 		offer, used := slotOf(n).offer.size, size{n.Reserved.MilliCPUs(), int64(n.Reserved.Memory), int64(n.Reserved.Disk), int64(n.Reserved.GPUs)}
 		if n.Info.Offer.Disk == 0 {
 			offer.disk, disk = 0, false
+		} else {
+			offer.disk = int64(n.Info.Offer.Disk) // Workspaces are part of what is used.
 		}
 		offered, reserved = offered.plus(offer), reserved.plus(used)
 		free := offer.minus(used)

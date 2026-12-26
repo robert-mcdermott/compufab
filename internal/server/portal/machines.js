@@ -151,7 +151,7 @@ function facts(n) {
     'CPUs offered': `${round(offer.cpus || 0)} of ${n.info.cpus}`,
     'Memory offered': sizeOf(offer.memory, n.info.memory),
     'Disk space': disk > 0 && `${size(Math.max(0, disk - bytes(n.reserved.disk)))} free of ${size(disk)}`,
-    Workspaces: n.workspaces > 0 && `${n.workspaces} kept here`,
+    Workspaces: n.workspaces > 0 && `${n.workspaces} kept here${n.workspace_disk ? `, ${size(n.workspace_disk)}` : ''}`,
     'Shared storage': offer.shares?.join(', '),
     'Allowed images': offer.allow_images?.join(', '),
     'Agent version': agent,

@@ -10,9 +10,11 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // State is where a run is in its life.
@@ -109,6 +111,14 @@ const (
 // could otherwise take GPUs that nobody assigned.
 const GPUVariable = "NVIDIA_VISIBLE_DEVICES"
 
+var imageText = regexp.MustCompile(`^[A-Za-z0-9[][A-Za-z0-9._:/@+[\]-]{0,499}$`)
+
+// isImage accepts what can be an image. Its name becomes part of addresses that
+// the agent asks the container runtime for, so it must not lead elsewhere.
+func isImage(ref string) bool {
+	return imageText.MatchString(ref) && !slices.ContainsFunc(strings.Split(ref, "/"), func(part string) bool { return strings.Trim(part, ".") == "" })
+}
+
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]*$`)
 
 // Normalize fills in defaults and checks the request.
@@ -123,9 +133,9 @@ func (s *RunSpec) Normalize() error {
 		s.Disk = 5 << 30
 	}
 	switch {
-	case s.Image == "" || strings.ContainsAny(s.Image, " \t\r\n?#") || strings.HasPrefix(s.Image, "-"):
+	case !isImage(s.Image):
 		return &FieldError{"image", "must be a container image reference"}
-	case len(s.Name) > 100 || strings.ContainsFunc(s.Name, func(r rune) bool { return r < ' ' || r == 0x7f }):
+	case len(s.Name) > 100 || strings.ContainsFunc(s.Name, unicode.IsControl):
 		return &FieldError{"name", "must be at most 100 printable characters"}
 	case !(s.CPUs >= 0.01 && s.CPUs <= 4096):
 		return &FieldError{"cpus", "must be between 0.01 and 4096"}
@@ -197,17 +207,19 @@ type Run struct {
 
 // Node is a worker as the API shows it.
 type Node struct {
-	ID         string     `json:"id"`
-	Name       string     `json:"name"`
-	State      NodeState  `json:"state"`
-	Reason     string     `json:"reason,omitempty"`
-	Draining   bool       `json:"draining"` // Set by an operator, whatever the state.
-	Info       NodeInfo   `json:"info"`
-	Reserved   Amount     `json:"reserved"`
-	Holds      []Hold     `json:"holds,omitempty"` // What makes up Reserved, oldest first.
-	ActiveRuns int        `json:"active_runs"`
-	Workspaces int        `json:"workspaces"` // How many live there.
-	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
+	ID         string    `json:"id"`
+	Name       string    `json:"name"`
+	State      NodeState `json:"state"`
+	Reason     string    `json:"reason,omitempty"`
+	Draining   bool      `json:"draining"` // Set by an operator, whatever the state.
+	Info       NodeInfo  `json:"info"`
+	Reserved   Amount    `json:"reserved"`
+	Holds      []Hold    `json:"holds,omitempty"` // What makes up Reserved, oldest first.
+	ActiveRuns int       `json:"active_runs"`
+	Workspaces int       `json:"workspaces"` // How many live there.
+	// WorkspaceDisk is what they hold, if known. It is part of what is reserved.
+	WorkspaceDisk Bytes      `json:"workspace_disk,omitempty"`
+	LastSeenAt    *time.Time `json:"last_seen_at,omitempty"`
 }
 
 // NodeInfo is what an agent reports about its machine.
@@ -239,6 +251,9 @@ const AgentLevel = 1
 type Snapshot struct {
 	Node NodeInfo    `json:"node"`
 	Runs []RunStatus `json:"runs"`
+	// Volumes is what each workspace on the machine holds, by the name of its
+	// volume. Agents that do not measure this leave it out.
+	Volumes map[string]Bytes `json:"volumes,omitempty"`
 }
 
 // RunStatus is an agent's view of one run.

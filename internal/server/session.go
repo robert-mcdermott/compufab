@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -26,6 +27,7 @@ const (
 	silence     = 25 * time.Second // An agent reports every five seconds.
 	callTimeout = 20 * time.Second
 	maxLogBytes = 64 << 20
+	maxReport   = 16 << 20 // For ten thousand runs and more.
 )
 
 // session is one node's connection. Its loop compares what the node reports
@@ -41,6 +43,7 @@ type session struct {
 	wake    chan struct{}
 	latest  atomic.Pointer[api.NodeInfo]
 	runs    atomic.Pointer[map[string]api.RunStatus] // By assignment ID, as last reported.
+	kept    atomic.Pointer[wsSizes]                  // What workspaces hold, as last reported.
 	strange atomic.Pointer[[]run]                    // Those of them that hold something here, but that this server does not know.
 
 	// Used only by the loop. Runs go by assignment ID here.
@@ -69,6 +72,33 @@ func (x *session) status(assignment string) api.RunStatus {
 		return (*m)[assignment]
 	}
 	return api.RunStatus{}
+}
+
+// wsSizes is what the workspaces on a node hold, by their IDs.
+type wsSizes struct {
+	by    map[string]api.Bytes
+	total api.Bytes
+}
+
+func sizesOf(volumes map[string]api.Bytes) *wsSizes {
+	k := &wsSizes{by: map[string]api.Bytes{}}
+	for name, n := range volumes {
+		if id, ok := strings.CutPrefix(name, volumeOf("")); ok {
+			n = min(max(n, 0), 1<<50)
+			k.by[id], k.total = n, min(k.total+n, 1<<50)
+		}
+	}
+	return k
+}
+
+// keeps is what a workspace holds on a node, or 0 if that is not known.
+func (s *Server) keeps(nodeID, workspace string) api.Bytes {
+	if x := s.session(nodeID); x != nil {
+		if k := x.kept.Load(); k != nil {
+			return k.by[workspace]
+		}
+	}
+	return 0
 }
 
 // nudge makes the loop look at the stored state again soon.
@@ -100,14 +130,18 @@ func (x *session) serve() {
 		select {
 		case snap := <-reports:
 			quiet.Reset(silence)
+			plausible(&snap)
 			x.known, x.sent = map[string]api.RunStatus{}, map[string]bool{}
 			runs := map[string]api.RunStatus{} // Not the same map, since known changes below.
 			for _, r := range snap.Runs {
 				x.known[r.ID], runs[r.ID] = r, r
 			}
 			x.runs.Store(&runs)
+			maps.DeleteFunc(x.warned, func(id string, _ bool) bool { _, ok := runs[id]; return !ok })
 			x.reported = true
-			replace = !sameInfo(x.latest.Swap(&snap.Node), &snap.Node)
+			old, now := x.kept.Load(), sizesOf(snap.Volumes)
+			x.kept.Store(now)
+			replace = !sameInfo(x.latest.Swap(&snap.Node), &snap.Node) || old == nil || !maps.Equal(old.by, now.by)
 			if err := x.s.store.nodeSeen(x.nodeID, snap.Node); err != nil {
 				x.log.Error("saving the node", "error", err)
 			}
@@ -145,16 +179,72 @@ func (x *session) watch(ctx context.Context, out chan<- api.Snapshot) error {
 		return err
 	}
 	defer resp.Body.Close()
-	dec := json.NewDecoder(resp.Body)
+	body := &io.LimitedReader{R: resp.Body}
+	dec := json.NewDecoder(body)
 	for {
 		var snap api.Snapshot
-		if err := dec.Decode(&snap); err != nil {
+		body.N = maxReport
+		if err := dec.Decode(&snap); err != nil && body.N <= 0 {
+			return errors.New("its report is too long")
+		} else if err != nil {
 			return err
 		}
 		select {
 		case out <- snap:
 		case <-ctx.Done():
 			return ctx.Err()
+		}
+	}
+}
+
+// plausible limits what a machine says about itself to what can be true, so
+// that a broken or malicious one cannot spoil the lists and sums of others.
+func plausible(snap *api.Snapshot) {
+	count := func(v *int) { *v = min(max(*v, 0), 100_000) }
+	size := func(v *api.Bytes) { *v = min(max(*v, 0), 1<<50) }
+	text := func(v *string) {
+		if len(*v) > 2000 {
+			*v = strings.ToValidUTF8((*v)[:2000], "") + "…"
+		}
+	}
+	amount := func(a *api.Amount) {
+		a.CPUs = min(max(a.CPUs, 0), 100_000)
+		size(&a.Memory)
+		size(&a.Disk)
+		count(&a.GPUs)
+	}
+	n := &snap.Node
+	count(&n.CPUs)
+	size(&n.Memory)
+	amount(&n.Offer.Amount)
+	for _, v := range []*string{&n.OS, &n.Arch, &n.Runtime, &n.Agent, &n.Problem, &n.NoGPUs, &n.NoApps} {
+		text(v)
+	}
+	for i := range n.GPUs {
+		size(&n.GPUs[i].Memory)
+		text(&n.GPUs[i].Model)
+		text(&n.GPUs[i].Problem)
+	}
+	for i := range snap.Runs {
+		r := &snap.Runs[i]
+		text(&r.Reason)
+		if r.Use != nil {
+			r.Use.CPUs = min(max(r.Use.CPUs, 0), 100_000)
+			size(&r.Use.Memory)
+		}
+		if r.GPU != nil {
+			count(&r.GPU.Percent)
+			count(&r.GPU.Average)
+			size(&r.GPU.Memory)
+			size(&r.GPU.MostMemory)
+		}
+		if r.Holds != nil {
+			amount(&r.Holds.Amount)
+		}
+		for _, at := range []*time.Time{r.StartedAt, r.ReadyAt, r.FinishedAt} {
+			if now := time.Now(); at != nil && (at.After(now) || at.Year() < 2000) { // Its clock is wrong.
+				*at = now
+			}
 		}
 	}
 }
@@ -216,6 +306,13 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 		r, err := x.s.store.run(name)
 		if err != nil && !errors.Is(err, errNotFound) {
 			return freed, err
+		}
+		if st.State != api.Preparing && st.State != api.Running && !st.State.Final() {
+			if !x.warned[id] {
+				x.warned[id] = true
+				x.log.Warn("the node reports a state that no run there can have", "run", id, "state", st.State)
+			}
+			continue
 		}
 		if !ok || err != nil || attempt > r.Attempt || attempt == r.Attempt && r.nodeID != x.nodeID {
 			// Leave it alone: deleting work we do not recognize is worse
@@ -407,6 +504,9 @@ func (x *session) gather(id string, copy func() error) {
 		pause := time.Duration(0)
 		if err := copy(); err != nil {
 			pause = time.Second
+			if errors.Is(err, errFull) {
+				pause = time.Minute
+			}
 			if !refused(err, http.StatusConflict) && x.s.ctx.Err() == nil { // A conflict is only "not finished yet".
 				x.log.Warn("copying from the node, will try again", "run", id, "error", err)
 			}

@@ -265,13 +265,31 @@ func (d *Duration) UnmarshalJSON(data []byte) error {
 }
 
 // Allows reports whether the owner lets image run. In a pattern "*" stands
-// for anything, including "/".
+// for anything, including "/". But only a pattern that names a registry allows
+// images from others than the usual one: "ubuntu*" must not mean an image at
+// ubuntu.example.org.
 func (o Offer) Allows(image string) bool {
 	flat := func(s string) string { return strings.ReplaceAll(s, "/", "\x00") }
+	from := registry(image)
 	for _, p := range o.Images {
-		if ok, _ := path.Match(flat(p), flat(image)); ok {
+		if ok, _ := path.Match(flat(p), flat(image)); !ok {
+			continue
+		}
+		at, _, more := strings.Cut(p, "/")
+		if p == "*" || from == "" || more && at == "*" {
+			return true
+		} else if ok, _ := path.Match(registry(p), from); ok {
 			return true
 		}
 	}
 	return len(o.Images) == 0
+}
+
+// registry is the host that an image comes from, if its name or a pattern has
+// one. The container runtime tells them apart in the same way.
+func registry(image string) string {
+	if at, _, more := strings.Cut(image, "/"); more && (strings.ContainsAny(at, ".:") || at == "localhost") {
+		return at
+	}
+	return ""
 }

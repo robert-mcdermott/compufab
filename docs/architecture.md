@@ -100,6 +100,8 @@ The offer is a small file on the worker, `offer.json`, which `cfab agent offer`,
 - Every run has hard CPU and memory limits, and the agent never accepts more than fits, so all runs together
   stay within the offer. Lowering the offer leaves runs that have already started alone.
 - Runs can reach only the directories that the offer names as shares, and only when they ask for one.
+- A pattern in `allow_images` allows images from other registries than the usual one only if it names them. So `ubuntu*`
+  does not allow `ubuntu.example.org/x`.
 - `cfab agent pause` stops new work at once. `cfab agent pause --evict` also stops what is running, even when the
   server cannot be reached.
 - If the file is missing or has a mistake in it, the machine takes no new work. It never falls back to offering everything.
@@ -108,8 +110,17 @@ The offer is a small file on the worker, `offer.json`, which `cfab agent offer`,
 few seconds what each run has written, with its local workspace, and stops one that exceeds its limit. A fast writer can
 go well past the limit before that. Shared storage and the space that images take are not counted.
 
-Without a number in the offer, the pool may use 80% of the disk space that is free. An agent that itself runs in a container
-may not see the disk that Docker or Podman uses, and then measures its own directory instead; give it a number.
+**What is in local workspaces counts,** also while no run uses them. Nobody else can have that space until files are deleted.
+A run that uses a workspace reserves its disk space including what is already there, so nothing is counted twice. Docker and
+Podman can only measure all volumes at once, which may take long, so the agent does it when something has changed: when it
+starts, when a run with a workspace ends and when a workspace is deleted. Until a workspace has been measured after a run, it
+counts as large as that run was allowed to make it. If the owner lowers the offer below what workspaces hold, nothing is
+deleted. The machine then takes only runs that need no more disk space than is already in their workspace, so that people can
+still get at their files.
+
+Without a number in the offer, the pool may use 80% of the disk space that is free, plus what its workspaces hold. An agent that
+itself runs in a container may not see the disk that Docker or Podman uses, and then measures its own directory instead; give
+it a number.
 
 All GPUs are part of the offer unless `"gpus"` lists the IDs of some, or none: `[]`. `cfab agent offer --gpu` sets it, and
 shows the IDs. The owner's own programs can still use a GPU that is offered, and CompuFab does not notice that.
@@ -208,9 +219,11 @@ it, and many apps do not work under a path.
 Browsers share cookies between ports on the same host, so port mode needs extra rules:
 
 - The portal accepts changes only from its own origin, whatever cookies a request carries.
-- Apps cannot set or read CompuFab's cookies.
+- Apps cannot read CompuFab's cookies. They cannot set them either, at least in browsers that know the cookie prefix
+  `__Host-Http-`. In older ones, an app's script could sign someone who is signed out into another account.
 - Apps cannot install service workers, which could outlive the session and take over the next one on that port.
 - The port that has been unused for longest is taken next, and what an earlier app stored in the browser is cleared first.
+  A tab that still shows the earlier app could reach the same person's next one there, if that comes so soon.
 
 A user only opens their own sessions, built from approved templates, so shared cookies are an acceptable default.
 Sites with less trusted templates should use hostnames.
@@ -255,6 +268,12 @@ same name are taken to have the same storage. CompuFab checks which nodes have e
 that use shared storage run with the user's own numeric user and group IDs, so existing file permissions apply. An
 administrator enters those IDs, with `cfab users identity` or in the portal, and nobody can use shared storage without
 them. User ID 0 is not possible.
+
+Docker works as root when it mounts a directory, or copies files into or out of a container, and follows links on the way.
+A run could use that to get at files that its own IDs do not open. So with shared storage, the workspace and the outputs must
+each be a directory at the top of the container, such as `/workspace`, where a run cannot swap anything on the way. An image
+with a link there is refused. The same goes for the way to the share on the machine: if anybody but root could swap a
+directory below the part that is the same for everyone, the run is refused. The agent checks all this itself.
 
 Where SELinux is enforced, containers can read a shared directory only if its label allows it. CompuFab does not relabel
 other people's files. For network filesystems there is usually a setting, such as `virt_use_nfs`.
@@ -331,7 +350,11 @@ does not stop or delete them by itself, since that would destroy work, but an ad
   and uses, not whose it is or what it is called. Administrators see everything.
 - **Sessions are private.** Only the person who started an app can open it. Administrators can stop it, but not open it.
   Whoever administers the machine it runs on could still look inside.
-- **API tokens** are named, expire and are stored only as hashes. A user can have several.
+- **API tokens** are named, expire and are stored only as hashes. A user can have several. They go on working when the
+  password changes, until they are revoked.
+- **Guessing passwords:** ten wrong ones lock a name for 15 minutes, for the address they came from. An address with a
+  hundred gets one try per second. Behind a proxy or a router that hides addresses, all people share one. Sign-in links
+  always work, and whoever is signed in notices nothing.
 - **Audit:** sign-ins, failed ones too, submitted and stopped runs, and changes to nodes, quotas or access are recorded, in the same
   transaction as the change itself. The values of a run's variables are not.
 
@@ -345,7 +368,10 @@ give them another with `--cert` and `--key`. Agents keep using the built-in one.
 
 Containers are not a strong wall between people who do not trust each other. The first release assumes trusted users
 and images approved by an operator. CompuFab does not allow privileged containers, host networking or mounts outside the
-owner's allowed list.
+owner's allowed list. Containers also cannot make device files or send raw network packets.
+
+Containers on one machine can reach each other over its network. An app that listens on more than its loopback address can
+be opened from other people's runs there, without signing in.
 
 Access to Docker's control socket is equivalent to administrator rights on that machine, so an agent using it must be
 trusted like any other administrator service. Rootless Podman lowers that risk and is the preferred setup where it works.

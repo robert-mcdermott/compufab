@@ -111,6 +111,10 @@ sudo cfab agent offer --cpus 8 --memory 32GiB --disk 200GiB
 
 The rest is for the machine's own use. Runs never get more, and `cfab agent offer` without options shows what is set.
 
+**Workspaces fill the disk space on offer,** because their files stay when nothing runs. If runs wait and their pages say that
+workspaces take up the disk space of a machine, either its owner offers more, or people delete workspaces that they no longer
+need. The machine's page shows how much they hold.
+
 **To keep new work away from a machine** there are two ways. What is running goes on in both:
 
 | Who | Command | Back to work |
@@ -198,7 +202,8 @@ cfab templates set files files.json
 ```
 
 - **`command`** should make the app listen on 127.0.0.1, where nothing else on the machine can reach it.
-- **`workspace`** is the directory in which the app keeps files. Whatever it saves elsewhere is lost.
+- **`workspace`** is the directory in which the app keeps files. Whatever it saves elsewhere is lost. Shared storage works only
+  with one at the top, such as `/workspace`.
 - **`idle_after`** is how long it may go unused before it is stopped.
 - **`image`** should name an exact version. A machine downloads an image once and never looks for a newer one of the same name.
 
@@ -217,6 +222,10 @@ sudo cfab agent offer --share 'home=/mnt/home/{user}' --share lab=/mnt/lab
 ```
 
 `{user}` stands for the person's name in CompuFab. The same name on two machines has to mean the same storage.
+
+**The directory that holds everybody's directories,** here `/mnt/home`, must belong to root, and nobody else may write there.
+Otherwise people could put a link in place of their own directory, and so reach the rest of the machine. Runs are refused
+then, and say why. For the same reason, `{user}` has to come last: `/mnt/home/{user}/data` does not work.
 
 Runs then use the storage as that person, with their numbers on it. Set these once for each person. On a machine that knows
 them, `id ann` shows them:

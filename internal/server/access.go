@@ -1,9 +1,11 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strings"
@@ -15,9 +17,10 @@ import (
 
 // This file is the part of the API about people, projects and signing in.
 
-// The __Host- prefix makes browsers refuse the cookie unless it is Secure
-// and belongs to exactly this host.
-const cookieName = "__Host-cfab"
+// The prefix makes browsers refuse the cookie unless it is Secure and belongs
+// to exactly this host. Newer ones also let no script set it, such as one in an
+// app at another port, which could otherwise sign people in as someone else.
+const cookieName = "__Host-Http-cfab"
 
 var errSignIn = &api.Error{Status: 401, Message: "sign in first: the session or API token is missing, wrong or expired"}
 
@@ -55,43 +58,117 @@ func setCookie(w http.ResponseWriter, value string, maxAge int) {
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 }
 
-// throttle slows down guessing. It counts recent failures per name and
-// address, and limits how many passwords are checked at once.
+// throttle slows down guessing. After too many failures it refuses a name at
+// that address for a while. An address with many failures over all names is not
+// refused, since a whole lab may share one, but gets only one try per second.
+// It also limits how many passwords are checked at once, and how many of those
+// can come from one address, since each is slow on purpose.
 type throttle struct {
-	mu    sync.Mutex
-	fails map[string][]time.Time
-	busy  chan struct{}
+	mu      sync.Mutex
+	fails   map[string][]time.Time
+	waiting map[string]int // By address.
+	busy    chan struct{}
 }
 
-const maxFails, failWindow = 10, 15 * time.Minute
+const (
+	maxFails     = 10 // For one name.
+	maxFailsHere = 100
+	failWindow   = 15 * time.Minute
+	maxWaiting   = 5
+	failPause    = time.Second
+)
 
-func (t *throttle) allow(key string) bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+var (
+	errGuessing = &api.Error{Status: 429, Message: "too many failed attempts; try again in 15 minutes"}
+	errBusyHere = &api.Error{Status: 429, Message: "too many people are signing in from your address; try again in a moment"}
+)
+
+// site is what counts as one address. Whoever has one of IPv6 has billions.
+func site(address string) string {
+	ip, err := netip.ParseAddr(address)
+	if err != nil || ip.Unmap().Is4() {
+		return address
+	}
+	net, _ := ip.WithZone("").Prefix(64)
+	return net.String()
+}
+
+// recent counts the failures of a key that still matter. It needs the lock.
+func (t *throttle) recent(key string) int {
 	t.fails[key] = slices.DeleteFunc(t.fails[key], func(at time.Time) bool { return time.Since(at) > failWindow })
 	if len(t.fails[key]) == 0 {
 		delete(t.fails, key)
 	}
-	return len(t.fails[key]) < maxFails
+	return len(t.fails[key])
 }
 
-func (t *throttle) failed(key string) {
+func (t *throttle) allow(name, address string) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if len(t.fails) > 10_000 { // Someone is trying many names. Start over rather than grow.
-		clear(t.fails)
-	}
-	t.fails[key] = append(t.fails[key], time.Now())
+	return t.recent(name+"\x00"+site(address)) < maxFails
 }
 
-// check compares a password without revealing whether the user exists.
-func (s *Server) checkPassword(name, password string) (bool, error) {
+// slowed reports whether an address has failed so often that it has to wait.
+func (t *throttle) slowed(address string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.recent(site(address)) >= maxFailsHere
+}
+
+func (t *throttle) failed(name, address string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if len(t.fails) > 100_000 { // From a thousand addresses or more. Start over rather than grow.
+		clear(t.fails)
+	}
+	for _, key := range []string{site(address), name + "\x00" + site(address)} {
+		t.fails[key] = append(t.fails[key], time.Now())
+		t.fails[key] = t.fails[key][max(0, len(t.fails[key])-maxFailsHere):]
+	}
+}
+
+// enter waits for its turn to check a password. It returns nil if there are too
+// many from that address already.
+func (t *throttle) enter(address string) (leave func()) {
+	key := site(address)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if n := t.waiting[key]; n >= maxWaiting || n > 0 && t.recent(key) >= maxFailsHere {
+		return nil
+	}
+	t.waiting[key]++
+	return func() {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if t.waiting[key]--; t.waiting[key] == 0 {
+			delete(t.waiting, key)
+		}
+	}
+}
+
+// checkPassword compares a password without revealing whether the user exists.
+func (s *Server) checkPassword(ctx context.Context, name, password, address string) (ok bool, err error) {
 	entry, err := s.store.passwordEntryFor(name)
 	if err != nil {
 		return false, err
 	}
-	s.signIns.busy <- struct{}{}
-	defer func() { <-s.signIns.busy }()
+	leave := s.signIns.enter(address)
+	if leave == nil {
+		return false, errBusyHere
+	}
+	defer func() {
+		if !ok && s.signIns.slowed(address) {
+			time.AfterFunc(failPause, leave) // Hanging up does not make it shorter.
+		} else {
+			leave()
+		}
+	}()
+	select {
+	case s.signIns.busy <- struct{}{}:
+		defer func() { <-s.signIns.busy }()
+	case <-ctx.Done():
+		return false, errBusyHere // Nobody reads this any more.
+	}
 	if entry == "" {
 		passwordEntry(password, make([]byte, 16), passwordRounds) // Take as long as a real check.
 		return false, nil
@@ -112,28 +189,28 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) error {
 	}
 	by := actor{req.User, remoteAddress(r)}
 	how, mayReset := "a password", false
-	key := by.name + "\x00" + by.address
-	if req.Code != "" {
-		key = "\x00" + by.address
+	if req.Code == "" && !s.signIns.allow(by.name, by.address) {
+		return errGuessing
 	}
-	if !s.signIns.allow(key) {
-		return &api.Error{Status: 429, Message: "too many failed attempts; try again in 15 minutes"}
-	}
-	if req.Code != "" {
+	if req.Code != "" { // Too long to guess, so there is no need to count these.
 		name, reset, err := s.store.useCode(req.Code)
 		if errors.Is(err, errNotFound) {
-			s.signIns.failed(key)
 			return &api.Error{Status: 401, Message: "this sign-in link is wrong, expired or already used"}
 		} else if err != nil {
 			return err
 		}
 		by.name, mayReset, how = name, reset, "a sign-in link"
-	} else if ok, err := s.checkPassword(req.User, req.Password); err != nil {
+	} else if ok, err := s.checkPassword(r.Context(), req.User, req.Password, by.address); err != nil {
 		return err
 	} else if !ok {
-		s.signIns.failed(key)
-		if err := s.store.noteFailedSignIn(by); err != nil {
-			return err
+		s.signIns.failed(by.name, by.address)
+		if !plainName.MatchString(by.name) { // It can be anything, even a password.
+			by.name = "(not a user name)"
+		}
+		if !s.signIns.slowed(by.address) { // The log has seen enough of these by then.
+			if err := s.store.noteFailedSignIn(by); err != nil {
+				return err
+			}
 		}
 		return &api.Error{Status: 401, Message: "the user name or password is wrong"}
 	}
@@ -174,14 +251,13 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, u user) 
 		return &api.FieldError{Field: "new", Message: "must have at least 10 characters"}
 	}
 	if u.Password && !u.mayReset {
-		key := u.Name + "\x00" + u.address
-		if !s.signIns.allow(key) {
-			return &api.Error{Status: 429, Message: "too many failed attempts; try again in 15 minutes"}
+		if !s.signIns.allow(u.Name, u.address) {
+			return errGuessing
 		}
-		if ok, err := s.checkPassword(u.Name, req.Current); err != nil {
+		if ok, err := s.checkPassword(r.Context(), u.Name, req.Current, u.address); err != nil {
 			return err
 		} else if !ok {
-			s.signIns.failed(key)
+			s.signIns.failed(u.Name, u.address)
 			return &api.FieldError{Field: "current", Message: "is wrong"}
 		}
 	}

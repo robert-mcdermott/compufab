@@ -6,7 +6,7 @@
 #   AGENT=container scripts/e2e.sh the agents run in Linux containers, for
 #                                  testing the Linux worker from a Mac
 #
-# IMAGE must contain sh, seq, stat and tail. SOCKET is the Docker or Podman
+# IMAGE must contain sh, seq, stat, head, tr and dd. SOCKET is the Docker or Podman
 # socket as the agents see it. ENGINE is the matching command, used only to
 # download images and to clean up. JupyterLab is downloaded if it is not there
 # yet, about 400 MB; LAB=no leaves out what needs it. GPU=yes also tests GPUs,
@@ -198,7 +198,7 @@ a=$!
 (
 	limits=$(cfab run --cpus 0.5 --memory 96MiB "$IMAGE" cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max 2>/dev/null | flat)
 	same "$limits" '50000 100000 100663296 '
-	! cfab run --memory 32MiB --cpus 0.1 "$IMAGE" tail /dev/zero >/dev/null 2>"$TMP/oom" || die 'should have failed'
+	! cfab run --memory 32MiB --cpus 0.1 "$IMAGE" sh -c 'x=$(tr "\0" x </dev/zero)' >/dev/null 2>"$TMP/oom" || die 'should have failed'
 	grep -q 'out of memory (limit 32 MiB)' "$TMP/oom" || die "$(cat "$TMP/oom")"
 	! cfab run --memory 32MiB --cpus 0.1 --time-limit 2s "$IMAGE" sleep 60 >/dev/null 2>"$TMP/time" || die 'should have failed'
 	grep -q 'reached its time limit (2s)' "$TMP/time" || die "$(cat "$TMP/time")"
@@ -313,6 +313,19 @@ if [ "$GPU" != no ]; then
 fi
 
 cfab nodes drain two
+cfab workspaces add big
+cfab run --workspace big --disk 300MiB --memory 64MiB --cpus 0.1 "$IMAGE" dd if=/dev/zero of=/workspace/x bs=1M count=200 >/dev/null 2>&1
+cfab agent offer --state "$TMP/one" --disk 400MiB >/dev/null
+wait_for nodes 'one .* of 400 MiB'
+large=$(job --disk 300MiB "$IMAGE" true)
+wait_for "show $large" "one, where workspaces take up .* of the 400 MiB of disk that it offers, and this needs 300 MiB more"
+same "$(cfab run --workspace big --disk 300MiB --memory 64MiB --cpus 0.1 "$IMAGE" ls /workspace 2>/dev/null)" x
+wait_for "show $large" "where workspaces take up 20[0-9] MiB"
+cfab workspaces remove big
+wait_for "show $large" succeeded
+cfab agent offer --state "$TMP/one" --disk 20GiB >/dev/null
+say "files that stay in a workspace count towards the disk space on offer"
+
 mine=$(job "$IMAGE" sleep 60)
 wait_for "show $mine" running
 cfab agent pause --evict --state "$TMP/one" >/dev/null

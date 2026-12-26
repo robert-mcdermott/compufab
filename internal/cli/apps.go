@@ -175,7 +175,7 @@ func (a *app) openLink(ctx context.Context, c *client, r api.Run) error {
 	if s.User != r.User {
 		return fmt.Errorf("this app belongs to %s, and only they can open it", r.User)
 	}
-	fmt.Fprintf(a.out, "Open this in a browser within 5 minutes. It works once, signs in as %s and goes to %s:\n\n  %s&run=%s\n", s.User, r.Spec.Name, c.link(s), r.ID)
+	fmt.Fprintf(a.out, "Open this in a browser within 5 minutes. It works once, signs in as %s and goes to %s:\n\n  %s&run=%s\n", s.User, plain(r.Spec.Name), c.link(s), r.ID)
 	return nil
 }
 
@@ -249,9 +249,12 @@ func (a *app) workspaces(ctx context.Context, sub string, args []string) error {
 	if err := c.call(ctx, "GET", "/workspaces", nil, &ws); err != nil {
 		return err
 	}
-	return a.table("WORKSPACE\tON\tUSED BY\tLAST USED", func(row func(...any)) {
+	return a.table("WORKSPACE\tON\tHOLDS\tUSED BY\tLAST USED", func(row func(...any)) {
 		for _, w := range ws {
-			on, last := strings.Join(w.Nodes, ", "), ""
+			on, holds, last := strings.Join(w.Nodes, ", "), "", ""
+			if w.Size > 0 {
+				holds = w.Size.Human()
+			}
 			if on == "" {
 				on = "(wherever it is first used)"
 			}
@@ -261,7 +264,7 @@ func (a *app) workspaces(ctx context.Context, sub string, args []string) error {
 			if w.Note != "" {
 				last = w.Note
 			}
-			row(w.Name, on, strings.Join(w.Runs, ", "), last)
+			row(w.Name, on, holds, strings.Join(w.Runs, ", "), last)
 		}
 	})
 }

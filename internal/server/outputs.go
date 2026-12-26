@@ -13,8 +13,10 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"compufab/internal/api"
+	"compufab/internal/disk"
 )
 
 // This file keeps the files a run leaves behind. Each run's are stored as one
@@ -39,6 +41,12 @@ func (x *session) collectOutputs(ctx context.Context, id string, r run) error {
 	return x.s.store.outputsDone(r.ID, o)
 }
 
+// The server needs some room for its database, so outputs stay on their machine
+// when there is little left.
+const keepFree = 1 << 30
+
+var errFull = errors.New("the server's disk is nearly full, so the outputs of this run stay on its machine for now")
+
 // saveOutputs copies a tar archive to dest, keeping only plain files and
 // directories below base. It returns nil if there are none. An error means
 // the copy may be tried again.
@@ -54,7 +62,7 @@ func saveOutputs(dest string, src io.Reader, base string, limit int64) (o *api.O
 	}()
 	o = &api.Outputs{State: "ready"}
 	in, out := tar.NewReader(src), tar.NewWriter(f)
-	entries, skipped := 0, 0
+	entries, skipped, names := 0, 0, int64(0)
 	for {
 		h, err := in.Next()
 		if err == io.EOF {
@@ -74,15 +82,24 @@ func saveOutputs(dest string, src io.Reader, base string, limit int64) (o *api.O
 			skipped++
 			continue
 		}
+		if y := h.ModTime.UTC().Year(); y < 1970 || y > 9000 { // Not a date that JSON can hold, or nearly.
+			h.ModTime = time.Unix(0, 0)
+		}
 		clean := &tar.Header{Name: name, Typeflag: h.Typeflag, Size: h.Size, Mode: h.Mode & 0o755, ModTime: h.ModTime, Format: tar.FormatPAX}
 		if dir {
 			clean.Name, clean.Size = name+"/", 0
-		} else {
-			o.Files++
-			o.Size += api.Bytes(h.Size)
 		}
-		if entries++; int64(o.Size)+int64(entries)*1024 > limit {
+		entries++
+		names += 1024 + int64(len(name))            // About what the archive needs for it.
+		if clean.Size > limit-names-int64(o.Size) { // In this order, since a sum could overflow.
 			return &api.Outputs{State: "ready", Note: fmt.Sprintf("they were larger than the limit of %s, so they were not kept", api.Bytes(limit).Human())}, nil
+		}
+		if free, err := disk.Free(filepath.Dir(dest)); err == nil && clean.Size > free-keepFree {
+			return nil, errFull
+		}
+		if !dir {
+			o.Files++
+			o.Size += api.Bytes(clean.Size)
 		}
 		if err := out.WriteHeader(clean); err != nil {
 			return nil, err

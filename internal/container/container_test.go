@@ -1,13 +1,16 @@
 package container
 
 import (
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -57,6 +60,45 @@ func TestPull(t *testing.T) {
 	}
 }
 
+func TestVolumes(t *testing.T) {
+	c := fake(t, func(w http.ResponseWriter, r *http.Request) {
+		switch q := r.URL.Query(); {
+		case r.URL.Path == "/system/df" && q.Get("type") == "volume": // As Podman does it, without the labels.
+			io.WriteString(w, `{"Volumes":[{"Name":"a","Labels":{},"UsageData":{"Size":5}},{"Name":"b","UsageData":{"Size":-1}},{"Name":"c"}]}`)
+		case r.URL.Path == "/volumes" && q.Get("filters") == `{"label":["k=v"]}`:
+			io.WriteString(w, `{"Volumes":[{"Name":"a","Labels":{"k":"v"}}],"Warnings":null}`)
+		default:
+			t.Error(r.URL)
+		}
+	})
+	sizes, err := c.VolumeSizes(t.Context())
+	if err != nil || !maps.Equal(sizes, map[string]int64{"a": 5, "b": 0}) {
+		t.Errorf("%v %v", sizes, err)
+	}
+	if names, err := c.Volumes(t.Context(), "k=v"); err != nil || !slices.Equal(names, []string{"a"}) {
+		t.Errorf("%v %v", names, err)
+	}
+}
+
+func TestIsLink(t *testing.T) {
+	c := fake(t, func(w http.ResponseWriter, r *http.Request) {
+		stat := map[string]string{ // As Docker answers.
+			"/link": `{"name":"link","size":11,"mode":134218239,"mtime":"2026-01-02T03:04:05Z","linkTarget":"/outputs/x"}`,
+			"/dir":  `{"name":"dir","size":4096,"mode":2148532735,"mtime":"2026-01-02T03:04:05Z","linkTarget":""}`,
+		}[r.URL.Query().Get("path")]
+		if r.Method != "HEAD" || r.URL.Path != "/containers/x/archive" || stat == "" {
+			w.WriteHeader(404)
+			return
+		}
+		w.Header().Set("X-Docker-Container-Path-Stat", base64.StdEncoding.EncodeToString([]byte(stat)))
+	})
+	for path, want := range map[string]bool{"/link": true, "/dir": false, "/none": false} {
+		if got, err := c.IsLink(t.Context(), "x", path); got != want || err != nil {
+			t.Error(path, got, err)
+		}
+	}
+}
+
 func TestDevices(t *testing.T) {
 	var body struct {
 		HostConfig struct {
@@ -65,6 +107,7 @@ func TestDevices(t *testing.T) {
 				DeviceIDs []string
 			}
 			ShmSize int64
+			CapDrop []string
 		}
 	}
 	c := fake(t, func(w http.ResponseWriter, r *http.Request) {
@@ -75,7 +118,7 @@ func TestDevices(t *testing.T) {
 	if err := c.Create(t.Context(), Config{Name: "x", Image: "i", Memory: 8 << 30, Devices: []string{"nvidia.com/gpu=0", "nvidia.com/gpu=1"}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := body.HostConfig; len(got.DeviceRequests) != 1 || got.DeviceRequests[0].Driver != "cdi" || len(got.DeviceRequests[0].DeviceIDs) != 2 || got.ShmSize != 4<<30 {
+	if got := body.HostConfig; len(got.DeviceRequests) != 1 || got.DeviceRequests[0].Driver != "cdi" || len(got.DeviceRequests[0].DeviceIDs) != 2 || got.ShmSize != 4<<30 || len(got.CapDrop) != 2 {
 		t.Fatalf("%+v", got)
 	}
 }

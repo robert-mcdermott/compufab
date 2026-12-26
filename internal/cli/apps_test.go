@@ -40,6 +40,19 @@ func TestListenForApps(t *testing.T) {
 	}
 }
 
+// What others wrote must not control the terminal of whoever reads it.
+func TestPlain(t *testing.T) {
+	var out strings.Builder
+	a := &app{out: &out}
+	a.table("NAME\tSTATE", func(row func(...any)) { row("a\x1b]0;x\ab\u009bc", "one\ntwo\u202e") })
+	if got := out.String(); got != "NAME        STATE\na\ufffd]0;x\ufffdb\ufffdc  one two\ufffd\n" {
+		t.Errorf("%q", got)
+	}
+	if got := plain("Zoë, 東京\nü"); got != "Zoë, 東京\nü" {
+		t.Errorf("%q", got)
+	}
+}
+
 func TestUnreachableServer(t *testing.T) {
 	l, err := net.Listen("tcp", "127.0.0.1:0") // It accepts, and then says nothing.
 	if err != nil {

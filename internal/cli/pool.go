@@ -82,7 +82,7 @@ func (a *app) outputs(ctx context.Context, args []string) error {
 		}
 		if r.Outputs.State == "ready" {
 			if r.Outputs.Note != "" {
-				fmt.Fprintln(a.err, "Note:", r.Outputs.Note)
+				fmt.Fprintln(a.err, "Note:", plain(r.Outputs.Note))
 			}
 			if r.Outputs.Files == 0 {
 				return errors.New("there are no files to show")

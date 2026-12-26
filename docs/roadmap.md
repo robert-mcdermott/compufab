@@ -88,7 +88,7 @@ Still to be confirmed: a pool with more than a few machines, and what people who
 - Installation without internet access
 - Metrics endpoint covering queue time, startup time, use and failures by cause
 - Guides for [the people who use a pool](using.md) and [whoever takes care of it](operating.md) (built)
-- Security review of the gateway, enrollment and agent
+- Security review of the gateway, enrollment and agent (done; a review by someone outside the project is still worth having)
 
 **Done when** someone outside the project installs CompuFab from the guide and completes both the job and GPU notebook
 workflows without help.

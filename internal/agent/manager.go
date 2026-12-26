@@ -44,6 +44,7 @@ type Runtime interface {
 	Remove(ctx context.Context, name string) error
 	List(ctx context.Context, label string) ([]map[string]string, error)
 	Logs(ctx context.Context, name string) (io.ReadCloser, error)
+	IsLink(ctx context.Context, name, path string) (bool, error)
 	Put(ctx context.Context, name string, files ...container.File) error
 	CopyOut(ctx context.Context, name, dir string) (io.ReadCloser, error)
 	Exec(ctx context.Context, name string, command ...string) (io.ReadWriteCloser, error)
@@ -51,6 +52,7 @@ type Runtime interface {
 	Use(ctx context.Context, name string) (cpu time.Duration, memory int64, err error)
 	MakeVolume(ctx context.Context, name string, labels map[string]string) error
 	RemoveVolume(ctx context.Context, name string) error
+	Volumes(ctx context.Context, label string) ([]string, error)
 	VolumeSizes(ctx context.Context) (map[string]int64, error)
 }
 
@@ -97,7 +99,7 @@ type Manager struct {
 	shares func(name, user string) (path string, err error)
 	boot   string
 
-	volumes volumeSizes
+	volumes volumes
 
 	wg       sync.WaitGroup
 	mu       sync.Mutex
@@ -111,8 +113,7 @@ type Manager struct {
 func NewManager(ctx context.Context, rt Runtime, dir, nodeID string, gpus *gpuWatch, policy func() (api.NodeInfo, error),
 	shares func(name, user string) (string, error), log *slog.Logger) (*Manager, error) {
 	m := &Manager{ctx: ctx, rt: rt, dir: dir, nodeID: nodeID, log: log, gpus: gpus, policy: policy, shares: shares, boot: bootID(),
-		volumes: volumeSizes{busy: make(chan struct{}, 1)},
-		runs:    map[string]*run{}, declined: map[string]error{}, changed: make(chan struct{})}
+		runs: map[string]*run{}, declined: map[string]error{}, changed: make(chan struct{})}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -148,6 +149,8 @@ func NewManager(ctx context.Context, rt Runtime, dir, nodeID string, gpus *gpuWa
 		json.Unmarshal([]byte(labels[specLabel]), &rec.Spec) // Without it, only limits and outputs are lost.
 		m.add(rec)
 	}
+	m.loadKept()
+	m.wg.Go(m.watchVolumes)
 	for _, r := range m.runs {
 		m.start(r)
 	}
@@ -192,9 +195,9 @@ func (m *Manager) idle() bool {
 // Wait returns when all background work has stopped after ctx ended.
 func (m *Manager) Wait() { m.wg.Wait() }
 
-// Snapshot returns the state of every run, and a channel that closes when it
-// is out of date.
-func (m *Manager) Snapshot() ([]api.RunStatus, <-chan struct{}) {
+// Snapshot returns the state of every run, what each workspace holds, and a
+// channel that closes when that is out of date.
+func (m *Manager) Snapshot() ([]api.RunStatus, map[string]api.Bytes, <-chan struct{}) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := make([]api.RunStatus, 0, len(m.runs))
@@ -209,7 +212,7 @@ func (m *Manager) Snapshot() ([]api.RunStatus, <-chan struct{}) {
 		out = append(out, st)
 	}
 	slices.SortFunc(out, func(a, b api.RunStatus) int { return strings.Compare(a.ID, b.ID) })
-	return out, m.changed
+	return out, m.volumes.kept, m.changed // Nobody changes that map. It is replaced.
 }
 
 var (
@@ -226,7 +229,7 @@ func (e *decline) Error() string { return e.why }
 
 // allowed checks a new run against the owner's offer. The server has already
 // done so, but the owner's word must not depend on the server.
-func (m *Manager) allowed(spec api.Assignment) error {
+func (m *Manager) allowed(spec *api.Assignment) error {
 	node, err := m.policy()
 	offer := node.Offer
 	switch {
@@ -244,20 +247,24 @@ func (m *Manager) allowed(spec api.Assignment) error {
 			return &decline{err.Error()}
 		}
 	}
-	if err := gpuTrouble(spec, node, m.runs); err != nil {
+	if err := gpuTrouble(*spec, node, m.runs); err != nil {
 		return err
 	}
-	cpus, mem, disk := spec.MilliCPUs(), spec.MemoryOn(spec.Devices), spec.Disk
+	for i, d := range spec.Devices { // Whether they use the machine's memory is not for the server to say.
+		own := node.GPUs[slices.IndexFunc(node.GPUs, func(g api.GPU) bool { return g.ID == d.ID })]
+		spec.Devices[i].Memory, spec.Devices[i].SharesMemory = own.Memory, own.SharesMemory
+	}
+	cpus, mem := spec.MilliCPUs(), spec.MemoryOn(spec.Devices)
 	for _, r := range m.runs {
 		if !r.rec.State.Final() {
-			cpus, mem, disk = cpus+r.rec.Spec.MilliCPUs(), mem+r.rec.Spec.MemoryOn(r.rec.Spec.Devices), disk+r.rec.Spec.Disk
+			cpus, mem = cpus+r.rec.Spec.MilliCPUs(), mem+r.rec.Spec.MemoryOn(r.rec.Spec.Devices)
 		}
 	}
 	if cpus > offer.MilliCPUs() || mem > offer.Memory {
 		return &decline{fmt.Sprintf("this would take more than the machine's owner offers (%g CPUs, %s)", offer.CPUs, offer.Memory.Human())}
 	}
-	if offer.Disk > 0 && disk > offer.Disk {
-		return &decline{fmt.Sprintf("this would take more disk space than the machine's owner offers (%s)", offer.Disk.Human())}
+	if disk, more := m.diskWith(spec); offer.Disk > 0 && more > 0 && disk > offer.Disk {
+		return &decline{fmt.Sprintf("this and the workspaces there would take more disk space than the machine's owner offers (%s)", offer.Disk.Human())}
 	}
 	return nil
 }
@@ -280,6 +287,11 @@ func (m *Manager) Ensure(id string, spec api.Assignment) error {
 	case spec.Share != "" && spec.Identity == nil:
 		return &api.FieldError{Field: "workspace", Message: "shared storage needs a user ID"}
 	}
+	if spec.Share != "" { // Its owner's word again, whatever the server calls the workspace.
+		if err := spec.CheckShared(); err != nil {
+			return err
+		}
+	}
 	if len(spec.Devices) != spec.GPUs {
 		return &api.FieldError{Field: "gpus", Message: "the server did not say which ones"}
 	}
@@ -296,7 +308,7 @@ func (m *Manager) Ensure(id string, spec api.Assignment) error {
 	if err := m.declined[id]; err != nil {
 		return err
 	}
-	if err := m.allowed(spec); err != nil {
+	if err := m.allowed(&spec); err != nil {
 		m.declined[id] = err
 		m.log.Info("declined", "run", id, "reason", err)
 		return err
@@ -453,6 +465,9 @@ func (m *Manager) Outputs(ctx context.Context, id string) (io.ReadCloser, error)
 	if !rec.Launched || rec.Spec.Outputs == "" {
 		return nil, errNoOutputs
 	}
+	if rec.Spec.Share != "" && rec.Spec.CheckShared() != nil { // From before this was checked at the start.
+		return nil, errNoOutputs
+	}
 	src, err := m.rt.CopyOut(ctx, containerName(id), rec.Spec.Outputs)
 	if container.NotFound(err) {
 		return nil, errNoOutputs
@@ -565,6 +580,9 @@ func (m *Manager) finish(r *run, e ending) (bool, error) {
 			rec.GPU = &api.GPUUse{Average: rec.GPU.Average, MostMemory: rec.GPU.MostMemory}
 		}
 		rec.Use = nil
+		if rec.Launched && rec.Spec.Volume != "" {
+			m.released(rec.Spec)
+		}
 	})
 	m.log.Info("run finished", "run", r.id, "state", e.state, "reason", e.reason)
 	return err == nil, err
@@ -601,6 +619,15 @@ func (m *Manager) step(r *run) (done bool, err error) {
 			return m.finish(r, ending{state: api.Failed, lost: true, reason: evicted})
 		case rec.Launched && rebooted: // It may have run before the restart.
 			return m.finish(r, ending{state: api.Failed, lost: true, reason: "the machine restarted"})
+		}
+		if rec.Spec.Share != "" { // With a link there, the storage would be somewhere else. See CheckShared.
+			if link, err := m.rt.IsLink(m.ctx, name, rec.Spec.WorkspacePath); err != nil && !container.Refused(err) {
+				return false, err
+			} else if err != nil {
+				return m.finish(r, ending{state: api.Failed, reason: "could not check the container: " + err.Error()})
+			} else if link {
+				return m.finish(r, ending{state: api.Failed, reason: "its image has a link at " + rec.Spec.WorkspacePath + ", where the shared storage belongs"})
+			}
 		}
 		files, err := m.files(rec)
 		if err != nil {
@@ -709,7 +736,7 @@ func (m *Manager) create(r *run, rec record) (bool, error) {
 		vars["CFAB_WORKSPACE"] = rec.Spec.WorkspacePath
 	}
 	if rec.Spec.Identity != nil {
-		vars["HOME"] = homePath
+		vars["HOME"] = api.HomePath
 	}
 	maps.Copy(vars, rec.Spec.Env)
 	vars[api.GPUVariable] = "void" // Instead of what the image may say.

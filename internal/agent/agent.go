@@ -119,7 +119,8 @@ type Agent struct {
 	mu       sync.Mutex
 	pending  *ecdsa.PrivateKey // The key for a certificate being renewed.
 	machine  api.NodeInfo      // As last read from the runtime.
-	disk     api.Bytes         // What runs could use, or 0 if that is not known.
+	disk     api.Bytes         // What runs and workspaces could use, or 0 if that is not known.
+	sized    bool              // Whether that takes into account what workspaces hold.
 	shares   []string          // Those that are there, of the ones on offer.
 	offer    Offer
 	offerErr error
@@ -184,7 +185,11 @@ func (a *Agent) readMachine(ctx context.Context) error {
 	if err == nil {
 		gpus, noGPUs = a.gpus.inventory(ctx, info)
 	}
-	idle := a.runs == nil || a.runs.idle()
+	idle, kept, sure := true, api.Bytes(0), false
+	if a.runs != nil {
+		idle = a.runs.idle()
+		kept, sure = a.runs.diskKept()
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err != nil {
@@ -210,9 +215,10 @@ func (a *Agent) readMachine(ctx context.Context) error {
 			a.machine.Problem = "its disk is nearly full"
 		}
 		// What runs have written is no longer free, but it is already counted
-		// as theirs. So look only while there are none.
-		if idle || a.disk == 0 {
-			a.disk = max(1<<30, free/5*4) >> 30 << 30
+		// as theirs. So look only while there are none. Workspaces count too,
+		// so what they hold is part of what there is.
+		if a.disk == 0 || sure && (idle || !a.sized) {
+			a.disk, a.sized = (max(1<<30, free/5*4)+kept)>>30<<30, sure
 		}
 	}
 	return nil
@@ -267,7 +273,46 @@ func (a *Agent) sharePath(name, user string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return offer.sharePath(name, user)
+	path, err := offer.sharePath(name, user)
+	if err != nil {
+		return "", err
+	}
+	return path, checkPath(offer.widest(path), path)
+}
+
+// checkPath makes sure that no user can lead a share elsewhere, by putting a
+// link in place of a directory on the way to it. The container runtime works as
+// root and follows links, so that would open what the owner does not offer.
+// It looks at everything below root.
+func checkPath(root, path string) error {
+	rest, err := filepath.Rel(root, path)
+	if err != nil || rest == "." {
+		return err
+	}
+	for _, part := range strings.Split(rest, string(filepath.Separator)) {
+		next := filepath.Join(root, part)
+		at, err := filepath.EvalSymlinks(next)
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("the machine has no %s", next)
+		} else if err != nil {
+			return err
+		}
+		for _, p := range []string{next, at} { // The link, if it is one, and where it leads.
+			dir, err := os.Stat(filepath.Dir(p))
+			if err != nil {
+				return err
+			}
+			entry, err := os.Lstat(p)
+			if err != nil {
+				return err
+			}
+			if !fixed(dir, entry) {
+				return fmt.Errorf("%s must belong to root, and others must not be able to write there, or they could lead this share elsewhere", filepath.Dir(p))
+			}
+		}
+		root = at
+	}
+	return nil
 }
 
 // policy is what the owner offers at this moment. It reads the file each time,
@@ -388,7 +433,7 @@ func (a *Agent) handler() http.Handler {
 	mux.HandleFunc("GET /v1/watch", a.watch)
 	mux.HandleFunc("PUT /v1/runs/{id}", func(w http.ResponseWriter, r *http.Request) {
 		var spec api.Assignment
-		if err := json.NewDecoder(r.Body).Decode(&spec); err != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&spec); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
@@ -480,8 +525,8 @@ func (a *Agent) watch(w http.ResponseWriter, r *http.Request) {
 	a.served.Store(true)
 	enc, rc := json.NewEncoder(w), http.NewResponseController(w)
 	for {
-		runs, changed := a.runs.Snapshot()
-		if enc.Encode(api.Snapshot{Node: a.describe(), Runs: runs}) != nil || rc.Flush() != nil {
+		runs, volumes, changed := a.runs.Snapshot()
+		if enc.Encode(api.Snapshot{Node: a.describe(), Runs: runs, Volumes: volumes}) != nil || rc.Flush() != nil {
 			return
 		}
 		select {

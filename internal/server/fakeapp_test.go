@@ -33,7 +33,9 @@ func (f *fakeRuntime) serve(c *fakeContainer, key string) (stop func()) {
 	mux.HandleFunc("/echo/{rest}", echo)
 	mux.HandleFunc("/cookies", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Add("Set-Cookie", "color=blue; Domain=example.org; Path=/; HttpOnly")
+		w.Header().Add("Set-Cookie", "__Host-Http-cfab=stolen; Path=/; Secure")
 		w.Header().Add("Set-Cookie", "__Host-cfab=stolen; Path=/; Secure")
+		w.Header().Add("Set-Cookie", "=__Host-Http-cfab=stolen; Path=/; Secure")
 		w.Header().Set("Strict-Transport-Security", "max-age=1000")
 		w.Header().Set("Clear-Site-Data", `"cookies"`)
 		w.Header().Set("Content-Security-Policy", "img-src 'self'")

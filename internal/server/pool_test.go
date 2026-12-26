@@ -540,6 +540,49 @@ func TestPasswordGuessing(t *testing.T) {
 	if status, _, _ := w.browser("POST", "/sign-in", "", api.SignIn{User: "admin", Password: "guess"}); status != 429 {
 		t.Fatal(status)
 	}
+	// Links cannot be guessed, and still work for others at that address.
+	var code api.SignInCode
+	w.must("POST", "/me/code", nil, 201, &code)
+	if status, _, _ := w.browser("POST", "/sign-in", "", api.SignIn{Code: code.Code}); status != 200 {
+		t.Fatal(status)
+	}
+}
+
+func TestThrottle(t *testing.T) {
+	s := &throttle{fails: map[string][]time.Time{}, waiting: map[string]int{}}
+	for i := range 3 * maxFailsHere { // Trying one password on many names, from many addresses of one network.
+		if s.slowed("2001:db8::1") != (i >= maxFailsHere) {
+			t.Fatal("slows it at the wrong time:", i)
+		}
+		s.failed(fmt.Sprint("user", i), fmt.Sprintf("2001:db8::%x", i))
+	}
+	if n := len(s.fails["2001:db8::/64"]); n != maxFailsHere {
+		t.Error("remembers", n)
+	}
+	if !s.allow("ann", "2001:db8::ffff") || s.slowed("2001:db8:1::1") || s.slowed("192.0.2.1") {
+		t.Error("counts the wrong addresses")
+	}
+	if s.enter("2001:db8::1") == nil || s.enter("2001:db8::2") != nil { // One at a time from there.
+		t.Error("does not slow it")
+	}
+	for range maxFails {
+		s.failed("ann", "192.0.2.1")
+	}
+	if s.allow("ann", "192.0.2.1") || !s.allow("bob", "192.0.2.1") || !s.allow("ann", "192.0.2.2") {
+		t.Error("counts the wrong names")
+	}
+	// One address cannot keep everybody else waiting.
+	var leave []func()
+	for range maxWaiting {
+		leave = append(leave, s.enter("192.0.2.1"))
+	}
+	if s.enter("192.0.2.1") != nil || s.enter("192.0.2.2") == nil {
+		t.Error("limits the wrong address")
+	}
+	leave[0]()
+	if s.enter("192.0.2.1") == nil {
+		t.Error("does not let the next one in")
+	}
 }
 
 // A database from milestone 1 keeps its runs and works with the new version.

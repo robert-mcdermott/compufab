@@ -30,32 +30,37 @@ func (r *run) assignment() api.Assignment {
 	return a
 }
 
-func (s *Store) workspaces(userID int64) ([]api.Workspace, error) {
-	rows, err := s.db.Query(`SELECT w.name, coalesce(n.name, ''), w.created_at, w.used_at,
+// place is where a workspace is.
+type place struct{ id, node string }
+
+// workspaces lists those of one user, and where each is.
+func (s *Store) workspaces(userID int64) (out []api.Workspace, at []place, err error) {
+	rows, err := s.db.Query(`SELECT w.id, coalesce(n.id, ''), w.name, coalesce(n.name, ''), w.created_at, w.used_at,
 		(SELECT json_group_array(id) FROM runs r WHERE r.workspace_id = w.id AND r.`+active+`)
 		FROM workspaces w LEFT JOIN nodes n ON n.id = w.node_id WHERE w.user_id = ? AND w.deleted_at IS NULL ORDER BY w.name`, userID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
-	out := []api.Workspace{}
+	out = []api.Workspace{}
 	for rows.Next() {
 		var x api.Workspace
+		var p place
 		var node, runs string
 		var created, used sql.NullInt64
-		if err := rows.Scan(&x.Name, &node, &created, &used, &runs); err != nil {
-			return nil, err
+		if err := rows.Scan(&p.id, &p.node, &x.Name, &node, &created, &used, &runs); err != nil {
+			return nil, nil, err
 		}
 		if err := json.Unmarshal([]byte(runs), &x.Runs); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if x.Nodes = []string{}; node != "" {
 			x.Nodes = append(x.Nodes, node)
 		}
 		x.Created, x.LastUsed = fromMillis(created), fromMillis(used)
-		out = append(out, x)
+		out, at = append(out, x), append(at, p)
 	}
-	return out, rows.Err()
+	return out, at, rows.Err()
 }
 
 func (s *Store) workspace(userID int64, name string) (id, node string, err error) {
@@ -174,9 +179,12 @@ func (s *Server) findWorkspace(u user, name string) (id, node string, err error)
 // listWorkspaces returns the user's own workspaces, then the shared storage
 // that some node has.
 func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request, u user) error {
-	out, err := s.store.workspaces(u.id)
+	out, at, err := s.store.workspaces(u.id)
 	if err != nil {
 		return err
+	}
+	for i, p := range at {
+		out[i].Size = s.keeps(p.node, p.id)
 	}
 	who, err := s.store.user(u.Name)
 	if err != nil {
