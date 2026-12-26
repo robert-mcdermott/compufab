@@ -29,6 +29,17 @@ jobs:
           sudo sh -c 'cd /etc/docker; [ -s daemon.json ] || echo "{}" >daemon.json; jq ".features.cdi = true" daemon.json >new.json; mv new.json daemon.json'
           sudo systemctl restart docker
           GPU=yes scripts/e2e.sh
+  website:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 1.26.x
+          check-latest: true
+      - run: node website/commands.mjs --check
+      - run: node website/build.mjs # It fails for a link or a picture that does not exist.
   install:
     strategy:
       fail-fast: false

@@ -1,12 +1,12 @@
 # Changes
 
-What each release brings. To get the latest one, run `sudo cfab update`, after a [backup](docs/install.md#back-up).
+What each release brings. To get the latest one, run `sudo cfab update`, after a [backup](docs/backup.md#back-up).
 
 ## 0.2.0
 
 - **Metrics for monitoring.** Prometheus and similar systems can collect how long runs wait and take to start, how much of the
   pool is used, and why runs fail. `cfab metrics token` prints what they need. See
-  [Metrics](docs/operating.md#metrics). Update the machines too, so that they tell why runs fail.
+  [Metrics](docs/monitoring.md#metrics). Update the machines too, so that they tell why runs fail.
 - The programs now say correctly that they were built from the unchanged source.
 
 ## 0.1.0

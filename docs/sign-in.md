@@ -104,12 +104,12 @@ People show it themselves, once:
   with a click on their name.
 
 From then on, they use the button. **People** in the portal shows who is connected, and as whom. For the command line, they
-[make a token](using.md#the-command-line) on their account page, as everyone does.
+[make a token](command-line.md) on their account page, as everyone does.
 
 ## Let everyone in without an invitation
 
 With `--oidc-new-accounts`, whoever the service lets in gets an account the first time. They become members without a
-project, so they cannot run anything until you [add them to one](operating.md#projects-and-limits). If their name is taken,
+project, so they cannot run anything until you [add them to one](people.md#projects-and-limits). If their name is taken,
 theirs gets a number. Nobody ever gets into an account that exists.
 
 Without a limit, that can be your whole organization. In Entra ID, you set one under **Enterprise apps**: choose CompuFab,

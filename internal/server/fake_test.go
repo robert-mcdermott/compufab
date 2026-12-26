@@ -41,6 +41,9 @@ type fakeRuntime struct {
 	devices []string // What it can give to containers.
 	root    string   // What the runtime says about where it keeps things.
 	mapped  bool     // It changes user IDs.
+
+	info  *container.Info                                                // If set, what the machine is.
+	scene func(container.Config) (script []string, begin, end time.Time) // If set, what a container does instead of its command, and when.
 }
 
 type fakeContainer struct {
@@ -249,15 +252,20 @@ func (f *fakeRuntime) CopyOut(_ context.Context, name, dir string) (io.ReadClose
 	}
 	base := path.Base(dir)
 	files := append([][2]string{{"", ""}}, c.files...)
+	if f.scene != nil {
+		return io.NopCloser(bytes.NewReader(tarFrom(c.end, base, files...))), nil
+	}
 	return io.NopCloser(bytes.NewReader(tarOf(base, files...))), nil
 }
 
 // tarOf makes an archive. A name ending in "/" or an empty one is a directory.
-func tarOf(base string, files ...[2]string) []byte {
+func tarOf(base string, files ...[2]string) []byte { return tarFrom(time.Unix(1e9, 0), base, files...) }
+
+func tarFrom(at time.Time, base string, files ...[2]string) []byte {
 	var b bytes.Buffer
 	w := tar.NewWriter(&b)
 	for _, x := range files {
-		h := &tar.Header{Name: base + "/" + x[0], Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(x[1])), ModTime: time.Unix(1e9, 0)}
+		h := &tar.Header{Name: base + "/" + x[0], Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(x[1])), ModTime: at}
 		if strings.HasSuffix(h.Name, "/") {
 			h.Typeflag, h.Mode = tar.TypeDir, 0o755
 		}
@@ -281,6 +289,9 @@ var missing404 = &container.Error{Status: 404, Message: "no such container"}
 
 func (f *fakeRuntime) Info(context.Context) (container.Info, error) {
 	info := container.Info{NCPU: f.cpus, MemTotal: 8 << 30, OSType: "linux", Architecture: "arm64", ServerVersion: "29.0 fake", DockerRootDir: f.root, CDISpecDirs: []string{"/etc/cdi"}}
+	if f.info != nil {
+		info = *f.info
+	}
 	for _, d := range f.devices {
 		info.DiscoveredDevices = append(info.DiscoveredDevices, container.Device{ID: d})
 	}
@@ -326,6 +337,9 @@ func (f *fakeRuntime) Start(_ context.Context, name string) error {
 	}
 	f.starts[name]++
 	c.started, c.running, c.begin = true, true, time.Now()
+	if f.scene != nil {
+		c.cfg.Command, c.begin, c.end = f.scene(c.cfg)
+	}
 	if slices.ContainsFunc(c.cfg.Command, func(step string) bool { return strings.HasPrefix(step, "serve") }) {
 		// As with a real container, the port is known before anything listens.
 		l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -373,7 +387,9 @@ script:
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	c.running, c.code, c.end = false, code, time.Now()
+	if c.running, c.code = false, code; c.end.IsZero() {
+		c.end = time.Now()
+	}
 	f.changed.Broadcast()
 }
 

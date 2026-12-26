@@ -89,9 +89,9 @@ Still to be confirmed: a pool with more than a few machines, and what people who
 - Installation without internet access (built for CompuFab itself; the images of apps still need a registry within reach)
 - Packages for Debian, and for Red Hat and its relatives, if a pilot user needs them. The one for Debian can be built, but is
   not part of the releases
-- [Metrics](operating.md#metrics) on queue time, startup time, use, and failures by cause (built; still to be tried with a
+- [Metrics](monitoring.md#metrics) on queue time, startup time, use, and failures by cause (built; still to be tried with a
   real Prometheus)
-- Guides for [the people who use a pool](using.md) and [whoever takes care of it](operating.md) (built)
+- Guides for [the people who use a pool](notebooks.md) and [whoever takes care of it](setup.md) (built)
 - Security review of the gateway, enrollment and agent (done; a review by someone outside the project is still worth having)
 
 **Done when** someone outside the project installs CompuFab from the guide and completes both the job and GPU notebook

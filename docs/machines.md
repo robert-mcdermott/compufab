@@ -1,0 +1,88 @@
+# Machines
+
+Every machine of a pool runs an agent. It connects out to the server and opens no port.
+
+## Add one
+
+In the portal, **Add a machine** on the dashboard shows two commands to paste on it.
+[Installing](install.md#each-machine-of-the-pool) explains them.
+
+![A dialog with the command that installs CompuFab and the one that lets the machine join](images/add-machine.webp "Adding a machine")
+
+## What the pool may use
+
+**The owner of a machine decides what the pool may use,** on the machine itself. Without that, it offers all CPUs, all but a
+tenth of the memory, most of the free disk space and all GPUs:
+
+```bash
+sudo cfab agent offer --cpus 8 --memory 32GiB --disk 200GiB
+```
+
+The rest is for the machine's own use. Runs never get more, and `cfab agent offer` without options shows what is set.
+
+**Workspaces fill the disk space on offer,** because their files stay when nothing runs. If runs wait and their pages say that
+workspaces take up the disk space of a machine, either its owner offers more, or people delete workspaces that they no longer
+need. The machine's page shows how much they hold.
+
+![The page of the machine gpu-1, with bars for its CPUs and memory and a table of the runs on it](images/machine.webp "A machine, and what runs on it")
+
+## Pause, repair or remove one
+
+**To keep new work away from a machine** there are two ways. What is running goes on in both:
+
+| Who | Command | Back to work |
+|---|---|---|
+| Its owner, on the machine | `sudo cfab agent pause` | `sudo cfab agent resume` |
+| An administrator, from anywhere | `cfab nodes drain lab-1` | `cfab nodes resume lab-1` |
+
+If the owner needs the machine right now, `sudo cfab agent pause --evict` stops all runs on it as well.
+
+**Before you restart or repair a machine,** drain it and wait until the dashboard shows nothing on it. A restart ends the runs
+that are still there. Those whose owners allowed it start again by themselves, and the others count as failed.
+
+**To take a machine out for good,** drain it and wait, then:
+
+```bash
+cfab nodes remove lab-1
+```
+
+If people's workspaces are on it, this refuses, because their files are nowhere else. The machine's page says how many there
+are, but not whose. Everyone sees on their own Apps page where theirs are, so ask them to download what they need. With
+`--force` it is removed anyway. The files then stay on its disk, in Docker's or Podman's volumes, but CompuFab no longer knows
+them.
+
+**Only certain images:** `sudo cfab agent offer --allow-image 'registry.example.org/*'` limits what a machine runs.
+
+## GPUs
+
+A machine needs three things, and then offers its GPUs by itself:
+
+1. NVIDIA's driver. `nvidia-smi` must work. For the PyTorch notebook, it has to be version 580 or newer.
+2. Docker 28.2 or newer, or Podman 5.4 or newer.
+3. The [NVIDIA Container
+   Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
+
+`cfab nodes` then lists each GPU. If one cannot be offered, it says why.
+
+To try one, launch **JupyterLab with a GPU**. The first time, the machine downloads about 5 GB. You can do that before anybody
+waits for it, here with Docker:
+
+```bash
+sudo docker pull quay.io/jupyter/pytorch-notebook:cuda13-lab-4.7.0
+```
+
+**To keep some GPUs for yourself,** name the ones that the pool may use. The first characters of their IDs are enough:
+
+```bash
+sudo cfab agent offer --gpu GPU-1a2b3c4d
+```
+
+**If runs with a GPU take seconds longer to start,** the GPUs may have fallen asleep. This keeps them awake until the machine
+restarts:
+
+```bash
+sudo nvidia-smi -pm 1
+```
+
+People often find that their files are on a machine without a GPU. [Their guide](notebooks.md#a-notebook-with-a-gpu)
+tells them what to do. Shared storage avoids it.
