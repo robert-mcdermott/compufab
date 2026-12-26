@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Files – CompuFab</title>
+<meta name="description" content="What is kept, where, and how to get results.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/files.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/files.html">
+<meta property="og:title" content="Files – CompuFab">
+<meta property="og:description" content="What is kept, where, and how to get results.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?628a9a82">
+<script src="site.js?628a9a82" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html" aria-current="page">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Use a pool</p>
+<h1>Files</h1>
+<p>A run can use any machine of the pool, so it matters where it puts its files.</p>
+<h2 id="what-is-kept-and-where">What is kept, and where<a class="anchor" href="#what-is-kept-and-where" aria-label="Link to this section">#</a></h2>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Where</th><th scope="col">What happens to it</th><th scope="col">Use it for</th></tr></thead><tbody><tr><td><code>/workspace</code></td><td>Stays until you delete the workspace</td><td>Notebooks, programs, data</td></tr><tr><td><code>/outputs</code></td><td>Copied to the server when a run ends, to download from its page</td><td>Results of jobs</td></tr><tr><td>What a run prints</td><td>Kept with the run</td><td>Finding out what happened</td></tr><tr><td>Anywhere else</td><td>Gone when the run ends</td><td>Temporary files</td></tr></tbody></table></div>
+<ul><li><strong>A workspace is on one machine only, and is not backed up.</strong> If that machine is off, your runs that need it wait. If it
+breaks, the files are lost. Download what you cannot do without.</li><li><strong>Results may be deleted after some time.</strong> If your administrator has set that, each run's page says until when they are kept.</li><li><strong>Shared storage,</strong> if your pool has any, appears among the workspaces as <code>shared/</code> and a name. Your files there are the same
+on every machine that has it, with the permissions you have there.</li><li>A run may write up to its <strong>disk space</strong>, 5 GiB unless you ask for more, counting what is in the workspace. One that goes over
+it is stopped.</li><li><strong>Delete workspaces that you no longer need.</strong> What they hold is not free for anybody else, also while you use none of them.
+The Apps page shows how much that is.</li></ul>
+<h2 id="get-the-results-of-a-job">Get the results of a job<a class="anchor" href="#get-the-results-of-a-job" aria-label="Link to this section">#</a></h2>
+<p>What a job writes to <code>/outputs</code> is copied to the server when it ends. You download it from the job's page, one file or all of
+them, whichever machine it ran on.</p>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: The files that a job left"><picture><source media="(prefers-color-scheme: dark)" srcset="images/results-dark.webp"><img src="images/results.webp" alt="The page of a finished job with three files to download and the output it wrote" width="1960" height="1505" loading="lazy" decoding="async"></picture></button><figcaption>The files that a job left</figcaption></figure>
+<p>On the command line, this downloads them into the folder <code>results</code>:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab outputs --to results ID</code></pre></div>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="jobs.html"><span>Previous</span>Jobs</a><a class="next" href="command-line.html"><span>Next</span>The command line</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/files.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#what-is-kept-and-where">What is kept, and where</a></li><li class="level2"><a href="#get-the-results-of-a-job">Get the results of a job</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

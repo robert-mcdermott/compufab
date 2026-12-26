@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Security – CompuFab</title>
+<meta name="description" content="What is protected, how, and what is not.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/security.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/security.html">
+<meta property="og:title" content="Security – CompuFab">
+<meta property="og:description" content="What is protected, how, and what is not.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?628a9a82">
+<script src="site.js?628a9a82" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html" aria-current="page">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Reference</p>
+<h1>Security</h1>
+<p>What CompuFab protects, how, and what it does not. The <a href="architecture.html#access">architecture</a> has the details.</p>
+<h2 id="whom-it-trusts">Whom it trusts<a class="anchor" href="#whom-it-trusts" aria-label="Link to this section">#</a></h2>
+<p>CompuFab is made for one group of people who do not try to attack each other. It keeps them out of each other's way and out of
+each other's apps. It does not make it safe to let strangers run programs on your machines.</p>
+<ul><li><strong>People</strong> can run any program in a container, with the CPUs, memory, disk space and GPUs they asked for, and no more.</li><li><strong>Administrators</strong> see everything and can stop everything. They cannot open other people's apps through the portal.</li><li><strong>Whoever has administrator rights on a machine</strong> of the pool can look into what runs there.</li><li><strong>The server</strong> can start containers on every machine of the pool, so look after it well.</li></ul>
+<h2 id="what-is-protected">What is protected<a class="anchor" href="#what-is-protected" aria-label="Link to this section">#</a></h2>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col"></th><th scope="col">How</th></tr></thead><tbody><tr><td>Machines of the pool</td><td>They open no port. The agent connects out to the server, and each side checks the other's certificate</td></tr><tr><td>Apps</td><td>Only the person who started one can open it, though it needs no password of its own</td></tr><tr><td>Containers</td><td>Never privileged, never on the machine's own network, and with no directory of the machine except shared storage that its owner named</td></tr><tr><td>Passwords</td><td>Stored as slow hashes. Ten wrong ones lock a name for 15 minutes</td></tr><tr><td>Tokens and links</td><td>Stored as hashes. They expire, and links work once</td></tr><tr><td>Changes</td><td>The <a href="monitoring.html#what-to-look-at">audit log</a> records who signed in, started and stopped runs, or changed something</td></tr></tbody></table></div>
+<h2 id="what-to-know">What to know<a class="anchor" href="#what-to-know" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Containers on one machine share a kernel.</strong> A flaw in it could let one of them out. Keep the machines up to date.</li><li><strong>Containers on one machine can reach each other over its network.</strong> An app should listen on 127.0.0.1 only, as those in the
+catalog do.</li><li><strong>The agent can use Docker,</strong> which gives it the same power as root on that machine.</li><li><strong>Runs can reach the network,</strong> and so whatever the machine can reach.</li><li><strong>Workspaces are not encrypted.</strong> They are ordinary Docker or Podman volumes.</li></ul>
+<h2 id="what-to-do">What to do<a class="anchor" href="#what-to-do" aria-label="Link to this section">#</a></h2>
+<ol><li>Give the server a <a href="install.html#the-server">certificate that browsers trust</a>.</li><li>Let only your own network, or a VPN, reach the server. It need not be on the internet.</li><li>Keep <a href="backup.html#back-up">backups</a> safe. Whoever has one can pose as the server.</li><li><a href="people.html#people">Lock out</a> people who leave, on the day they do.</li><li><a href="backup.html#update">Update</a> when there is a new release.</li></ol>
+<h2 id="found-a-problem">Found a problem?<a class="anchor" href="#found-a-problem" aria-label="Link to this section">#</a></h2>
+<p>Please do not describe it in public. <a href="https://github.com/robert-mcdermott/compufab/issues">Open an issue</a> that says only
+that you found one, and you will be told where to send the details.</p>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="commands.html"><span>Previous</span>All commands</a><a class="next" href="architecture.html"><span>Next</span>Architecture</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/security.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#whom-it-trusts">Whom it trusts</a></li><li class="level2"><a href="#what-is-protected">What is protected</a></li><li class="level2"><a href="#what-to-know">What to know</a></li><li class="level2"><a href="#what-to-do">What to do</a></li><li class="level2"><a href="#found-a-problem">Found a problem?</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

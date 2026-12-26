@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Architecture – CompuFab</title>
+<meta name="description" content="How it works inside, and why it is built this way.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/architecture.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/architecture.html">
+<meta property="og:title" content="Architecture – CompuFab">
+<meta property="og:description" content="How it works inside, and why it is built this way.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?628a9a82">
+<script src="site.js?628a9a82" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html" aria-current="page">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Reference</p>
+<h1>Architecture</h1>
+<p>This is the design CompuFab is being built to. The <a href="roadmap.html">roadmap</a> says which parts exist.</p>
+<p>It is meant for a pool of up to about 100 machines run by one organization, with users who are trusted not to
+attack each other. Larger pools, hostile tenants and workloads that span machines are outside the first release.</p>
+<h2 id="main-decisions">Main decisions<a class="anchor" href="#main-decisions" aria-label="Link to this section">#</a></h2>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Decision</th><th scope="col">Choice</th><th scope="col">Reason</th></tr></thead><tbody><tr><td>Language</td><td>Go for the server, agent and CLI</td><td>One static file to install on a worker. The standard library covers most of what we need</td></tr><tr><td>Packaging</td><td>One <code>cfab</code> binary: <code>cfab server</code>, <code>cfab agent</code>, and the client commands</td><td>One thing to build, install and update</td></tr><tr><td>Orchestration</td><td>Our own small scheduler and agent, not Kubernetes</td><td>Installing an agent on a spare workstation should not mean running a cluster</td></tr><tr><td>Workloads</td><td>One container per run, through Docker or Podman</td><td>Both offer a Docker-compatible local API, so one client can serve both</td></tr><tr><td>Networking</td><td>Agents connect out; workers open no ports</td><td>Works through NAT and most firewalls, and keeps apps off the network</td></tr><tr><td>State</td><td>SQLite on the server</td><td>No separate database to run. Expected to be enough for the target size</td></tr><tr><td>App addresses</td><td>A separate port per session, or a hostname per session where wildcard DNS exists</td><td>Keeps app code away from the portal's login without special DNS</td></tr><tr><td>Portal</td><td>Static files built into the binary, using the public API</td><td>No separate web server, and the API cannot lag behind the portal</td></tr></tbody></table></div>
+<p><strong>Why not Python or Rust?</strong> Python with FastAPI would suit the API, but every worker would need a Python environment,
+and the agent and gateway hold many long-lived connections. Rust would also produce a single file, but needs many
+more third-party packages for HTTP, TLS and async work. Go fits the agent best and avoids a second language.</p>
+<p><strong>When would Kubernetes be the better base?</strong> If workloads must span machines, need several cooperating services,
+or the pool grows to many hundreds of nodes. Those are not first-release goals.</p>
+<h2 id="vocabulary">Vocabulary<a class="anchor" href="#vocabulary" aria-label="Link to this section">#</a></h2>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Term</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td>Node</td><td>A machine running the agent</td></tr><tr><td>Offer</td><td>The share of a node its owner contributes</td></tr><tr><td>Project</td><td>A group of users with a quota. Every run belongs to one</td></tr><tr><td>Run</td><td>One request to execute a container. A <strong>job</strong> finishes by itself. An <strong>app</strong> serves a web page until stopped</td></tr><tr><td>Template</td><td>A versioned recipe for a run: image, command, resource defaults, storage, port, readiness check</td></tr><tr><td>Workspace</td><td>Files that outlive a run</td></tr></tbody></table></div>
+<p>Jobs and apps are the same object with the same scheduler and lifecycle. An app adds a port and a readiness check.</p>
+<h2 id="components">Components<a class="anchor" href="#components" aria-label="Link to this section">#</a></h2>
+<div class="code"><pre tabindex="0"><code> Browser / CLI / API clients
+        | HTTPS
+ +------v----------------------------------------------+
+ | cfab server                                         |
+ |  portal + API     scheduler     app gateway         |
+ |  identity         node hub      SQLite + log files  |
+ +------^------------------------^---------------------+
+        | one outbound TLS       | connection per node
+ +------+----------+     +-------+---------+
+ | cfab agent      |     | cfab agent      |
+ | Docker / Podman |     | Docker / Podman |
+ |  runs           |     |  runs           |
+ +-----------------+     +-----------------+</code></pre></div>
+<p>The server is a single process. The gateway can move to its own process later, but the first release does not need that.</p>
+<h2 id="connecting-a-node">Connecting a node<a class="anchor" href="#connecting-a-node" aria-label="Link to this section">#</a></h2>
+<ol><li>An administrator creates a join token in the portal or with <code>cfab nodes token</code>. It expires quickly and works once.</li><li>On the worker, <code>cfab agent join &lt;server&gt; --token &lt;token&gt;</code> checks the server against a fingerprint carried in the token.</li><li>The agent creates its own private key and sends a signing request. The server's built-in certificate authority
+returns a certificate valid for 90 days, which is renewed over the connection while a month remains.</li><li>The agent opens one mutually authenticated TLS connection and keeps it open.</li></ol>
+<p>The server never logs in to a worker or stores credentials for one. A removed node is disconnected and refused from
+then on, whatever its certificate says. A node that was away until its certificate expired has to join again.</p>
+<h3 id="the-tunnel">The tunnel<a class="anchor" href="#the-tunnel" aria-label="Link to this section">#</a></h3>
+<p>Everything between server and worker uses that one connection: assignments, status, logs and app traffic. After the
+TLS handshake the usual roles swap. The server sends HTTP/2 requests and the agent answers them. Each browser
+connection to an app becomes one stream, so WebSockets work and a stalled transfer does not hold up the others.</p>
+<p>This needs only Go's standard library. App traffic still has to be tested over slow and unreliable networks.</p>
+<p>A proxy that terminates TLS cannot sit between agents and the server, because the certificates are checked end to
+end. Sites that put one in front of the portal can give agents a separate port.</p>
+<h2 id="what-an-owner-controls">What an owner controls<a class="anchor" href="#what-an-owner-controls" aria-label="Link to this section">#</a></h2>
+<p>The offer is a small file on the worker, <code>offer.json</code>, which <code>cfab agent offer</code>, <code>pause</code> and <code>resume</code> edit:</p>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;cpus&quot;: 8,
+  &quot;memory&quot;: &quot;32GiB&quot;,
+  &quot;disk&quot;: &quot;200GiB&quot;,
+  &quot;shares&quot;: {&quot;home&quot;: &quot;/mnt/home/{user}&quot;, &quot;lab&quot;: &quot;/mnt/lab&quot;},
+  &quot;allow_images&quot;: [&quot;registry.example.org/*&quot;]
+}</code></pre></div>
+<ul><li>The server can use less than the offer, never more. It is told what the file says but cannot change it.</li><li>The agent checks every assignment against the file, even though the server has already done so. It can decline one,
+which then goes back to the queue.</li><li>Every run has hard CPU and memory limits, and the agent never accepts more than fits, so all runs together
+stay within the offer. Lowering the offer leaves runs that have already started alone.</li><li>Runs can reach only the directories that the offer names as shares, and only when they ask for one.</li><li>A pattern in <code>allow_images</code> allows images from other registries than the usual one only if it names them. So <code>ubuntu*</code>
+does not allow <code>ubuntu.example.org/x</code>.</li><li><code>cfab agent pause</code> stops new work at once. <code>cfab agent pause --evict</code> also stops what is running, even when the
+server cannot be reached.</li><li>If the file is missing or has a mistake in it, the machine takes no new work. It never falls back to offering everything.</li></ul>
+<p><strong>The limit on disk space is weaker.</strong> Many filesystems cannot enforce a size per container, so the agent measures every
+few seconds what each run has written, with its local workspace, and stops one that exceeds its limit. A fast writer can
+go well past the limit before that. Shared storage and the space that images take are not counted.</p>
+<p><strong>What is in local workspaces counts,</strong> also while no run uses them. Nobody else can have that space until files are deleted.
+A run that uses a workspace reserves its disk space including what is already there, so nothing is counted twice. Docker and
+Podman can only measure all volumes at once, which may take long, so the agent does it when something has changed: when it
+starts, when a run with a workspace ends and when a workspace is deleted. Until a workspace has been measured after a run, it
+counts as large as that run was allowed to make it. If the owner lowers the offer below what workspaces hold, nothing is
+deleted. The machine then takes only runs that need no more disk space than is already in their workspace, so that people can
+still get at their files.</p>
+<p>Without a number in the offer, the pool may use 80% of the disk space that is free, plus what its workspaces hold. An agent that
+itself runs in a container may not see the disk that Docker or Podman uses, and then measures its own directory instead; give
+it a number.</p>
+<p>All GPUs are part of the offer unless <code>&quot;gpus&quot;</code> lists the IDs of some, or none: <code>[]</code>. <code>cfab agent offer --gpu</code> sets it, and
+shows the IDs. The owner's own programs can still use a GPU that is offered, and CompuFab does not notice that.</p>
+<p>Sharing a workstation only when its owner is idle comes after the first release. The offer file is where that rule will go.</p>
+<h2 id="life-of-a-run">Life of a run<a class="anchor" href="#life-of-a-run" aria-label="Link to this section">#</a></h2>
+<div class="code"><pre tabindex="0"><code>queued -&gt; assigned -&gt; preparing -&gt; running -&gt; succeeded | failed
+                                      |
+                              stopping -&gt; cancelled
+
+any active state -&gt; unreachable -&gt; back to its real state when the node returns</code></pre></div>
+<p>An app also has a <strong>ready</strong> flag, set when its readiness check passes. The gateway only serves ready apps. When a run was
+submitted, assigned, started and ready is recorded separately, because each delay has a different fix.</p>
+<p><strong>The server records what should happen; the agent makes it so.</strong> Containers carry their run ID as a label. If the
+agent restarts, it finds them again. If the server restarts, work continues, but app sessions drop until it is back.</p>
+<p>Agents report their whole state after every change and every five seconds. The server compares it with what it stored and
+sends whatever is missing. Every instruction is safe to repeat, so a lost message corrects itself. Logs are copied by
+position, so an interrupted copy continues where it stopped.</p>
+<p><strong>When a node disappears</strong>, its runs become unreachable, their routes close and their resources stay reserved. CompuFab
+does not start a second copy by default, because the first may still be running. A job can opt in to
+<code>on_node_loss: rerun</code> if repeating it is safe. It is then put back in the queue once its node has been away for five
+minutes (<code>--lost-after</code>), or as soon as the node reports that the container is gone.</p>
+<p>Each start of a run has a number, and the agent and its containers are known by run and number together. So a node that
+returns with an old copy cannot be confused with the new one: the old copy is stopped and deleted. If the node returns
+before a second copy has started, the first simply continues. A run that loses three nodes is given up, in case it
+is the cause.</p>
+<p>A run can have a <strong>time limit</strong>, which the agent enforces.</p>
+<p><strong>An app that nobody uses</strong> is stopped, for JupyterLab after two hours by default. The portal warns on every page before
+that, and a click there keeps the app going. Opening an app, sending it something and WebSocket messages count as use. So
+does an app that is computing. Pages that merely refresh themselves do not. Some pages also save something every few
+seconds by themselves, so a template can name paths that do not count.</p>
+<p>A run can be <strong>locked</strong>, which keeps people and the idle limit from stopping it until it is unlocked. Its own time
+limit and the owner of its machine still can.</p>
+<h2 id="scheduling">Scheduling<a class="anchor" href="#scheduling" aria-label="Link to this section">#</a></h2>
+<p>The scheduler first removes nodes that cannot run a request, then picks the fullest remaining node that fits, which
+keeps large gaps open for large requests.</p>
+<ul><li><strong>Reservations, not measurements.</strong> A run holds what it asked for until it ends, even when idle.</li><li><strong>Order.</strong> The project using the least of the pool goes first, and within it the person using the least, then the
+oldest request.</li><li><strong>Quotas.</strong> A project can be limited in CPUs, memory, GPUs and number of runs at once. When one of its runs has to wait for
+the quota, its later ones wait behind it.</li><li><strong>No starvation.</strong> The first request that has to wait for room gets one node held for it. Others may use that node
+only if their time limit ensures that they are gone in time, or if there is room for both. A run without a time limit
+counts as never ending. The first request for a GPU gets a node of its own in the same way, so that neither kind waits
+behind the other.</li><li><strong>Reasons.</strong> Every request says what it is waiting for, and why it is not on each node:</li></ul>
+<div class="code"><pre tabindex="0"><code>Reason         first in line for capacity: needs 2 CPUs and 1 GiB. lab-1 is being kept for it and has 0.5 CPUs and 1.5 GiB free so far
+Place in line  1
+  desk-3       too small: offers 1 CPU and 1 GiB
+  lab-1        0.5 CPUs and 1.5 GiB free
+  lab-2        0.5 CPUs and 2 GiB free</code></pre></div>
+<p>A request that no node could ever satisfy is refused when it is submitted, with the same explanation. The portal
+shows both the pool's total free capacity and the most that one run could get now.</p>
+<p>A <strong>drained</strong> node takes no new work and waits for what it has, for as long as that takes.</p>
+<h2 id="opening-an-app">Opening an app<a class="anchor" href="#opening-an-app" aria-label="Link to this section">#</a></h2>
+<p>Each session needs its own web origin, because the browser then stops app code from acting as the portal's user.
+There are two ways to provide one, <code>--app-ports</code> and <code>--app-domain</code>:</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col"></th><th scope="col">Ports (default, 8500-8599)</th><th scope="col">Hostnames (optional)</th></tr></thead><tbody><tr><td>Address</td><td><code>https://fab.example.org:8512</code></td><td><code>https://r7k2m9x4aq.apps.fab.example.org</code></td></tr><tr><td>DNS</td><td>The portal's own name</td><td>Plus one wildcard record</td></tr><tr><td>Certificate</td><td>An ordinary one</td><td>A wildcard one</td></tr><tr><td>Firewall</td><td>A range of ports open to users, on the server only</td><td>Nothing extra</td></tr><tr><td>Separation</td><td>Good, except that sessions can see each other's cookies</td><td>Full</td></tr></tbody></table></div>
+<p>Serving apps on a path beside the portal would avoid both, but a malicious notebook could then act as whoever opened
+it, and many apps do not work under a path.</p>
+<ol><li>The user selects <strong>Open</strong>. The portal checks access and issues a ticket that works once and expires after a minute.</li><li>The browser takes the ticket to the session's address and exchanges it for a session cookie. In port mode only the
+browser that asked for the ticket can do that.</li><li>The gateway checks access on each request, removes CompuFab's cookies and forwards the rest through the tunnel.</li><li>When the run stops or access is withdrawn, open connections are closed, including WebSockets.</li></ol>
+<p>Browsers share cookies between ports on the same host, so port mode needs extra rules:</p>
+<ul><li>The portal accepts changes only from its own origin, whatever cookies a request carries.</li><li>Apps cannot read CompuFab's cookies. They cannot set them either, at least in browsers that know the cookie prefix
+<code>__Host-Http-</code>. In older ones, an app's script could sign someone who is signed out into another account.</li><li>Apps cannot install service workers, which could outlive the session and take over the next one on that port.</li><li>The port that has been unused for longest is taken next, and what an earlier app stored in the browser is cleared first.
+A tab that still shows the earlier app could reach the same person's next one there, if that comes so soon.</li></ul>
+<p>A user only opens their own sessions, built from approved templates, so shared cookies are an acceptable default.
+Sites with less trusted templates should use hostnames.</p>
+<p>The app's port is not published on the worker, where another local user could otherwise reach it. The agent copies its own
+program into the container and runs it there as a small relay, which connects to the app inside the container's own
+network. So an app can listen on its loopback address only and needs no login of its own. This works with Docker and Podman,
+and needs an agent that runs on Linux and was built without shared libraries, with <code>CGO_ENABLED=0</code>. An agent that cannot
+do this says so, and gets no apps.</p>
+<h3 id="templates">Templates<a class="anchor" href="#templates" aria-label="Link to this section">#</a></h3>
+<p>People launch apps only from templates, which administrators keep in the portal or with <code>cfab templates</code>. A template
+names the image and command, the port, the path to open, the path that answers once the app is ready, where files go,
+and defaults for the rest. Each change makes a new version, and a run records the version it used. A newer CompuFab updates
+the templates that came with it, unless an administrator has changed or removed them.</p>
+<h2 id="storage">Storage<a class="anchor" href="#storage" aria-label="Link to this section">#</a></h2>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Kind</th><th scope="col">Lives on</th><th scope="col">Use</th></tr></thead><tbody><tr><td>Scratch</td><td>The worker, deleted with the run</td><td>Temporary files</td></tr><tr><td>Shared workspace</td><td>A shared filesystem already mounted on several nodes</td><td>Files that should follow the user to any node</td></tr><tr><td>Local workspace</td><td>One node, in a Docker or Podman volume</td><td>Pools with no shared storage. Later runs that use it must go to the same node</td></tr><tr><td>Outputs</td><td>Copied to the server when a job ends</td><td>Results to download</td></tr></tbody></table></div>
+<p>Every run gets an empty directory, <code>/outputs</code> unless it asks for another, whose files are kept when it ends, also when it
+fails. The server copies them before the container is deleted. It keeps only plain files and directories, up to 10 GiB per
+run, and always sends them as downloads, so that nothing a job wrote can act as part of the portal.</p>
+<p><strong>Logs and outputs stay for good unless an administrator sets after how many days they are deleted,</strong> separately for the two.
+Every run then says until when its own are kept. The days count from when the files arrived on the server, not from when the
+run ended, so that what a machine brings after a long absence is not deleted before anybody has seen it. A rule that would
+delete something right away is refused until the administrator confirms it. The record of the run itself stays, with what it
+was, how it ended and when its files were deleted. The audit log has every change of the rules and every deletion.</p>
+<p>Apps use the workspace <code>main</code> unless the user chooses another; it is made on first use. <strong>A local workspace is not
+backed up.</strong> While its machine is away, runs that need it wait, and if the machine is lost, so are the files.</p>
+<p>Operators mount shared filesystems themselves, and each machine's owner names them in the offer. Nodes that use the
+same name are taken to have the same storage. CompuFab checks which nodes have each one and schedules accordingly. Runs
+that use shared storage run with the user's own numeric user and group IDs, so existing file permissions apply. An
+administrator enters those IDs, with <code>cfab users identity</code> or in the portal, and nobody can use shared storage without
+them. User ID 0 is not possible.</p>
+<p>Docker works as root when it mounts a directory, or copies files into or out of a container, and follows links on the way.
+A run could use that to get at files that its own IDs do not open. So with shared storage, the workspace and the outputs must
+each be a directory at the top of the container, such as <code>/workspace</code>, where a run cannot swap anything on the way. An image
+with a link there is refused. The same goes for the way to the share on the machine: if anybody but root could swap a
+directory below the part that is the same for everyone, the run is refused. The agent checks all this itself.</p>
+<p>Where SELinux is enforced, containers can read a shared directory only if its label allows it. CompuFab does not relabel
+other people's files. For network filesystems there is usually a setting, such as <code>virt_use_nfs</code>.</p>
+<h2 id="gpus">GPUs<a class="anchor" href="#gpus" aria-label="Link to this section">#</a></h2>
+<p>A run asks for whole NVIDIA GPUs by number, and can add a model or the least memory each should have. The scheduler picks
+specific devices: several for one run are always of one model, and a run gets the smallest that will do. Runs that need no
+GPU go to machines without any while those have room. Until its GPU is free, a run says which one it is waiting for:</p>
+<div class="code"><pre tabindex="0"><code>Reason  first in line for a GPU: lab-3 is being kept for this run, and its RTX A6000 is in use</code></pre></div>
+<p>The operator installs the driver and the NVIDIA Container Toolkit. The agent asks the driver, through <code>nvidia-smi</code>, for each
+GPU's model, memory and health. It passes GPUs to containers through the Container Device Interface (CDI), which needs Docker
+28.2 or Podman 5.4 or newer; Docker before that can have it switched on. If a machine has GPUs that it cannot offer, the
+agent says why. A GPU that reports a fault gets no new runs.</p>
+<ul><li><strong>Only the GPUs a run was given are in its container.</strong> Everything else is told to have none, also where Docker is set up to
+hand out all GPUs by default. A run cannot change that with the variable <code>NVIDIA_VISIBLE_DEVICES</code>, which is refused.</li><li><strong>Use</strong> is measured every few seconds: how busy the GPUs were and how much of their memory was taken. Since many runs
+work in bursts, one look says little: the agent uses the average that the driver keeps, and shows that of the last minute
+and of the whole run. An app whose GPU is busy counts as used.</li><li><strong>Sleeping GPUs.</strong> On some machines, unused GPUs fall asleep and take seconds to wake up, which delays the start of each run.
+NVIDIA's persistence mode keeps them awake: <code>sudo nvidia-smi -pm 1</code>, until the machine restarts.</li><li><strong>Shared memory.</strong> Some GPUs, such as those in small ARM machines, use the memory of their machine. There, the GPU memory
+that a run asks for is reserved on top of its ordinary memory, and Docker and Podman do not count what it takes on the
+GPU. The agent adds up both and stops a run that exceeds the total. It looks every few seconds, so this limit is weaker,
+like the one on disk space. Project quotas count only the ordinary memory.</li><li><strong>Shared memory between processes,</strong> <code>/dev/shm</code>, is half of the run's memory, because machine learning libraries need far more
+than the usual 64 MiB. It counts towards the run's limit.</li></ul>
+<p>Dividing a GPU comes later, starting with hardware partitioning (MIG), which keeps users' memory separate.</p>
+<h2 id="reserved-and-used">Reserved and used<a class="anchor" href="#reserved-and-used" aria-label="Link to this section">#</a></h2>
+<p>What a run reserves is what it asked for, and nobody else can have it. What it uses may be much less. The dashboard shows
+both, so that people notice a GPU that is reserved but idle, or runs that ask for far more than they need.</p>
+<p>Each agent measures the CPU time and memory of its runs' containers every ten seconds, and the GPUs as described above.
+The numbers go to the server with the agent's regular report. They never influence where runs are placed, which depends
+only on what is reserved. What else goes on at a machine is its owner's business and is neither measured nor shown.</p>
+<p>Once a minute the server adds up all machines that are ready. It keeps an average for every ten minutes of the last
+24 hours, and nothing older. While the server is down there are no measurements, and the charts have a gap.</p>
+<h2 id="installing-updating-and-backups">Installing, updating and backups<a class="anchor" href="#installing-updating-and-backups" aria-label="Link to this section">#</a></h2>
+<p>One command installs a release, and <code>cfab update</code> changes to another one. <a href="install.html">The guide</a> explains their use.</p>
+<ul><li><strong>A release</strong> is made by GitHub when a tag such as <code>v0.1.0</code> is pushed: all tests run, then it builds the programs, and then it
+installs them as people do. Each has an archive for every kind of machine, a list of checksums, and the script.</li><li><strong>The script</strong> only picks the archive, compares its checksum and runs <code>cfab install</code> from it. All the rest is in the
+program, so installing by hand, by script and by <code>cfab update</code> do the same. An update runs <code>cfab install</code> of the new
+release, which knows best what it needs. The checksum finds damaged files. It does not protect from someone who can change
+the releases; for that they would have to be signed.</li><li><strong>Versions</strong> have the form 0.1.0. The machines of a pool may be older than its server, so the server is updated first.</li><li><strong>The server</strong> has a user of its own, <code>cfab</code>, that can do nothing else on the machine. Commands that write to its data, such
+as <code>sudo cfab server restore</code>, give up root's rights for those of that user first.</li><li><strong>The agent</strong> runs as root, because access to Docker's or Podman's socket amounts to the same. Containers are not part of its
+service, so they go on while it restarts.</li><li><strong>Without administrator rights,</strong> both also run from someone's home folder, as services of that person.</li><li><strong>Updates</strong> restart what runs. The database is copied first, then changed in one step. An older server refuses a database
+that a newer one has changed, and says how to put the copy back. Only one server at a time can use a data directory.</li><li><strong>A backup</strong> is one compressed file with a consistent copy of the database, the certificate authority, logs and outputs. It
+can be made while the server runs. Agents trust a server restored from it, because its authority is the same.</li></ul>
+<p>A restored server is behind the world, and must not repeat what has happened since. So links and tokens that work once are gone,
+and what waited in the queue has failed, unless its owner said that running it twice is safe. For the rest it asks the
+agents. They report all their runs, with what each holds, so runs that the server has never heard of still take up room. It
+does not stop or delete them by itself, since that would destroy work, but an administrator can stop them.</p>
+<h2 id="access">Access<a class="anchor" href="#access" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Sign-in:</strong> local accounts, which need nothing else. An administrator adds someone and sends them a link that works once
+and lets them choose a password. <code>cfab portal</code> makes such a link for oneself.</li><li><strong>Signing in elsewhere</strong> is <a href="sign-in.html">an option</a> for places that have Microsoft Entra ID or another OpenID Connect
+provider, never a requirement. The provider proves only who someone is there. People connect that with their account here
+themselves, while signed in to it. Names and email addresses are never used to match the two.</li><li><strong>Roles:</strong> administrators manage nodes, templates, projects and people. Members submit runs in their projects.</li><li><strong>What members see:</strong> their own runs, and all machines. Of other people's runs they see only how much each one holds
+and uses, not whose it is or what it is called. Administrators see everything.</li><li><strong>Sessions are private.</strong> Only the person who started an app can open it. Administrators can stop it, but not open it.
+Whoever administers the machine it runs on could still look inside.</li><li><strong>API tokens</strong> are named, expire and are stored only as hashes. A user can have several. They go on working when the
+password changes, until they are revoked.</li><li><strong>Guessing passwords:</strong> ten wrong ones lock a name for 15 minutes, for the address they came from. An address with a
+hundred gets one try per second. Behind a proxy or a router that hides addresses, all people share one. Sign-in links
+always work, and whoever is signed in notices nothing.</li><li><strong>Audit:</strong> sign-ins, failed ones too, submitted and stopped runs, and changes to nodes, quotas or access are recorded,
+in the same transaction as the change itself. The values of a run's variables are not.</li></ul>
+<p>The portal is an ordinary client of the API. Its pages may load nothing from elsewhere, show everything that comes from
+jobs or people as plain text, and hold their session in a cookie that scripts and other sites cannot use.</p>
+<p>The server's built-in certificate is for agents and the CLI, which know its fingerprint. Browsers do not trust it, so
+give them another with <code>--cert</code> and <code>--key</code>. Agents keep using the built-in one.</p>
+<h2 id="security-limits">Security limits<a class="anchor" href="#security-limits" aria-label="Link to this section">#</a></h2>
+<p>Containers are not a strong wall between people who do not trust each other. The first release assumes trusted users
+and images approved by an operator. CompuFab does not allow privileged containers, host networking or mounts outside the
+owner's allowed list. Containers also cannot make device files or send raw network packets.</p>
+<p>Containers on one machine can reach each other over its network. An app that listens on more than its loopback address can
+be opened from other people's runs there, without signing in.</p>
+<p>Access to Docker's control socket is equivalent to administrator rights on that machine, so an agent using it must be
+trusted like any other administrator service. Rootless Podman lowers that risk and is the preferred setup where it works.</p>
+<h2 id="api">API<a class="anchor" href="#api" aria-label="Link to this section">#</a></h2>
+<p>One JSON API under <code>/api/v1</code>. The portal and CLI use nothing else. An OpenAPI document for it is still to be written.</p>
+<div class="code"><pre tabindex="0"><code>POST   /api/v1/projects/{project}/runs     submit a job
+POST   /api/v1/projects/{project}/apps     launch an app from a template
+GET    /api/v1/runs                        newest first; by project, state, mine=1, apps=1
+GET    /api/v1/runs/{id}                   state, placement, waiting reason
+POST   /api/v1/runs/{id}/stop              and extend, lock, unlock
+GET    /api/v1/runs/{id}/logs              plain text; follow=1 continues until the run ends
+GET    /api/v1/runs/{id}/outputs           the list; add a path for one file
+GET    /api/v1/runs/{id}/outputs.tar       all of them
+GET    /api/v1/templates                   the catalog; add a name for all versions, or to PUT a new one
+GET    /api/v1/workspaces                  one's own, and shared storage
+GET    /api/v1/pool                        what is offered, reserved and free
+GET    /api/v1/nodes                       machines, and what each run there holds and uses
+GET    /api/v1/load                        what is reserved and used, now and over the last 24 hours
+GET    /api/v1/events                      what happened to runs and machines in that time
+POST   /api/v1/nodes/{name}/drain          and resume
+GET    /api/v1/projects                    limits, use and members
+GET    /api/v1/users
+GET    /api/v1/sign-in                     the name of the sign-in provider, if there is one; needs no sign-in
+GET    /api/v1/storage                     size of logs and outputs, and how long they are kept
+PUT    /api/v1/storage/keep                change that; force=1 if it deletes something right away
+POST   /api/v1/metrics/token               the only token that a monitoring system needs; replaces the last one
+GET    /api/v1/audit</code></pre></div>
+<p>Unknown or misplaced fields are errors, never ignored. Submitting twice with the same idempotency key creates one run.
+<code>/metrics</code>, outside the API, has numbers in the text format of Prometheus. The server counts them in memory, from its
+start. Each agent says why a run failed with one word from a fixed list, so that failures can be counted. <code>/open/{id}</code>
+sends a signed-in browser to its app. <code>/sign-in/callback</code> is where a sign-in provider sends it back.</p>
+<h2 id="dependencies">Dependencies<a class="anchor" href="#dependencies" aria-label="Link to this section">#</a></h2>
+<p>Use the standard library unless a package saves significant, risky work.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Need</th><th scope="col">Package</th><th scope="col">Why not write it</th></tr></thead><tbody><tr><td>Database</td><td>A pure-Go SQLite driver</td><td>Keeps the binary static and easy to cross-compile</td></tr></tbody></table></div>
+<p>That is the only one. Passwords are hashed with PBKDF2 from Go's standard library. Files that people edit are
+JSON, so there is no YAML parser.</p>
+<p>Signing in through OpenID Connect uses only the standard library too. CompuFab needs one narrow path through that standard: the
+server fetches the ID token itself over TLS, with a secret and PKCE, and also checks its signature, issuer, audience, times and
+nonce. Tests refuse every kind of bad token, and <code>scripts/sign-in.sh</code> runs it against a real Keycloak.</p>
+<p>The agent talks to Docker or Podman over plain HTTP on the local socket, which avoids a large client library. The
+portal is plain JavaScript modules with no build step, to be reconsidered if it outgrows that.</p>
+<h2 id="still-to-decide">Still to decide<a class="anchor" href="#still-to-decide" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Who the first users are</strong>, and which job and app they will bring. This decides the next templates.</li><li><strong>Whether one hour is right for an idle app that holds a GPU.</strong> That is the limit of the GPU notebook, half that of
+the ordinary one.</li><li><strong>Whether a drained node should stop its runs after a deadline.</strong> For now it waits for them.</li></ul>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="security.html"><span>Previous</span>Security</a><a class="next" href="roadmap.html"><span>Next</span>Roadmap</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/architecture.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#main-decisions">Main decisions</a></li><li class="level2"><a href="#vocabulary">Vocabulary</a></li><li class="level2"><a href="#components">Components</a></li><li class="level2"><a href="#connecting-a-node">Connecting a node</a></li><li class="level2"><a href="#what-an-owner-controls">What an owner controls</a></li><li class="level2"><a href="#life-of-a-run">Life of a run</a></li><li class="level2"><a href="#scheduling">Scheduling</a></li><li class="level2"><a href="#opening-an-app">Opening an app</a></li><li class="level2"><a href="#storage">Storage</a></li><li class="level2"><a href="#gpus">GPUs</a></li><li class="level2"><a href="#reserved-and-used">Reserved and used</a></li><li class="level2"><a href="#installing-updating-and-backups">Installing, updating and backups</a></li><li class="level2"><a href="#access">Access</a></li><li class="level2"><a href="#security-limits">Security limits</a></li><li class="level2"><a href="#api">API</a></li><li class="level2"><a href="#dependencies">Dependencies</a></li><li class="level2"><a href="#still-to-decide">Still to decide</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

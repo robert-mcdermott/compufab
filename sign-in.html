@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Signing in with Entra ID or another provider – CompuFab</title>
+<meta name="description" content="Optional: Microsoft Entra ID or another OpenID Connect provider.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/sign-in.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/sign-in.html">
+<meta property="og:title" content="Signing in with Entra ID or another provider – CompuFab">
+<meta property="og:description" content="Optional: Microsoft Entra ID or another OpenID Connect provider.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?628a9a82">
+<script src="site.js?628a9a82" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html" aria-current="page">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Run a pool</p>
+<h1>Signing in with Entra ID or another provider</h1>
+<p>This is optional. CompuFab has its own accounts, which need nothing else. If your organization already has a sign-in service,
+such as Microsoft Entra ID or Keycloak, people can use that too. The sign-in page then has one more button. Passwords and
+sign-in links go on working beside it, so you can still get in when the service is down.</p>
+<p>The service has to support OpenID Connect. This has been tested with Keycloak 26.8, but <strong>not yet with real Entra ID</strong>: that
+part follows Microsoft's documentation and the settings that Entra ID publishes. If something differs, please report it.</p>
+<ul><li><a href="#register-compufab">Register CompuFab</a></li><li><a href="#tell-the-server">Tell the server</a></li><li><a href="#how-people-start-using-it">How people start using it</a></li><li><a href="#let-everyone-in-without-an-invitation">Let everyone in without an invitation</a></li><li><a href="#when-someone-leaves">When someone leaves</a></li><li><a href="#when-something-goes-wrong">When something goes wrong</a></li></ul>
+<h2 id="register-compufab">Register CompuFab<a class="anchor" href="#register-compufab" aria-label="Link to this section">#</a></h2>
+<p>Whoever manages the sign-in service has to do this once. They need the address to which people come back afterwards. It is
+the address of your portal with <code>/sign-in/callback</code> behind it, for example:</p>
+<div class="code"><pre tabindex="0"><code>https://fab.example.org:8443/sign-in/callback</code></pre></div>
+<p>It has to be exactly the name and port that people use. Leave out the port if it is 443.</p>
+<p>You get three things in return: an <strong>issuer</strong> address, a <strong>client ID</strong> and a <strong>client secret</strong>.</p>
+<h3 id="in-microsoft-entra-id">In Microsoft Entra ID<a class="anchor" href="#in-microsoft-entra-id" aria-label="Link to this section">#</a></h3>
+<p>In the <a href="https://entra.microsoft.com">Microsoft Entra admin center</a>, with the role Application Developer or higher:</p>
+<ol><li>Under <strong>Entra ID</strong>, <strong>App registrations</strong>, choose <strong>New registration</strong>. Name it, for example, CompuFab, and choose
+<strong>Single tenant only</strong>.</li><li>On its <strong>Overview</strong> page, copy the <strong>Application (client) ID</strong> and the <strong>Directory (tenant) ID</strong>.</li><li>Under <strong>Authentication</strong>, choose <strong>Add Redirect URI</strong>, then <strong>Web</strong>, and enter the address from above.</li><li>Under <strong>Certificates &amp; secrets</strong>, choose <strong>New client secret</strong>. Copy its <strong>Value</strong>, not its ID. It is shown only once.</li></ol>
+<p>The issuer is this address, with your tenant ID in it. A domain name in its place, or <code>common</code>, does not work:</p>
+<div class="code"><pre tabindex="0"><code>https://login.microsoftonline.com/TENANT-ID/v2.0</code></pre></div>
+<p>CompuFab needs no permissions in Entra ID beyond signing people in. <strong>The secret expires,</strong> after 24 months at most. Note the
+date, and see <a href="#tell-the-server">below</a> for how to replace it.</p>
+<h3 id="in-keycloak">In Keycloak<a class="anchor" href="#in-keycloak" aria-label="Link to this section">#</a></h3>
+<p>Add a client of the type OpenID Connect with <strong>Client authentication</strong> on and the <strong>Standard flow</strong>, and enter the address
+from above under <strong>Valid redirect URIs</strong>. The secret is on its tab <strong>Credentials</strong>. The issuer looks like
+<code>https://login.example.org/realms/REALM</code>.</p>
+<h3 id="in-others">In others<a class="anchor" href="#in-others" aria-label="Link to this section">#</a></h3>
+<p>Ask for a confidential web client with the authorization code flow, and ID tokens signed with RS256 or ES256. PKCE can be
+required; CompuFab always uses it.</p>
+<h2 id="tell-the-server">Tell the server<a class="anchor" href="#tell-the-server" aria-label="Link to this section">#</a></h2>
+<p>Put the secret in a file that only the server can read. On the server:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo install -m 640 -g cfab /dev/null /etc/cfab/oidc-secret</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudoedit /etc/cfab/oidc-secret</code></pre></div>
+<p>Then add three options to those in <code>/etc/cfab/server.conf</code>, all on one line:</p>
+<div class="code"><pre tabindex="0"><code>OPTIONS=--oidc-issuer https://login.microsoftonline.com/TENANT-ID/v2.0 --oidc-client CLIENT-ID --oidc-secret /etc/cfab/oidc-secret</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo systemctl restart cfab-server</code></pre></div>
+<p>The server says at once whether it can use the service:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo journalctl -u cfab-server -n 20</code></pre></div>
+<p>Look for &quot;people can also sign in through a provider&quot;. If the settings are wrong, it says what is.</p>
+<ul><li>The button says &quot;Sign in with Microsoft&quot; for Entra ID, and otherwise the name of the service's computer.
+<code>--oidc-name Keycloak</code> gives it another name.</li><li><strong>To replace the secret,</strong> edit the file. The server reads it anew each time, so it needs no restart.</li><li>The server itself has to reach the service. If it needs a proxy for that, add a line such as
+<code>HTTPS_PROXY=http://proxy.example.org:3128</code> to <code>server.conf</code>.</li></ul>
+<h2 id="how-people-start-using-it">How people start using it<a class="anchor" href="#how-people-start-using-it" aria-label="Link to this section">#</a></h2>
+<p>CompuFab does not guess who someone is from a name or an email address, because those can be given to someone else later.
+People show it themselves, once:</p>
+<ul><li><strong>New people</strong> get a link from you, as always. After opening it, they choose <strong>Sign in with Microsoft from now on</strong> instead
+of a password.</li><li><strong>People who already have an account</strong> sign in as before, and choose <strong>Connect Microsoft</strong> on their account page. It opens
+with a click on their name.</li></ul>
+<p>From then on, they use the button. <strong>People</strong> in the portal shows who is connected, and as whom. For the command line, they
+<a href="command-line.html">make a token</a> on their account page, as everyone does.</p>
+<h2 id="let-everyone-in-without-an-invitation">Let everyone in without an invitation<a class="anchor" href="#let-everyone-in-without-an-invitation" aria-label="Link to this section">#</a></h2>
+<p>With <code>--oidc-new-accounts</code>, whoever the service lets in gets an account the first time. They become members without a
+project, so they cannot run anything until you <a href="people.html#projects-and-limits">add them to one</a>. If their name is taken,
+theirs gets a number. Nobody ever gets into an account that exists.</p>
+<p>Without a limit, that can be your whole organization. In Entra ID, you set one under <strong>Enterprise apps</strong>: choose CompuFab,
+then <strong>Properties</strong>, and set <strong>Assignment required?</strong> to <strong>Yes</strong>. Then add the people or groups under <strong>Users and groups</strong>.</p>
+<h2 id="when-someone-leaves">When someone leaves<a class="anchor" href="#when-someone-leaves" aria-label="Link to this section">#</a></h2>
+<p>Blocking them in the sign-in service is not enough. CompuFab does not ask it again while someone is signed in, which can be
+for seven days, and their tokens and password go on working. Lock them out here too:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab users disable ann</code></pre></div>
+<p>Signing out of CompuFab does not sign people out of the service. On a shared computer, they should do both.</p>
+<h2 id="when-something-goes-wrong">When something goes wrong<a class="anchor" href="#when-something-goes-wrong" aria-label="Link to this section">#</a></h2>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">What people see</th><th scope="col">What it means</th></tr></thead><tbody><tr><td>&quot;No account here is connected with the one you used&quot;</td><td>They have not connected it yet, or used another account there</td></tr><tr><td>&quot;did not let you in&quot;</td><td>The service refused, or they cancelled. The server's log has its reason</td></tr><tr><td>&quot;does not work at the moment&quot;</td><td>The server's log says why. Often the secret is wrong or has expired</td></tr><tr><td>&quot;cannot be reached&quot;</td><td>The server gets no answer from the service</td></tr><tr><td>&quot;took too long&quot;</td><td>They were away for more than ten minutes, or the server restarted meanwhile. Trying again helps</td></tr><tr><td>&quot;is already connected with another account here&quot;</td><td>They have two accounts here. Disconnect it in the other one first</td></tr><tr><td>An error page of the service itself, about a redirect address</td><td>The registered address is not exactly the one that people use</td></tr></tbody></table></div>
+<p>If the server says that the token &quot;expired&quot; or &quot;counts only from&quot; a later time, its clock is wrong.</p>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="storage.html"><span>Previous</span>Storage</a><a class="next" href="monitoring.html"><span>Next</span>Monitoring</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/sign-in.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#register-compufab">Register CompuFab</a></li><li class="level3"><a href="#in-microsoft-entra-id">In Microsoft Entra ID</a></li><li class="level3"><a href="#in-keycloak">In Keycloak</a></li><li class="level3"><a href="#in-others">In others</a></li><li class="level2"><a href="#tell-the-server">Tell the server</a></li><li class="level2"><a href="#how-people-start-using-it">How people start using it</a></li><li class="level2"><a href="#let-everyone-in-without-an-invitation">Let everyone in without an invitation</a></li><li class="level2"><a href="#when-someone-leaves">When someone leaves</a></li><li class="level2"><a href="#when-something-goes-wrong">When something goes wrong</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

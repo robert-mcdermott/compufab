@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Changes – CompuFab</title>
+<meta name="description" content="What each release brings.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/changes.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/changes.html">
+<meta property="og:title" content="Changes – CompuFab">
+<meta property="og:description" content="What each release brings.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?628a9a82">
+<script src="site.js?628a9a82" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html" aria-current="page">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Reference</p>
+<h1>Changes</h1>
+<p>What each release brings. To get the latest one, run <code>sudo cfab update</code>, after a <a href="backup.html#back-up">backup</a>.</p>
+<h2 id="020">0.2.0<a class="anchor" href="#020" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Metrics for monitoring.</strong> Prometheus and similar systems can collect how long runs wait and take to start, how much of the
+pool is used, and why runs fail. <code>cfab metrics token</code> prints what they need. See
+<a href="monitoring.html#metrics">Metrics</a>. Update the machines too, so that they tell why runs fail.</li><li>The programs now say correctly that they were built from the unchanged source.</li></ul>
+<h2 id="010">0.1.0<a class="anchor" href="#010" aria-label="Link to this section">#</a></h2>
+<p>The first release. CompuFab is young: try it, but do not rely on it for important work yet.</p>
+<ul><li><strong>A pool from ordinary computers.</strong> Each machine runs an agent, and its owner decides how much of it to share. It opens no
+port.</li><li><strong>Jobs</strong> in containers, with limits on CPUs, memory, disk space and time. They go on when the server or the agent restarts.</li><li><strong>Apps</strong> such as JupyterLab from a web portal, on whichever machine has room, with files that are there again next time.</li><li><strong>NVIDIA GPUs,</strong> by number, model or memory.</li><li><strong>Fair turns</strong> between projects and people, with limits for each project.</li><li><strong>A dashboard</strong> that shows what is free, who waits for what, and how much is really used.</li><li><strong>Local accounts,</strong> and optional signing in through Microsoft Entra ID or another OpenID Connect provider. This has been
+tested with Keycloak, but not yet with real Entra ID.</li><li><strong>Installing with one command,</strong> <code>cfab update</code> for later releases, and backup and restore with one command each.</li></ul>
+<p>Known limits: web apps need machines with Linux; a Mac can only run jobs. Podman without root has not been tested.</p>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="roadmap.html"><span>Previous</span>Roadmap</a><span></span></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/CHANGELOG.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#020">0.2.0</a></li><li class="level2"><a href="#010">0.1.0</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

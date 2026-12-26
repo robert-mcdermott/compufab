@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Jobs – CompuFab</title>
+<meta name="description" content="Start one, follow it, and see why it has to wait.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/jobs.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/jobs.html">
+<meta property="og:title" content="Jobs – CompuFab">
+<meta property="og:description" content="Start one, follow it, and see why it has to wait.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?628a9a82">
+<script src="site.js?628a9a82" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html" aria-current="page">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Use a pool</p>
+<h1>Jobs</h1>
+<p>A job runs a command to its end, with nobody watching.</p>
+<h2 id="your-first-job">Your first job<a class="anchor" href="#your-first-job" aria-label="Link to this section">#</a></h2>
+<p>Choose <strong>New run</strong> and fill in:</p>
+<ul><li><strong>Container image:</strong> the software to use, for example <code>docker.io/library/python:3.12-slim-bookworm</code>. A colleague or the
+documentation of your software can often name one.</li><li><strong>Shell command:</strong> what to do. For example:</li></ul>
+<div class="code shell"><pre tabindex="0"><code>echo Counting
+python -c &quot;open('/outputs/squares.txt', 'w').write(' '.join(str(n * n) for n in range(10)))&quot;
+echo Done</code></pre></div>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: A new run. The form says what could start right away"><picture><source media="(prefers-color-scheme: dark)" srcset="images/new-run-dark.webp"><img src="images/new-run.webp" alt="The New run form with a container image, a shell command, CPUs and memory filled in" width="1750" height="1435" loading="lazy" decoding="async"></picture></button><figcaption>A new run. The form says what could start right away</figcaption></figure>
+<p>Choose <strong>Start run</strong>. The page then shows what the command prints. When it has ended, the files it wrote to <code>/outputs</code> are there
+to download. Everything else it wrote is gone.</p>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: A job while it runs"><picture><source media="(prefers-color-scheme: dark)" srcset="images/run-dark.webp"><img src="images/run.webp" alt="The page of a running training job, with its machine, its two GPUs, how much it uses, and its output so far" width="1960" height="1505" loading="lazy" decoding="async"></picture></button><figcaption>A job while it runs</figcaption></figure>
+<p>You can close the page, or your computer. The job goes on, and you find it again under <strong>Runs</strong>.</p>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: All your runs"><picture><source media="(prefers-color-scheme: dark)" srcset="images/runs-dark.webp"><img src="images/runs.webp" alt="A table of jobs and apps with their state, project, what they reserved and how long they took" width="2310" height="1330" loading="lazy" decoding="async"></picture></button><figcaption>All your runs</figcaption></figure>
+<h2 id="from-a-notebook-to-a-job">From a notebook to a job<a class="anchor" href="#from-a-notebook-to-a-job" aria-label="Link to this section">#</a></h2>
+<p>Try things out in a notebook, then let a job do the long work with the same files:</p>
+<ol><li>In JupyterLab, save your program in the file list, for example as <code>train.py</code>.</li><li>Choose <strong>New run</strong>, and name the image that your notebook uses. It is on the notebook's own page, under <strong>Image</strong>.</li><li>As the shell command, write <code>python /workspace/train.py</code>.</li><li>Under <strong>More options</strong>, choose the workspace with your files. The job finds them at <code>/workspace</code>.</li><li>If your program needs packages that you added with <code>--user</code>, write this under <strong>Variables</strong>:</li></ol>
+<div class="code"><pre tabindex="0"><code>PYTHONUSERBASE=/workspace/.python</code></pre></div>
+<p>The notebook images print a few lines of their own before your program starts. That is normal.</p>
+<p>Files that the job writes to <code>/workspace</code> appear in the notebook's file list too. With another image this works as well, but
+those files may belong to another user, so that your notebook can read them and not change them.</p>
+<p>The job runs on the machine that has the workspace. If your notebook has reserved most of that machine, stop the notebook first
+or ask for less.</p>
+<h2 id="how-much-to-ask-for">How much to ask for<a class="anchor" href="#how-much-to-ask-for" aria-label="Link to this section">#</a></h2>
+<p>A run gets what it asks for, and no more. What it does not use is lost to others.</p>
+<ul><li><strong>Memory:</strong> if it needs more, it is stopped and says &quot;ran out of memory&quot;. Ask for more and start it again. The run's page
+shows what it really uses under <strong>In use</strong>.</li><li><strong>CPUs:</strong> with too few it is slower, but does not fail. Most programs use only one unless told otherwise.</li><li><strong>Time limit:</strong> under <strong>More options</strong>. If you know that a job is short, say so. It can then often start sooner, in a gap
+before a large run.</li><li><strong>GPUs:</strong> ask for more than one only if your program can use them. Under <strong>More options</strong> you can name a model, or how much
+memory a GPU must have.</li></ul>
+<p>Look at the <strong>Dashboard</strong> to see what is free. <strong>Load</strong> shows how much of what people have reserved is really used.</p>
+<h2 id="when-it-has-to-wait">When it has to wait<a class="anchor" href="#when-it-has-to-wait" aria-label="Link to this section">#</a></h2>
+<p>If there is no room, a run waits in line and starts by itself. Its page says what it is waiting for, and for each machine why it
+cannot go there.</p>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: A job that waits, and why"><picture><source media="(prefers-color-scheme: dark)" srcset="images/waiting-dark.webp"><img src="images/waiting.webp" alt="The page of a waiting job. It needs two GPUs, and a table says for each machine why it is not there" width="1960" height="1190" loading="lazy" decoding="async"></picture></button><figcaption>A job that waits, and why</figcaption></figure>
+<p>Large requests wait longer. When the pool is full, the project that uses the least goes first, and within it
+the person who uses the least.</p>
+<p>A run that no machine could ever hold is refused at once, with the most that you can ask for.</p>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="notebooks.html"><span>Previous</span>Notebooks and apps</a><a class="next" href="files.html"><span>Next</span>Files</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/jobs.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#your-first-job">Your first job</a></li><li class="level2"><a href="#from-a-notebook-to-a-job">From a notebook to a job</a></li><li class="level2"><a href="#how-much-to-ask-for">How much to ask for</a></li><li class="level2"><a href="#when-it-has-to-wait">When it has to wait</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

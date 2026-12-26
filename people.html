@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>People and projects – CompuFab</title>
+<meta name="description" content="Invitations, lost passwords, and limits.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/people.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/people.html">
+<meta property="og:title" content="People and projects – CompuFab">
+<meta property="og:description" content="Invitations, lost passwords, and limits.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?628a9a82">
+<script src="site.js?628a9a82" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html" aria-current="page">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Run a pool</p>
+<h1>People and projects</h1>
+<h2 id="people">People<a class="anchor" href="#people" aria-label="Link to this section">#</a></h2>
+<div class="code shell"><pre tabindex="0"><code>cfab users add ann</code></pre></div>
+<p>That prints a link for Ann, which works once, within three days. In the portal it is <strong>Add a person</strong> under <strong>People</strong>. Send
+them the link and <a href="notebooks.html">the guide</a>.</p>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: People, and what you can do for them"><picture><source media="(prefers-color-scheme: dark)" srcset="images/people-dark.webp"><img src="images/people.webp" alt="A table of people with their role and projects" width="2310" height="1208" loading="lazy" decoding="async"></picture></button><figcaption>People, and what you can do for them</figcaption></figure>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">To</th><th scope="col">Run</th></tr></thead><tbody><tr><td>Make a new link, if they forgot their password</td><td><code>cfab users link ann</code></td></tr><tr><td>Add another administrator</td><td><code>cfab users add bob --admin</code></td></tr><tr><td>Lock someone out at once, on every device</td><td><code>cfab users disable ann</code></td></tr><tr><td>Let them back in</td><td><code>cfab users enable ann</code></td></tr></tbody></table></div>
+<p>Someone who is locked out keeps their files, and their runs go on. Stop those yourself if they should not.</p>
+<p>Administrators see everything and can stop everything. They cannot open other people's apps.</p>
+<p><strong>Nobody can sign in any more?</strong> On the server, this makes a new token for the first administrator:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab server token</code></pre></div>
+<p><strong>Your organization has its own sign-in service?</strong> People can use it instead of a password here. It is optional, and takes a
+little setting up: see <a href="sign-in.html">Signing in with Entra ID or another provider</a>.</p>
+<p><strong>People who want the command line</strong> can install it <a href="command-line.html">themselves</a>, without administrator rights.</p>
+<h2 id="projects-and-limits">Projects and limits<a class="anchor" href="#projects-and-limits" aria-label="Link to this section">#</a></h2>
+<p>Every run belongs to a project. There is one to begin with, <code>default</code>, and everyone you add is in it. More of them are useful if
+groups should share the pool fairly, or if one of them must not take all of it:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab projects add imaging --cpus 32 --memory 128GiB --gpus 1</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>cfab projects join imaging ann</code></pre></div>
+<p>When the pool is full, the project that uses the least goes first, and within it the person who uses the least. So you need no
+limits for fairness. They are for keeping something free at all times. <code>cfab projects limit imaging --gpus 2</code> changes one, and
+0 takes it away.</p>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: Projects, their limits and what they use now"><picture><source media="(prefers-color-scheme: dark)" srcset="images/projects-dark.webp"><img src="images/projects.webp" alt="Projects with their members, their limits and what they use now" width="2310" height="1208" loading="lazy" decoding="async"></picture></button><figcaption>Projects, their limits and what they use now</figcaption></figure>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="machines.html"><span>Previous</span>Machines and GPUs</a><a class="next" href="catalog.html"><span>Next</span>Apps in the catalog</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/people.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#people">People</a></li><li class="level2"><a href="#projects-and-limits">Projects and limits</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

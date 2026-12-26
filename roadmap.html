@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Roadmap – CompuFab</title>
+<meta name="description" content="What is built, what comes next, and what is not planned.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/roadmap.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/roadmap.html">
+<meta property="og:title" content="Roadmap – CompuFab">
+<meta property="og:description" content="What is built, what comes next, and what is not planned.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?628a9a82">
+<script src="site.js?628a9a82" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html" aria-current="page">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Reference</p>
+<h1>Roadmap</h1>
+<p>Each milestone ends with something that works from start to finish. The order puts the riskiest parts first and has
+no dates. Milestones 1 to 4 and the dashboard are built; milestone 5 is next. See <a href="architecture.html">architecture</a> for the
+design behind it.</p>
+<h2 id="m1-one-job-on-one-machine-built">M1: One job on one machine (built)<a class="anchor" href="#m1-one-job-on-one-machine-built" aria-label="Link to this section">#</a></h2>
+<p>The whole path at its narrowest: server, agent, tunnel and container.</p>
+<ul><li><code>cfab server</code> with SQLite storage and a first administrator account</li><li>Join tokens, node certificates and the outbound tunnel, including reconnecting</li><li>Agent runs a container through Docker or Podman with CPU and memory limits</li><li>Submit, follow logs, cancel and get the exit code from the CLI</li><li>Automated tests and builds for Linux on x86-64 and ARM</li></ul>
+<p><strong>Done when</strong> a job submitted from a laptop runs on a Linux worker that has no open inbound ports, and restarting
+either the server or the agent partway through loses neither the job nor its result.</p>
+<p>This is checked automatically with Docker on x86-64 and ARM, and by hand with Podman on ARM, and with a
+worker on a separate machine. Private image registries that need a login are not supported.</p>
+<h2 id="m2-a-shared-pool-built">M2: A shared pool (built)<a class="anchor" href="#m2-a-shared-pool-built" aria-label="Link to this section">#</a></h2>
+<ul><li>Several nodes, each with an owner's offer, and reservations that add up correctly</li><li>Queue, project quotas, fair ordering and reasons for waiting</li><li>Node health, drain, pause and handling of lost nodes</li><li>Job outputs that can be downloaded</li><li>First portal: nodes, runs, logs and capacity</li><li>Audit log</li></ul>
+<p><strong>Done when</strong> two people compete for a full pool, the second sees exactly what they are waiting for, and their job
+starts when the first one ends. Unplugging a worker never causes a job to run twice unless it opted in.</p>
+<p>This is checked automatically with two workers whose agents are killed partway through. Still to be confirmed: several
+separate machines, and real use by several people.</p>
+<h2 id="m3-open-an-app-built">M3: Open an app (built)<a class="anchor" href="#m3-open-an-app-built" aria-label="Link to this section">#</a></h2>
+<ul><li>Versioned templates and a catalog in the portal</li><li>App gateway with a port per session (or a hostname, where wildcard DNS exists), one-time tickets and WebSocket support</li><li>Readiness checks and an <strong>Open</strong> button</li><li>Shared and local workspaces, using the user's own file permissions</li><li>Limits on the disk space a run may use</li><li>Idle shutdown with a warning and an extend option, and a lock for runs that must not be stopped</li><li>JupyterLab as the first template</li></ul>
+<p><strong>Done when</strong> a user opens a notebook from the portal, saves a file, stops it, launches again and finds the file. A
+second user who has the link cannot open it.</p>
+<p>This is checked automatically with JupyterLab and Docker on x86-64 and ARM, and by hand in a browser with Podman on ARM.
+Shared storage was tried on one machine with Podman. Still to be confirmed: apps over slow networks, host names with a
+real wildcard certificate, shared storage on several machines, and a wider range of apps.</p>
+<h2 id="m4-gpus-built">M4: GPUs (built)<a class="anchor" href="#m4-gpus-built" aria-label="Link to this section">#</a></h2>
+<ul><li>GPU model, memory and health in the node inventory</li><li>Whole-GPU requests, by count, model or memory</li><li>GPU usage per run</li><li>A GPU notebook template</li></ul>
+<p><strong>Done when</strong> a user opens a GPU notebook, a second request queues and names the GPU as the reason, and it starts when
+the first session ends.</p>
+<p>This is checked automatically with pretend GPUs and Docker on x86-64 and ARM. It was tried by hand with Docker, PyTorch and
+the server on another computer: on an ARM machine whose GPU shares the machine's memory, and on an x86-64 machine with
+two GPUs of 48 GiB, also with one job on both. Still to be confirmed: Podman with real GPUs.</p>
+<h2 id="dashboard-built">Dashboard (built)<a class="anchor" href="#dashboard-built" aria-label="Link to this section">#</a></h2>
+<ul><li>Every machine at a glance: its health, and which run has which CPUs, memory and GPUs</li><li>How much of what is reserved is really used, now and over the last 24 hours</li><li>One look for the whole portal, in light and dark, on large screens and phones</li></ul>
+<p><strong>Done when</strong> someone who opens the portal sees within seconds what is free, what they are waiting for, and whether
+anything that is reserved lies idle.</p>
+<p>Still to be confirmed: a pool with more than a few machines, and what people who use it every day miss.</p>
+<h2 id="m5-ready-for-a-pilot-01">M5: Ready for a pilot (0.1)<a class="anchor" href="#m5-ready-for-a-pilot-01" aria-label="Link to this section">#</a></h2>
+<ul><li><a href="sign-in.html">Optional sign-in</a> through Microsoft Entra ID or another OpenID Connect provider. Local accounts stay the
+standard, so that a lab without an IT department needs nothing else (built and tested with Keycloak; still to be tried with
+real Entra ID)</li><li>Rules for how long logs and outputs are kept (built)</li><li>An OpenAPI document</li><li>Releases that one command installs on any Linux with systemd, <code>cfab update</code>, and tested backup and restore (built, see
+<a href="install.html">installing</a>)</li><li>Installation without internet access (built for CompuFab itself; the images of apps still need a registry within reach)</li><li>Packages for Debian, and for Red Hat and its relatives, if a pilot user needs them. The one for Debian can be built, but is
+not part of the releases</li><li><a href="monitoring.html#metrics">Metrics</a> on queue time, startup time, use, and failures by cause (built; still to be tried with a
+real Prometheus)</li><li>Guides for <a href="notebooks.html">the people who use a pool</a> and <a href="setup.html">whoever takes care of it</a> (built)</li><li>Security review of the gateway, enrollment and agent (done; a review by someone outside the project is still worth having)</li></ul>
+<p><strong>Done when</strong> someone outside the project installs CompuFab from the guide and completes both the job and GPU notebook
+workflows without help.</p>
+<h2 id="after-the-pilot">After the pilot<a class="anchor" href="#after-the-pilot" aria-label="Link to this section">#</a></h2>
+<p>Not in order. Pilot users should decide what comes first.</p>
+<ul><li><strong>Shared workstations:</strong> lend capacity only on a schedule or when the owner is away, and give it back quickly</li><li><strong>GPU sharing:</strong> hardware partitions first</li><li><strong>Templates from Git,</strong> so teams can review and share them</li><li><strong>Shared sessions</strong> with named users</li><li><strong>Hibernate:</strong> stop an app but keep its place and settings</li><li><strong>Agent access:</strong> a small set of tools for AI assistants (MCP)</li><li><strong>More platforms:</strong> web apps on macOS workers, which can only run jobs so far; Apple GPUs, which containers cannot use;
+Windows workers; AMD and Intel GPUs</li><li><strong>High availability</strong> for the server</li><li><strong>Desktops</strong> in the browser</li></ul>
+<h2 id="not-planned-for-now">Not planned for now<a class="anchor" href="#not-planned-for-now" aria-label="Link to this section">#</a></h2>
+<p>Workloads that span machines, live migration, joining several sites into one pool, and renting cloud machines on
+demand. Each would change the design substantially.</p>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="architecture.html"><span>Previous</span>Architecture</a><a class="next" href="changes.html"><span>Next</span>Release notes</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/roadmap.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#m1-one-job-on-one-machine-built">M1: One job on one machine (built)</a></li><li class="level2"><a href="#m2-a-shared-pool-built">M2: A shared pool (built)</a></li><li class="level2"><a href="#m3-open-an-app-built">M3: Open an app (built)</a></li><li class="level2"><a href="#m4-gpus-built">M4: GPUs (built)</a></li><li class="level2"><a href="#dashboard-built">Dashboard (built)</a></li><li class="level2"><a href="#m5-ready-for-a-pilot-01">M5: Ready for a pilot (0.1)</a></li><li class="level2"><a href="#after-the-pilot">After the pilot</a></li><li class="level2"><a href="#not-planned-for-now">Not planned for now</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

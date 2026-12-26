@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Apps in the catalog – CompuFab</title>
+<meta name="description" content="Add any web app that runs in a container.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/catalog.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/catalog.html">
+<meta property="og:title" content="Apps in the catalog – CompuFab">
+<meta property="og:description" content="Add any web app that runs in a container.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?628a9a82">
+<script src="site.js?628a9a82" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html" aria-current="page">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Run a pool</p>
+<h1>Apps in the catalog</h1>
+<p>People launch only what is in the catalog. CompuFab brings two apps, JupyterLab with and without a GPU. Under <strong>Apps</strong>, an
+administrator can add others, and change or remove any.</p>
+<h2 id="add-your-own">Add your own<a class="anchor" href="#add-your-own" aria-label="Link to this section">#</a></h2>
+<p>An app is a container image that serves web pages on one port. It needs no login of its own, because only the person who started
+it gets in. This one shows the files in a workspace. Save it as <code>files.json</code>:</p>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;title&quot;: &quot;File list&quot;,
+  &quot;description&quot;: &quot;Shows the files in a workspace, to look at or download.&quot;,
+  &quot;image&quot;: &quot;docker.io/library/python:3.12-slim-bookworm&quot;,
+  &quot;command&quot;: [&quot;python&quot;, &quot;-m&quot;, &quot;http.server&quot;, &quot;8000&quot;, &quot;--bind&quot;, &quot;127.0.0.1&quot;, &quot;--directory&quot;, &quot;/workspace&quot;],
+  &quot;port&quot;: 8000,
+  &quot;workspace&quot;: &quot;/workspace&quot;,
+  &quot;cpus&quot;: 0.5,
+  &quot;memory&quot;: &quot;256MiB&quot;,
+  &quot;disk&quot;: &quot;5GiB&quot;,
+  &quot;idle_after&quot;: &quot;1h&quot;
+}</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>cfab templates set files files.json</code></pre></div>
+<ul><li><strong><code>command</code></strong> should make the app listen on 127.0.0.1, where nothing else on the machine can reach it.</li><li><strong><code>workspace</code></strong> is the directory in which the app keeps files. Whatever it saves elsewhere is lost. Shared storage works only
+with one at the top, such as <code>/workspace</code>.</li><li><strong><code>idle_after</code></strong> is how long it may go unused before it is stopped.</li><li><strong><code>image</code></strong> should name an exact version. A machine downloads an image once and never looks for a newer one of the same name.</li></ul>
+<p>The same can be done in the portal, with <strong>Add an app</strong> on the Apps page:</p>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: An app of your own"><picture><source media="(prefers-color-scheme: dark)" srcset="images/template-dark.webp"><img src="images/template.webp" alt="The form for an app in the catalog, with its title, image, command, port and the directory for files" width="1750" height="1435" loading="lazy" decoding="async"></picture></button><figcaption>An app of your own</figcaption></figure>
+<h2 id="change-one">Change one<a class="anchor" href="#change-one" aria-label="Link to this section">#</a></h2>
+<p>To change an app, get its template with <code>cfab templates show files</code>, edit it and set it again. Apps that are running keep the
+version they started with.</p>
+<h2 id="images-that-need-a-login">Images that need a login<a class="anchor" href="#images-that-need-a-login" aria-label="Link to this section">#</a></h2>
+<p>These cannot be downloaded by CompuFab. Pull them on each machine yourself, and it uses what is there.</p>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="people.html"><span>Previous</span>People and projects</a><a class="next" href="storage.html"><span>Next</span>Storage</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/catalog.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#add-your-own">Add your own</a></li><li class="level2"><a href="#change-one">Change one</a></li><li class="level2"><a href="#images-that-need-a-login">Images that need a login</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

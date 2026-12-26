@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Quick start – CompuFab</title>
+<meta name="description" content="A server, a pool and a notebook on one machine, in about ten minutes.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/quick-start.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/quick-start.html">
+<meta property="og:title" content="Quick start – CompuFab">
+<meta property="og:description" content="A server, a pool and a notebook on one machine, in about ten minutes.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?628a9a82">
+<script src="site.js?628a9a82" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html" aria-current="page">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Start</p>
+<h1>Quick start</h1>
+<p>One Linux machine can play every part. At the end you have a server, a pool of one machine, and a notebook that runs in it. You
+need a machine with systemd and <a href="https://docs.docker.com/engine/install/">Docker</a>, and administrator rights.</p>
+<h2 id="1-install-it">1. Install it<a class="anchor" href="#1-install-it" aria-label="Link to this section">#</a></h2>
+<div class="code shell"><pre tabindex="0"><code>curl -fsSL https://github.com/robert-mcdermott/compufab/releases/latest/download/install.sh | sudo sh</code></pre></div>
+<p>This adds the program <code>cfab</code> and two services. Neither runs yet.</p>
+<h2 id="2-start-the-server">2. Start the server<a class="anchor" href="#2-start-the-server" aria-label="Link to this section">#</a></h2>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab server init</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo systemctl enable --now cfab-server</code></pre></div>
+<p>The first command also printed one that begins with <code>cfab login</code>. Run that as yourself, without <code>sudo</code>. It makes you the first
+administrator.</p>
+<h2 id="3-add-this-machine-to-the-pool">3. Add this machine to the pool<a class="anchor" href="#3-add-this-machine-to-the-pool" aria-label="Link to this section">#</a></h2>
+<div class="code shell"><pre tabindex="0"><code>cfab nodes token</code></pre></div>
+<p>This prints a command that begins with <code>sudo cfab agent join</code>. Run it, and then start the agent:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo systemctl enable --now cfab-agent</code></pre></div>
+<p>See whether it is there:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab nodes</code></pre></div>
+<h2 id="4-run-a-job">4. Run a job<a class="anchor" href="#4-run-a-job" aria-label="Link to this section">#</a></h2>
+<div class="code shell"><pre tabindex="0"><code>cfab run docker.io/library/alpine echo hello</code></pre></div>
+<p>The machine downloads the image, and the job prints <code>hello</code>.</p>
+<h2 id="5-open-the-portal">5. Open the portal<a class="anchor" href="#5-open-the-portal" aria-label="Link to this section">#</a></h2>
+<div class="code shell"><pre tabindex="0"><code>cfab portal</code></pre></div>
+<p>This prints a link that signs you in. Your browser warns you, because the server made its own certificate. That is expected
+here. <a href="install.html#the-server">For more than a trial</a>, give it one that browsers trust.</p>
+<p>Now choose <strong>Apps</strong>, and <strong>Launch</strong> under JupyterLab. The first time, the machine downloads about 400 MB. Then <strong>Open</strong> appears.</p>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: JupyterLab, opened from the portal"><picture><img src="images/jupyterlab.webp" alt="A notebook in JupyterLab with text, code and a bar chart, and a list of files beside it" width="2170" height="1400" loading="lazy" decoding="async"></picture></button><figcaption>JupyterLab, opened from the portal</figcaption></figure>
+<h2 id="what-next">What next<a class="anchor" href="#what-next" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>More machines:</strong> choose <strong>Add a machine</strong> on the dashboard, and run what it shows on each. They have to reach this one at
+port 8443.</li><li><strong>More people:</strong> <code>cfab users add ann</code> prints a link for Ann.</li><li><strong>GPUs:</strong> see <a href="machines.html#gpus">what a machine needs</a>.</li><li><strong>For real:</strong> <a href="setup.html">From nothing to the first notebook</a> also covers the server's name, its certificate and the firewall.</li></ul>
+<p>To remove everything again, see <a href="install.html#remove">Remove</a>.</p>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="overview.html"><span>Previous</span>What CompuFab is</a><a class="next" href="notebooks.html"><span>Next</span>Notebooks and apps</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/quick-start.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#1-install-it">1. Install it</a></li><li class="level2"><a href="#2-start-the-server">2. Start the server</a></li><li class="level2"><a href="#3-add-this-machine-to-the-pool">3. Add this machine to the pool</a></li><li class="level2"><a href="#4-run-a-job">4. Run a job</a></li><li class="level2"><a href="#5-open-the-portal">5. Open the portal</a></li><li class="level2"><a href="#what-next">What next</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

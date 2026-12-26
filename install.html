@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Installing – CompuFab</title>
+<meta name="description" content="With one command, without administrator rights, or without internet.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/install.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/install.html">
+<meta property="og:title" content="Installing – CompuFab">
+<meta property="og:description" content="With one command, without administrator rights, or without internet.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?628a9a82">
+<script src="site.js?628a9a82" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html" aria-current="page">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Run a pool</p>
+<h1>Installing</h1>
+<p>One machine of a pool runs the server; the others run agents. One machine can do both. They need Linux with systemd, which
+nearly all have, and an Intel/AMD or ARM processor of 64 bits. <a href="setup.html">From nothing to the first notebook</a> has the whole way
+in order.</p>
+<h2 id="install">Install<a class="anchor" href="#install" aria-label="Link to this section">#</a></h2>
+<p>Run this on each machine, the server too:</p>
+<div class="code shell"><pre tabindex="0"><code>curl -fsSL https://github.com/robert-mcdermott/compufab/releases/latest/download/install.sh | sudo sh</code></pre></div>
+<p>It gets the latest release, checks that it arrived undamaged, and adds the program <code>cfab</code> and two services, <code>cfab-server</code> and
+<code>cfab-agent</code>. Neither runs until you set it up as below. If you want to read <a href="https://github.com/robert-mcdermott/compufab/blob/main/packaging/install.sh">the script</a> first, it is
+short.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Instead</th><th scope="col"></th></tr></thead><tbody><tr><td>Only the command line, for yourself, also on a Mac</td><td>The same line with <code>sh</code> in place of <code>sudo sh</code></td></tr><tr><td>Everything, but without <code>sudo</code></td><td>See <a href="#without-sudo">Without sudo</a></td></tr><tr><td>A certain release</td><td>End the line with <code>sudo sh -s -- --version 0.1.0</code></td></tr><tr><td>Behind a proxy that programs have to be told about</td><td>End the line with <code>sudo https_proxy=http://proxy.example.org:3128 sh</code></td></tr><tr><td>A machine without internet access</td><td>See <a href="#without-internet">Without internet</a></td></tr></tbody></table></div>
+<h3 id="the-server">The server<a class="anchor" href="#the-server" aria-label="Link to this section">#</a></h3>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab server init</code></pre></div>
+<p>It prints the command that starts the server, now and whenever the machine starts, and a <code>cfab login</code> command for the first
+administrator. Run the login as yourself, without <code>sudo</code>, here or on your own computer:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo systemctl enable --now cfab-server</code></pre></div>
+<p>People's browsers must reach the server at port 8443 and at 8500 to 8599 for apps. Machines in the pool need only port 8443.</p>
+<p>Options go in <code>/etc/cfab/server.conf</code>; <code>cfab server --help</code> lists them. For a certificate that browsers trust, copy it and
+its key to where the server's own user can read them:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo install -m 640 -g cfab cert.pem key.pem /etc/cfab/</code></pre></div>
+<p>Then set the options, here with the ordinary port for web pages too, and restart the server:</p>
+<div class="code"><pre tabindex="0"><code>OPTIONS=--listen :443 --cert /etc/cfab/cert.pem --key /etc/cfab/key.pem</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo systemctl restart cfab-server</code></pre></div>
+<p>When the certificate is renewed, copy it again. The server notices within a minute. Choose the port before machines join,
+because they keep using the address they joined with.</p>
+<h3 id="each-machine-of-the-pool">Each machine of the pool<a class="anchor" href="#each-machine-of-the-pool" aria-label="Link to this section">#</a></h3>
+<p>Install CompuFab as above, Docker or Podman, and for GPUs what the <a href="index.html">README</a> names. With Podman, its socket has
+to be on:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo systemctl enable --now podman.socket</code></pre></div>
+<p>In the portal, <strong>Add a machine</strong> shows the command to run on it, as does <code>cfab nodes token</code>. It joins the pool and prints the
+command that starts the agent:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo systemctl enable --now cfab-agent</code></pre></div>
+<p>The machine's owner decides how much of it the pool may use, for example with <code>sudo cfab agent offer --cpus 4</code>.</p>
+<h3 id="if-something-does-not-start">If something does not start<a class="anchor" href="#if-something-does-not-start" aria-label="Link to this section">#</a></h3>
+<div class="code shell"><pre tabindex="0"><code>sudo journalctl -u cfab-server -u cfab-agent -n 50</code></pre></div>
+<h2 id="without-sudo">Without sudo<a class="anchor" href="#without-sudo" aria-label="Link to this section">#</a></h2>
+<p><code>cfab</code> also runs from your home folder, as you. What is different then:</p>
+<ul><li>With Docker, your account has to be in the group <code>docker</code>. Someone with administrator rights has to install Docker and
+arrange that once. It gives your account the same power as root on that machine. Log out and in again afterwards.</li><li>Podman can work without root, but CompuFab has <strong>not been tested</strong> that way.</li><li>The server cannot use ports below 1024 on most systems, such as 443. The usual 8443 is fine.</li></ul>
+<p>Install it only for you, by leaving out <code>sudo</code>:</p>
+<div class="code shell"><pre tabindex="0"><code>curl -fsSL https://github.com/robert-mcdermott/compufab/releases/latest/download/install.sh | sh</code></pre></div>
+<p>The program goes to <code>~/.local/bin</code>. If your shell does not find it there, the script says what to do. Then prepare the machine
+as above, but leave out <code>sudo</code> everywhere. On the server:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab server init</code></pre></div>
+<p>On each machine of the pool, with a token from <strong>Add a machine</strong> in the portal:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab agent join SERVER --token TOKEN</code></pre></div>
+<h3 id="start-it-also-after-a-reboot">Start it, also after a reboot<a class="anchor" href="#start-it-also-after-a-reboot" aria-label="Link to this section">#</a></h3>
+<p>Installing it has also made <code>cfab@server</code> and <code>cfab@agent</code>, two services of your own. They do not run yet.</p>
+<p>Your services normally start when you log in and stop when you log out. This makes them start with the machine and stay:</p>
+<div class="code shell"><pre tabindex="0"><code>loginctl enable-linger</code></pre></div>
+<p>Now start the server:</p>
+<div class="code shell"><pre tabindex="0"><code>systemctl --user enable --now cfab@server</code></pre></div>
+<p>Or on a machine of the pool, the agent:</p>
+<div class="code shell"><pre tabindex="0"><code>systemctl --user enable --now cfab@agent</code></pre></div>
+<p>If something does not start, this shows why:</p>
+<div class="code shell"><pre tabindex="0"><code>journalctl --user -u 'cfab@*' -n 50</code></pre></div>
+<h3 id="what-else-is-different">What else is different<a class="anchor" href="#what-else-is-different" aria-label="Link to this section">#</a></h3>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col"></th><th scope="col">With sudo</th><th scope="col">Without sudo</th></tr></thead><tbody><tr><td>Services</td><td><code>cfab-server</code>, <code>cfab-agent</code></td><td><code>cfab@server</code>, <code>cfab@agent</code>, with <code>systemctl --user</code></td></tr><tr><td>Options</td><td><code>/etc/cfab/server.conf</code></td><td><code>~/.config/cfab/server.conf</code></td></tr><tr><td>Data</td><td><code>/var/lib/cfab/server</code></td><td><code>~/.config/cfab/server</code></td></tr></tbody></table></div>
+<p>The same goes for <code>agent</code> in place of <code>server</code>. Everything below works with these names and without <code>sudo</code>.</p>
+<h2 id="without-internet">Without internet<a class="anchor" href="#without-internet" aria-label="Link to this section">#</a></h2>
+<p>On a computer that has internet access, get the archive for the machine from the
+<a href="https://github.com/robert-mcdermott/compufab/releases">releases</a>, such as <code>cfab_0.1.0_linux_amd64.tar.gz</code>, and compare its
+checksum with the one in <code>SHA256SUMS</code>. Copy it to the machine, and there:</p>
+<div class="code shell"><pre tabindex="0"><code>tar -xzf cfab_0.1.0_linux_amd64.tar.gz cfab</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo ./cfab install</code></pre></div>
+<p>This does all that the script does. For a newer release, do the same again: it updates what is there. The images of jobs and
+apps come from the internet too, so those have to be on the machine already, or in a registry that it can reach.</p>
+<p>If you have many such machines, put copies of the releases on a web server, with the same directories as on GitHub:
+<code>download/v0.1.0/</code> with all files of that release, and <code>latest/download/</code> with those of the latest one. Then add its address:</p>
+<div class="code shell"><pre tabindex="0"><code>curl -fsSL https://mirror.example.org/compufab/latest/download/install.sh | sudo CFAB_RELEASES=https://mirror.example.org/compufab sh</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo CFAB_RELEASES=https://mirror.example.org/compufab cfab update</code></pre></div>
+<h2 id="remove">Remove<a class="anchor" href="#remove" aria-label="Link to this section">#</a></h2>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab uninstall</code></pre></div>
+<p>This stops the services and deletes the program. <code>/var/lib/cfab</code> and <code>/etc/cfab</code> stay until you delete them. If you installed it
+only for yourself, leave out <code>sudo</code>; your data is in <code>~/.config/cfab</code>.</p>
+<p>On a machine of the pool, first let the work end with <strong>Drain</strong> in the portal, then remove the machine there. Otherwise its
+containers go on without anyone looking after them.</p>
+<h2 id="build-it-yourself">Build it yourself<a class="anchor" href="#build-it-yourself" aria-label="Link to this section">#</a></h2>
+<p>With Go 1.26 and the source, this makes the same files as a release, in <code>dist/v0.1.0</code>:</p>
+<div class="code shell"><pre tabindex="0"><code>go run ./packaging 0.1.0</code></pre></div>
+<p><code>go run ./packaging deb 0.1.0</code> makes packages for Debian and Ubuntu instead. They are not part of the releases for now. A
+machine that has one is updated with the next package, not with <code>cfab update</code>. To change over, run <code>sudo apt remove compufab</code>
+and then the script. Your data and options stay.</p>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="setup.html"><span>Previous</span>Set up a pool</a><a class="next" href="machines.html"><span>Next</span>Machines and GPUs</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/install.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#install">Install</a></li><li class="level3"><a href="#the-server">The server</a></li><li class="level3"><a href="#each-machine-of-the-pool">Each machine of the pool</a></li><li class="level3"><a href="#if-something-does-not-start">If something does not start</a></li><li class="level2"><a href="#without-sudo">Without sudo</a></li><li class="level3"><a href="#start-it-also-after-a-reboot">Start it, also after a reboot</a></li><li class="level3"><a href="#what-else-is-different">What else is different</a></li><li class="level2"><a href="#without-internet">Without internet</a></li><li class="level2"><a href="#remove">Remove</a></li><li class="level2"><a href="#build-it-yourself">Build it yourself</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

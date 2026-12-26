@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Machines – CompuFab</title>
+<meta name="description" content="What owners offer, how to add a machine, and how to take it out.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/machines.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/machines.html">
+<meta property="og:title" content="Machines – CompuFab">
+<meta property="og:description" content="What owners offer, how to add a machine, and how to take it out.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?628a9a82">
+<script src="site.js?628a9a82" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html" aria-current="page">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Run a pool</p>
+<h1>Machines</h1>
+<p>Every machine of a pool runs an agent. It connects out to the server and opens no port.</p>
+<h2 id="add-one">Add one<a class="anchor" href="#add-one" aria-label="Link to this section">#</a></h2>
+<p>In the portal, <strong>Add a machine</strong> on the dashboard shows two commands to paste on it.
+<a href="install.html#each-machine-of-the-pool">Installing</a> explains them.</p>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: Adding a machine"><picture><source media="(prefers-color-scheme: dark)" srcset="images/add-machine-dark.webp"><img src="images/add-machine.webp" alt="A dialog with the command that installs CompuFab and the one that lets the machine join" width="2065" height="1225" loading="lazy" decoding="async"></picture></button><figcaption>Adding a machine</figcaption></figure>
+<h2 id="what-the-pool-may-use">What the pool may use<a class="anchor" href="#what-the-pool-may-use" aria-label="Link to this section">#</a></h2>
+<p><strong>The owner of a machine decides what the pool may use,</strong> on the machine itself. Without that, it offers all CPUs, all but a
+tenth of the memory, most of the free disk space and all GPUs:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab agent offer --cpus 8 --memory 32GiB --disk 200GiB</code></pre></div>
+<p>The rest is for the machine's own use. Runs never get more, and <code>cfab agent offer</code> without options shows what is set.</p>
+<p><strong>Workspaces fill the disk space on offer,</strong> because their files stay when nothing runs. If runs wait and their pages say that
+workspaces take up the disk space of a machine, either its owner offers more, or people delete workspaces that they no longer
+need. The machine's page shows how much they hold.</p>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: A machine, and what runs on it"><picture><source media="(prefers-color-scheme: dark)" srcset="images/machine-dark.webp"><img src="images/machine.webp" alt="The page of the machine gpu-1, with bars for its CPUs and memory and a table of the runs on it" width="1960" height="1330" loading="lazy" decoding="async"></picture></button><figcaption>A machine, and what runs on it</figcaption></figure>
+<h2 id="pause-repair-or-remove-one">Pause, repair or remove one<a class="anchor" href="#pause-repair-or-remove-one" aria-label="Link to this section">#</a></h2>
+<p><strong>To keep new work away from a machine</strong> there are two ways. What is running goes on in both:</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Who</th><th scope="col">Command</th><th scope="col">Back to work</th></tr></thead><tbody><tr><td>Its owner, on the machine</td><td><code>sudo cfab agent pause</code></td><td><code>sudo cfab agent resume</code></td></tr><tr><td>An administrator, from anywhere</td><td><code>cfab nodes drain lab-1</code></td><td><code>cfab nodes resume lab-1</code></td></tr></tbody></table></div>
+<p>If the owner needs the machine right now, <code>sudo cfab agent pause --evict</code> stops all runs on it as well.</p>
+<p><strong>Before you restart or repair a machine,</strong> drain it and wait until the dashboard shows nothing on it. A restart ends the runs
+that are still there. Those whose owners allowed it start again by themselves, and the others count as failed.</p>
+<p><strong>To take a machine out for good,</strong> drain it and wait, then:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab nodes remove lab-1</code></pre></div>
+<p>If people's workspaces are on it, this refuses, because their files are nowhere else. The machine's page says how many there
+are, but not whose. Everyone sees on their own Apps page where theirs are, so ask them to download what they need. With
+<code>--force</code> it is removed anyway. The files then stay on its disk, in Docker's or Podman's volumes, but CompuFab no longer knows
+them.</p>
+<p><strong>Only certain images:</strong> <code>sudo cfab agent offer --allow-image 'registry.example.org/*'</code> limits what a machine runs.</p>
+<h2 id="gpus">GPUs<a class="anchor" href="#gpus" aria-label="Link to this section">#</a></h2>
+<p>A machine needs three things, and then offers its GPUs by itself:</p>
+<ol><li>NVIDIA's driver. <code>nvidia-smi</code> must work. For the PyTorch notebook, it has to be version 580 or newer.</li><li>Docker 28.2 or newer, or Podman 5.4 or newer.</li><li>The <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html">NVIDIA Container
+Toolkit</a>.</li></ol>
+<p><code>cfab nodes</code> then lists each GPU. If one cannot be offered, it says why.</p>
+<p>To try one, launch <strong>JupyterLab with a GPU</strong>. The first time, the machine downloads about 5 GB. You can do that before anybody
+waits for it, here with Docker:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo docker pull quay.io/jupyter/pytorch-notebook:cuda13-lab-4.7.0</code></pre></div>
+<p><strong>To keep some GPUs for yourself,</strong> name the ones that the pool may use. The first characters of their IDs are enough:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab agent offer --gpu GPU-1a2b3c4d</code></pre></div>
+<p><strong>If runs with a GPU take seconds longer to start,</strong> the GPUs may have fallen asleep. This keeps them awake until the machine
+restarts:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo nvidia-smi -pm 1</code></pre></div>
+<p>People often find that their files are on a machine without a GPU. <a href="notebooks.html#a-notebook-with-a-gpu">Their guide</a>
+tells them what to do. Shared storage avoids it.</p>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="install.html"><span>Previous</span>Installing</a><a class="next" href="people.html"><span>Next</span>People and projects</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/machines.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#add-one">Add one</a></li><li class="level2"><a href="#what-the-pool-may-use">What the pool may use</a></li><li class="level2"><a href="#pause-repair-or-remove-one">Pause, repair or remove one</a></li><li class="level2"><a href="#gpus">GPUs</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

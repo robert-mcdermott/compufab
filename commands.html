@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>All commands – CompuFab</title>
+<meta name="description" content="Every command with its options.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/commands.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/commands.html">
+<meta property="og:title" content="All commands – CompuFab">
+<meta property="og:description" content="Every command with its options.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?628a9a82">
+<script src="site.js?628a9a82" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html" aria-current="page">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Reference</p>
+<h1>All commands</h1>
+<p><code>cfab help</code> prints this list, and <code>--help</code> after a command prints its options. Options go before anything else that a command
+needs. This page is written by the program itself.</p>
+<h2 id="jobs">Jobs<a class="anchor" href="#jobs" aria-label="Link to this section">#</a></h2>
+<h3 id="cfab-run-options-image-command"><code>cfab run [options] IMAGE [COMMAND...]</code><a class="anchor" href="#cfab-run-options-image-command" aria-label="Link to this section">#</a></h3>
+<p>Run a job and follow its output.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--cpus NUMBER</code></td><td>CPUs to reserve (default 1)</td></tr><tr><td><code>-d</code></td><td>Print the run's ID and return at once</td></tr><tr><td><code>--disk SIZE</code></td><td>Size of the disk space it may use, with its workspace (default 5GiB)</td></tr><tr><td><code>--env NAME=VALUE</code></td><td>NAME=VALUE to set in the container; may be repeated</td></tr><tr><td><code>--gpu-memory MEMORY</code></td><td>Memory that each must have at least, such as 24GiB; without --gpus, this asks for one</td></tr><tr><td><code>--gpu-model MODEL</code></td><td>A model they must be of, such as A100; without --gpus, this asks for one</td></tr><tr><td><code>--gpus NUMBER</code></td><td>GPUs to reserve</td></tr><tr><td><code>--memory MEMORY</code></td><td>Memory to reserve, such as 512MiB (default 1GiB)</td></tr><tr><td><code>--name LABEL</code></td><td>A label for you to recognize the run by</td></tr><tr><td><code>--outputs DIRECTORY</code></td><td>Directory in the container whose files are kept (default &quot;/outputs&quot;)</td></tr><tr><td><code>--project PROJECT</code></td><td>Project to run in (default: the only one you have, or &quot;default&quot;)</td></tr><tr><td><code>--rerun</code></td><td>If its machine is lost, start it again on another; only for work that is safe to repeat</td></tr><tr><td><code>--time-limit DURATION</code></td><td>Stop it after this long, such as 2h; short runs can often start sooner</td></tr><tr><td><code>--workspace NAME</code></td><td>One of your workspaces by name, or shared/NAME; it appears at /workspace</td></tr></tbody></table></div>
+<h3 id="cfab-runs"><code>cfab runs</code><a class="anchor" href="#cfab-runs" aria-label="Link to this section">#</a></h3>
+<p>List recent runs.</p>
+<h3 id="cfab-show-run"><code>cfab show RUN</code><a class="anchor" href="#cfab-show-run" aria-label="Link to this section">#</a></h3>
+<p>Show one run, and why it is waiting.</p>
+<h3 id="cfab-logs--f-run"><code>cfab logs [-f] RUN</code><a class="anchor" href="#cfab-logs--f-run" aria-label="Link to this section">#</a></h3>
+<p>Print a run's output.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>-f</code></td><td>Keep going until the run ends</td></tr></tbody></table></div>
+<h3 id="cfab-outputs---to-dir-run"><code>cfab outputs [--to DIR] RUN</code><a class="anchor" href="#cfab-outputs---to-dir-run" aria-label="Link to this section">#</a></h3>
+<p>List or download the files a run left.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--to DIRECTORY</code></td><td>Download into this directory, which is created if needed</td></tr></tbody></table></div>
+<h3 id="cfab-stop-run"><code>cfab stop RUN</code><a class="anchor" href="#cfab-stop-run" aria-label="Link to this section">#</a></h3>
+<p>Stop a run.</p>
+<h3 id="cfab-lock--unlock-run"><code>cfab lock | unlock RUN</code><a class="anchor" href="#cfab-lock--unlock-run" aria-label="Link to this section">#</a></h3>
+<p>Keep a run from being stopped by mistake.</p>
+<h3 id="cfab-nodes"><code>cfab nodes</code><a class="anchor" href="#cfab-nodes" aria-label="Link to this section">#</a></h3>
+<p>Show the machines and what is free.</p>
+<h2 id="apps-such-as-jupyterlab">Apps, such as JupyterLab<a class="anchor" href="#apps-such-as-jupyterlab" aria-label="Link to this section">#</a></h2>
+<h3 id="cfab-templates"><code>cfab templates</code><a class="anchor" href="#cfab-templates" aria-label="Link to this section">#</a></h3>
+<p>List the apps there are.</p>
+<h3 id="cfab-launch-options-app"><code>cfab launch [options] APP</code><a class="anchor" href="#cfab-launch-options-app" aria-label="Link to this section">#</a></h3>
+<p>Start one, and make a link that opens it.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--cpus NUMBER</code></td><td>CPUs to reserve (default: what the app suggests, as for the next ones)</td></tr><tr><td><code>-d</code></td><td>Print the run's ID and return at once</td></tr><tr><td><code>--disk SIZE</code></td><td>Size of the disk space it may use, with its workspace</td></tr><tr><td><code>--gpu-memory MEMORY</code></td><td>Memory that each must have at least, such as 24GiB</td></tr><tr><td><code>--gpu-model MODEL</code></td><td>A model they must be of, such as A100</td></tr><tr><td><code>--gpus NUMBER</code></td><td>GPUs to reserve; 0 means none</td></tr><tr><td><code>--idle-after DURATION</code></td><td>Stop it after this long without use; 0 means never</td></tr><tr><td><code>--memory MEMORY</code></td><td>Memory to reserve, such as 4GiB</td></tr><tr><td><code>--name LABEL</code></td><td>A label for you to recognize it by</td></tr><tr><td><code>--project PROJECT</code></td><td>Project to run in (default: the only one you have, or &quot;default&quot;)</td></tr><tr><td><code>--time-limit DURATION</code></td><td>Stop it after this long, even if it is in use</td></tr><tr><td><code>--workspace NAME</code></td><td>Where your files are: the name of a workspace, shared/NAME, or none (default &quot;main&quot;)</td></tr></tbody></table></div>
+<h3 id="cfab-open-run"><code>cfab open RUN</code><a class="anchor" href="#cfab-open-run" aria-label="Link to this section">#</a></h3>
+<p>Make another link.</p>
+<h3 id="cfab-extend-run"><code>cfab extend RUN</code><a class="anchor" href="#cfab-extend-run" aria-label="Link to this section">#</a></h3>
+<p>Keep one going that nobody has used lately.</p>
+<h3 id="cfab-workspaces"><code>cfab workspaces</code><a class="anchor" href="#cfab-workspaces" aria-label="Link to this section">#</a></h3>
+<p>List the places where your files are kept.</p>
+<h3 id="cfab-workspaces-add--remove-name"><code>cfab workspaces add | remove NAME</code><a class="anchor" href="#cfab-workspaces-add--remove-name" aria-label="Link to this section">#</a></h3>
+<p>Create one, or delete it with its files.</p>
+<h2 id="access">Access<a class="anchor" href="#access" aria-label="Link to this section">#</a></h2>
+<h3 id="cfab-login-server---token-token---fingerprint-hex"><code>cfab login SERVER --token TOKEN [--fingerprint HEX]</code><a class="anchor" href="#cfab-login-server---token-token---fingerprint-hex" aria-label="Link to this section">#</a></h3>
+<p>Log in, with a token from the portal or from an administrator.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--fingerprint FINGERPRINT</code></td><td>The server's fingerprint; needed unless its certificate is publicly trusted</td></tr><tr><td><code>--token TOKEN</code></td><td>API token (or set CFAB_TOKEN)</td></tr></tbody></table></div>
+<h3 id="cfab-portal"><code>cfab portal</code><a class="anchor" href="#cfab-portal" aria-label="Link to this section">#</a></h3>
+<p>Make a link that opens the web portal.</p>
+<h2 id="this-machine-for-its-owner">This machine, for its owner<a class="anchor" href="#this-machine-for-its-owner" aria-label="Link to this section">#</a></h2>
+<h3 id="cfab-agent-join-server---token-token"><code>cfab agent join SERVER --token TOKEN</code><a class="anchor" href="#cfab-agent-join-server---token-token" aria-label="Link to this section">#</a></h3>
+<p>Add it to a pool.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--name NAME</code></td><td>Name for this node (default: the machine's own name)</td></tr><tr><td><code>--state DIRECTORY</code></td><td>Directory for the agent's identity and runs (default &quot;~/.config/cfab/agent&quot;, or as root &quot;/var/lib/cfab/agent&quot;)</td></tr><tr><td><code>--token TOKEN</code></td><td>Token from: cfab nodes token (or set CFAB_JOIN_TOKEN)</td></tr></tbody></table></div>
+<h3 id="cfab-agent"><code>cfab agent</code><a class="anchor" href="#cfab-agent" aria-label="Link to this section">#</a></h3>
+<p>Run the agent.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--runtime SOCKET</code></td><td>Docker or Podman socket (default: look in the usual places)</td></tr><tr><td><code>--state DIRECTORY</code></td><td>Directory of the agent's identity and runs (default &quot;~/.config/cfab/agent&quot;, or as root &quot;/var/lib/cfab/agent&quot;)</td></tr></tbody></table></div>
+<h3 id="cfab-agent-offer-options"><code>cfab agent offer [options]</code><a class="anchor" href="#cfab-agent-offer-options" aria-label="Link to this section">#</a></h3>
+<p>Show or change what the pool may use.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--allow-image PATTERN</code></td><td>Pattern of images that may run, such as 'registry.example.org/*'; may be repeated. 'any' lifts the restriction</td></tr><tr><td><code>--cpus NUMBER</code></td><td>CPUs the pool may use; 0 means all</td></tr><tr><td><code>--disk SPACE</code></td><td>Disk space the pool may use, such as 200GiB; 0 means most of what is free</td></tr><tr><td><code>--gpu ID</code></td><td>ID of a GPU the pool may use, or how it begins; may be repeated. 'all' and 'none' work too</td></tr><tr><td><code>--memory MEMORY</code></td><td>Memory the pool may use, such as 32GiB; 0 means all but a tenth</td></tr><tr><td><code>--share NAME=DIRECTORY</code></td><td>NAME=DIRECTORY of storage that this machine shares with others; may be repeated. {user} in it stands for the user's name. 'none' takes all away</td></tr><tr><td><code>--state DIRECTORY</code></td><td>Directory of the agent's identity and runs (default &quot;~/.config/cfab/agent&quot;, or as root &quot;/var/lib/cfab/agent&quot;)</td></tr></tbody></table></div>
+<h3 id="cfab-agent-pause---evict"><code>cfab agent pause [--evict]</code><a class="anchor" href="#cfab-agent-pause---evict" aria-label="Link to this section">#</a></h3>
+<p>Take no new work, or stop it all.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--evict</code></td><td>Also stop what is running</td></tr><tr><td><code>--state DIRECTORY</code></td><td>Directory of the agent's identity and runs (default &quot;~/.config/cfab/agent&quot;, or as root &quot;/var/lib/cfab/agent&quot;)</td></tr></tbody></table></div>
+<h3 id="cfab-agent-resume"><code>cfab agent resume</code><a class="anchor" href="#cfab-agent-resume" aria-label="Link to this section">#</a></h3>
+<p>Take work again.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--state DIRECTORY</code></td><td>Directory of the agent's identity and runs (default &quot;~/.config/cfab/agent&quot;, or as root &quot;/var/lib/cfab/agent&quot;)</td></tr></tbody></table></div>
+<h2 id="the-pool-for-administrators">The pool, for administrators<a class="anchor" href="#the-pool-for-administrators" aria-label="Link to this section">#</a></h2>
+<h3 id="cfab-server-init"><code>cfab server init</code><a class="anchor" href="#cfab-server-init" aria-label="Link to this section">#</a></h3>
+<p>Create a server.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--data DIRECTORY</code></td><td>Directory for the server's data (default &quot;~/.config/cfab/server&quot;, or as root &quot;/var/lib/cfab/server&quot;)</td></tr></tbody></table></div>
+<h3 id="cfab-server"><code>cfab server</code><a class="anchor" href="#cfab-server" aria-label="Link to this section">#</a></h3>
+<p>Run the server.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--app-domain DOMAIN</code></td><td>Open apps at names below this domain instead, such as RUN.apps.example.org; needs a wildcard DNS record, and a wildcard certificate if --cert is used</td></tr><tr><td><code>--app-ports PORTS</code></td><td>Ports at which apps are opened, one for each; or &quot;none&quot; (default &quot;8500-8599&quot;)</td></tr><tr><td><code>--cert FILE</code></td><td>Certificate file for browsers, in PEM format (default: the built-in one, which they will not trust)</td></tr><tr><td><code>--data DIRECTORY</code></td><td>Directory of the server's data (default &quot;~/.config/cfab/server&quot;, or as root &quot;/var/lib/cfab/server&quot;)</td></tr><tr><td><code>--hosts NAMES</code></td><td>Extra names for the built-in certificate, separated by commas</td></tr><tr><td><code>--key FILE</code></td><td>Private key file for --cert</td></tr><tr><td><code>--listen ADDRESS</code></td><td>Address to listen on (default &quot;:8443&quot;)</td></tr><tr><td><code>--lost-after DURATION</code></td><td>How long a node may be away before runs that allow it start again elsewhere (default 5m0s)</td></tr><tr><td><code>--max-outputs SIZE</code></td><td>Largest size of the files kept for one run (default 10GiB)</td></tr><tr><td><code>--oidc-client ID</code></td><td>The client ID that the provider gave to CompuFab</td></tr><tr><td><code>--oidc-issuer ADDRESS</code></td><td>Let people also sign in through the OpenID Connect provider at this address, such as https://login.microsoftonline.com/TENANT-ID/v2.0</td></tr><tr><td><code>--oidc-name NAME</code></td><td>What people call the provider, for the button: &quot;Sign in with NAME&quot;</td></tr><tr><td><code>--oidc-new-accounts</code></td><td>Give whoever the provider lets in an account, as a member without a project (default: only connect accounts that exist)</td></tr><tr><td><code>--oidc-secret FILE</code></td><td>File with the client secret that goes with it</td></tr></tbody></table></div>
+<h3 id="cfab-server-token"><code>cfab server token</code><a class="anchor" href="#cfab-server-token" aria-label="Link to this section">#</a></h3>
+<p>Make another administrator token.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--data DIRECTORY</code></td><td>Directory of the server's data (default &quot;~/.config/cfab/server&quot;, or as root &quot;/var/lib/cfab/server&quot;)</td></tr></tbody></table></div>
+<h3 id="cfab-server-backup-file"><code>cfab server backup FILE</code><a class="anchor" href="#cfab-server-backup-file" aria-label="Link to this section">#</a></h3>
+<p>Save everything the server knows; it may be running.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--data DIRECTORY</code></td><td>Directory of the server's data (default &quot;~/.config/cfab/server&quot;, or as root &quot;/var/lib/cfab/server&quot;)</td></tr><tr><td><code>--no-outputs</code></td><td>Leave out the files that runs left, which may be most of it</td></tr></tbody></table></div>
+<h3 id="cfab-server-restore-file"><code>cfab server restore FILE</code><a class="anchor" href="#cfab-server-restore-file" aria-label="Link to this section">#</a></h3>
+<p>Make a server from that again.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--data DIRECTORY</code></td><td>Directory for the server's data; empty, unless FILE is the copy made before an upgrade (default &quot;~/.config/cfab/server&quot;, or as root &quot;/var/lib/cfab/server&quot;)</td></tr><tr><td><code>--keep-queue</code></td><td>Start the runs that were waiting, even if they may have run since</td></tr></tbody></table></div>
+<h3 id="cfab-nodes-token"><code>cfab nodes token</code><a class="anchor" href="#cfab-nodes-token" aria-label="Link to this section">#</a></h3>
+<p>Make a token that lets one machine join.</p>
+<h3 id="cfab-nodes-drain--resume-node"><code>cfab nodes drain | resume NODE</code><a class="anchor" href="#cfab-nodes-drain--resume-node" aria-label="Link to this section">#</a></h3>
+<p>Keep new work off a node, or let it back.</p>
+<h3 id="cfab-nodes-remove---force-node"><code>cfab nodes remove [--force] NODE</code><a class="anchor" href="#cfab-nodes-remove---force-node" aria-label="Link to this section">#</a></h3>
+<p>Remove a node.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--force</code></td><td>Even if it has unfinished runs or workspaces. Runs started with --rerun move, the rest are marked failed, and workspaces are given up. Containers and files there stay as they are</td></tr></tbody></table></div>
+<h3 id="cfab-users"><code>cfab users</code><a class="anchor" href="#cfab-users" aria-label="Link to this section">#</a></h3>
+<p>List people.</p>
+<h3 id="cfab-users-add-name-options"><code>cfab users add NAME [options]</code><a class="anchor" href="#cfab-users-add-name-options" aria-label="Link to this section">#</a></h3>
+<p>Add someone and make their sign-in link.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--admin</code></td><td>Make them an administrator</td></tr><tr><td><code>--project PROJECT</code></td><td>Project to put them in; may be repeated (default &quot;default&quot;)</td></tr></tbody></table></div>
+<h3 id="cfab-users-link-name"><code>cfab users link NAME</code><a class="anchor" href="#cfab-users-link-name" aria-label="Link to this section">#</a></h3>
+<p>Make a new link, if they are locked out.</p>
+<h3 id="cfab-users-disable--enable-name"><code>cfab users disable | enable NAME</code><a class="anchor" href="#cfab-users-disable--enable-name" aria-label="Link to this section">#</a></h3>
+<p>Stop someone's access, or restore it.</p>
+<h3 id="cfab-users-identity-name-options"><code>cfab users identity NAME [options]</code><a class="anchor" href="#cfab-users-identity-name-options" aria-label="Link to this section">#</a></h3>
+<p>Set their user ID on shared storage.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--gid ID</code></td><td>Their primary group's ID</td></tr><tr><td><code>--groups IDS</code></td><td>IDs of their other groups, separated by commas</td></tr><tr><td><code>--uid ID</code></td><td>Their user ID on shared storage; without it, they can no longer use any</td></tr></tbody></table></div>
+<h3 id="cfab-projects"><code>cfab projects</code><a class="anchor" href="#cfab-projects" aria-label="Link to this section">#</a></h3>
+<p>List projects, their limits and use.</p>
+<h3 id="cfab-projects-add-name-options"><code>cfab projects add NAME [options]</code><a class="anchor" href="#cfab-projects-add-name-options" aria-label="Link to this section">#</a></h3>
+<p>Create a project.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--cpus NUMBER</code></td><td>CPUs it may use at once; 0 means no limit</td></tr><tr><td><code>--gpus NUMBER</code></td><td>GPUs it may use at once; 0 means no limit</td></tr><tr><td><code>--memory MEMORY</code></td><td>Memory it may use at once; 0 means no limit</td></tr><tr><td><code>--runs NUMBER</code></td><td>Runs it may have going at once; 0 means no limit</td></tr></tbody></table></div>
+<h3 id="cfab-projects-limit-name-options"><code>cfab projects limit NAME [options]</code><a class="anchor" href="#cfab-projects-limit-name-options" aria-label="Link to this section">#</a></h3>
+<p>Change what it may use at once.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--cpus NUMBER</code></td><td>CPUs it may use at once; 0 means no limit</td></tr><tr><td><code>--gpus NUMBER</code></td><td>GPUs it may use at once; 0 means no limit</td></tr><tr><td><code>--memory MEMORY</code></td><td>Memory it may use at once; 0 means no limit</td></tr><tr><td><code>--runs NUMBER</code></td><td>Runs it may have going at once; 0 means no limit</td></tr></tbody></table></div>
+<h3 id="cfab-projects-join--leave-name-user"><code>cfab projects join | leave NAME USER</code><a class="anchor" href="#cfab-projects-join--leave-name-user" aria-label="Link to this section">#</a></h3>
+<p>Change who is in it.</p>
+<h3 id="cfab-templates-show-name"><code>cfab templates show NAME</code><a class="anchor" href="#cfab-templates-show-name" aria-label="Link to this section">#</a></h3>
+<p>Print an app's template.</p>
+<h3 id="cfab-templates-set-name-file"><code>cfab templates set NAME FILE</code><a class="anchor" href="#cfab-templates-set-name-file" aria-label="Link to this section">#</a></h3>
+<p>Add an app, or a new version of one.</p>
+<h3 id="cfab-templates-remove-name"><code>cfab templates remove NAME</code><a class="anchor" href="#cfab-templates-remove-name" aria-label="Link to this section">#</a></h3>
+<p>Take an app out of the catalog.</p>
+<h3 id="cfab-storage"><code>cfab storage</code><a class="anchor" href="#cfab-storage" aria-label="Link to this section">#</a></h3>
+<p>Show what logs and outputs take up on the server.</p>
+<h3 id="cfab-storage-keep-options"><code>cfab storage keep [options]</code><a class="anchor" href="#cfab-storage-keep-options" aria-label="Link to this section">#</a></h3>
+<p>Set after how many days they are deleted.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--force</code></td><td>Also if that deletes something right away</td></tr><tr><td><code>--logs DAYS</code></td><td>Delete logs after this many days; 0 keeps them for good</td></tr><tr><td><code>--outputs DAYS</code></td><td>Delete outputs after this many days; 0 keeps them for good</td></tr></tbody></table></div>
+<h3 id="cfab-metrics"><code>cfab metrics</code><a class="anchor" href="#cfab-metrics" aria-label="Link to this section">#</a></h3>
+<p>Print the numbers for monitoring.</p>
+<h3 id="cfab-metrics-token"><code>cfab metrics token</code><a class="anchor" href="#cfab-metrics-token" aria-label="Link to this section">#</a></h3>
+<p>Make the token that Prometheus needs for them.</p>
+<h3 id="cfab-audit"><code>cfab audit</code><a class="anchor" href="#cfab-audit" aria-label="Link to this section">#</a></h3>
+<p>Show who did what.</p>
+<h2 id="this-program">This program<a class="anchor" href="#this-program" aria-label="Link to this section">#</a></h2>
+<h3 id="cfab-version"><code>cfab version</code><a class="anchor" href="#cfab-version" aria-label="Link to this section">#</a></h3>
+<p>Say which release it is.</p>
+<h3 id="cfab-update---version-number"><code>cfab update [--version NUMBER]</code><a class="anchor" href="#cfab-update---version-number" aria-label="Link to this section">#</a></h3>
+<p>Change to the latest release, or to another.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--check</code></td><td>Only say whether there is another one</td></tr><tr><td><code>--version RELEASE</code></td><td>Get this release, such as 0.1.0, even if it is older (default: the latest)</td></tr></tbody></table></div>
+<h3 id="cfab-install"><code>cfab install</code><a class="anchor" href="#cfab-install" aria-label="Link to this section">#</a></h3>
+<p>Put this file in its place, with its services.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--dir DIRECTORY</code></td><td>Directory for the program (default &quot;~/.local/bin&quot;)</td></tr></tbody></table></div>
+<h3 id="cfab-uninstall"><code>cfab uninstall</code><a class="anchor" href="#cfab-uninstall" aria-label="Link to this section">#</a></h3>
+<p>Remove it, but keep all data.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Option</th><th scope="col"></th></tr></thead><tbody><tr><td><code>--dir DIRECTORY</code></td><td>Directory with the program (default &quot;~/.local/bin&quot;)</td></tr></tbody></table></div>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="troubleshooting.html"><span>Previous</span>When something goes wrong</a><a class="next" href="security.html"><span>Next</span>Security</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/commands.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#jobs">Jobs</a></li><li class="level2"><a href="#apps-such-as-jupyterlab">Apps, such as JupyterLab</a></li><li class="level2"><a href="#access">Access</a></li><li class="level2"><a href="#this-machine-for-its-owner">This machine, for its owner</a></li><li class="level2"><a href="#the-pool-for-administrators">The pool, for administrators</a></li><li class="level2"><a href="#this-program">This program</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

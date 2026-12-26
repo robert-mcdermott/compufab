@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>What CompuFab is – CompuFab</title>
+<meta name="description" content="The parts, the words it uses, and when it fits.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/overview.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/overview.html">
+<meta property="og:title" content="What CompuFab is – CompuFab">
+<meta property="og:description" content="The parts, the words it uses, and when it fits.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?628a9a82">
+<script src="site.js?628a9a82" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html" aria-current="page">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Start</p>
+<h1>What CompuFab is</h1>
+<p>Most labs and small teams have more computers than they think: a GPU server, a few workstations, machines that a finished
+project left behind. Each has its own accounts, and nobody knows which one is free. CompuFab makes one pool of them. People open
+notebooks and run jobs from one web portal, and CompuFab finds a machine with room.</p>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: Everything the pool has, and who uses it"><picture><source media="(prefers-color-scheme: dark)" srcset="images/dashboard-dark.webp"><img src="images/dashboard.webp" alt="The dashboard with what is free, and a card for each machine that shows which runs hold it" width="2310" height="1680" loading="lazy" decoding="async"></picture></button><figcaption>Everything the pool has, and who uses it</figcaption></figure>
+<h2 id="the-parts">The parts<a class="anchor" href="#the-parts" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>The server</strong> is one program on one machine. It has the portal, the queue, people's accounts and the results of jobs.</li><li><strong>An agent</strong> runs on each machine of the pool. It starts containers there, with Docker or Podman. It connects out to the
+server, so the machine needs no open port and no fixed address.</li><li><strong>The portal</strong> is all that most people see. The command line does the same things.</li></ul>
+<p>It is a single program of about 15 MB, <code>cfab</code>, without a database or a cluster to look after.</p>
+<h2 id="the-words-it-uses">The words it uses<a class="anchor" href="#the-words-it-uses" aria-label="Link to this section">#</a></h2>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Word</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td>Machine, or node</td><td>A computer that runs the agent</td></tr><tr><td>Offer</td><td>What the owner of a machine lets the pool use. The rest is kept for the machine itself</td></tr><tr><td>Run</td><td>One container that someone started, with the CPUs, memory and GPUs it asked for</td></tr><tr><td>Job</td><td>A run that ends by itself, such as training a model</td></tr><tr><td>App</td><td>A run that serves a web page until someone stops it, such as JupyterLab</td></tr><tr><td>Workspace</td><td>A place for files that stay when a run ends</td></tr><tr><td>Project</td><td>A group of people, perhaps with a limit on what they may use at once</td></tr></tbody></table></div>
+<h2 id="what-happens-to-a-run">What happens to a run<a class="anchor" href="#what-happens-to-a-run" aria-label="Link to this section">#</a></h2>
+<ol><li><strong>You ask</strong> for an image, a command, and how many CPUs, how much memory and how many GPUs it needs.</li><li><strong>It gets a machine</strong> on which all of that is free. If there is none, it waits in line, and its page says what for.</li><li><strong>It has what it asked for,</strong> alone, until it ends. It can never take more than that.</li><li><strong>You get the results</strong> from the portal, whichever machine did the work.</li></ol>
+<p>A run goes on when the server restarts, when the agent restarts, or when the network between them fails.</p>
+<h2 id="when-it-fits-and-when-not">When it fits, and when not<a class="anchor" href="#when-it-fits-and-when-not" aria-label="Link to this section">#</a></h2>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">It is made for</th><th scope="col">It is not made for</th></tr></thead><tbody><tr><td>One lab, group or company, with up to about 100 machines</td><td>Renting out machines to strangers. Containers are not a strong enough wall for that</td></tr><tr><td>Work that fits on one machine</td><td>One program that spans several machines, or a pool that acts like one large memory</td></tr><tr><td>Machines that belong to people who want them back at times</td><td>Hundreds of machines, or services that must never stop. Kubernetes does that</td></tr><tr><td>Linux machines, with or without NVIDIA GPUs</td><td>GPUs from AMD, Intel or Apple, so far</td></tr></tbody></table></div>
+<p>A Mac can run jobs in Linux containers, but no web apps yet. Windows machines cannot join. Any computer with a browser can use
+the portal.</p>
+<p><strong>CompuFab is young.</strong> Try it, but do not rely on it for important work yet. The <a href="roadmap.html">roadmap</a> says what is
+there and what is missing.</p>
+<h2 id="next">Next<a class="anchor" href="#next" aria-label="Link to this section">#</a></h2>
+<ul><li><a href="quick-start.html">Try it on one machine</a>, which takes about ten minutes</li><li><a href="setup.html">Set up a pool</a> for your group</li><li><a href="notebooks.html">Use a pool</a> that someone else takes care of</li></ul>
+<div class="after"><nav class="steps" aria-label="Next guide"><span></span><a class="next" href="quick-start.html"><span>Next</span>Quick start</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/overview.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#the-parts">The parts</a></li><li class="level2"><a href="#the-words-it-uses">The words it uses</a></li><li class="level2"><a href="#what-happens-to-a-run">What happens to a run</a></li><li class="level2"><a href="#when-it-fits-and-when-not">When it fits, and when not</a></li><li class="level2"><a href="#next">Next</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

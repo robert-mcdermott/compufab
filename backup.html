@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Updates and backups – CompuFab</title>
+<meta name="description" content="One command each, while jobs go on.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/backup.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/backup.html">
+<meta property="og:title" content="Updates and backups – CompuFab">
+<meta property="og:description" content="One command each, while jobs go on.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?628a9a82">
+<script src="site.js?628a9a82" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html" aria-current="page">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Run a pool</p>
+<h1>Updates and backups</h1>
+<h2 id="update">Update<a class="anchor" href="#update" aria-label="Link to this section">#</a></h2>
+<p>Make a <a href="#back-up">backup</a>, and then run this: first on the server, then on the other machines, in any order.</p>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab update</code></pre></div>
+<p>What is running restarts by itself. <strong>Jobs and apps go on.</strong> The portal is away for a moment, and open apps have to connect
+again. Your options stay as they are. If you installed CompuFab only for yourself, leave out <code>sudo</code>. What you started in a
+terminal, as on a Mac, you have to restart yourself.</p>
+<p><code>cfab update --check</code> only says whether there is a newer release. <a href="changes.html">The list of changes</a> says what is in it.
+Nothing updates by itself.</p>
+<p>If the new version stores things differently, the server first copies its database to <code>before-upgrade.db</code>, beside it in
+<code>/var/lib/cfab/server</code>. It then changes the database completely or not at all.</p>
+<h3 id="going-back">Going back<a class="anchor" href="#going-back" aria-label="Link to this section">#</a></h3>
+<p>Name the release you want:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab update --version 0.1.0</code></pre></div>
+<p>If the database had changed, the older server does not start, and its log says so. Put the copy back:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo systemctl stop cfab-server</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab server restore /var/lib/cfab/server/before-upgrade.db</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo systemctl start cfab-server</code></pre></div>
+<p>What happened after the update is then forgotten, as described <a href="#what-a-restored-server-does-not-know">below</a>. The newer
+database is kept as <code>replaced.db</code>.</p>
+<h2 id="back-up">Back up<a class="anchor" href="#back-up" aria-label="Link to this section">#</a></h2>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab server backup /srv/backup/cfab-monday.tar.gz</code></pre></div>
+<p>The server can stay on. The file holds its database, its identity, and the logs and outputs of all runs. <code>--no-outputs</code> leaves
+out the outputs, which may be most of it. An existing file is never overwritten, so put the date in the name if you do this
+every night. With <code>-</code> as the name it goes to another program, such as <code>ssh</code> to another machine.</p>
+<p><strong>Keep the file safe.</strong> Whoever has it can pose as the server.</p>
+<p>Not in it:</p>
+<ul><li><strong>People's workspaces.</strong> They are on the machines of the pool. Back those up separately, or use shared storage that is.</li><li><code>/etc/cfab</code>, with your options and certificate.</li><li>Anything about the other machines. If one is lost, install it again and let it join as a new one.</li></ul>
+<p>To try out a backup, restore it to some empty directory:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab server restore --data /tmp/try cfab-monday.tar.gz</code></pre></div>
+<h2 id="restore">Restore<a class="anchor" href="#restore" aria-label="Link to this section">#</a></h2>
+<p>On a new machine, <a href="install.html#install">install CompuFab</a>, and instead of <code>cfab server init</code> run:</p>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab server restore cfab-monday.tar.gz</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo systemctl enable --now cfab-server</code></pre></div>
+<p>On the old one, stop the server and move <code>/var/lib/cfab/server</code> out of the way first. <strong>Never run the old and the new server
+at the same time.</strong></p>
+<p>The other machines look for the server at the address they joined with, and come back by themselves if that is still right. If
+not, correct <code>server</code> in <code>/var/lib/cfab/agent/agent.json</code> on each and restart <code>cfab-agent</code>. Logins and passwords still work.</p>
+<h3 id="what-a-restored-server-does-not-know">What a restored server does not know<a class="anchor" href="#what-a-restored-server-does-not-know" aria-label="Link to this section">#</a></h3>
+<p>It knows the world as it was when the backup was made. So right after restoring an old one:</p>
+<ul><li><strong>Look at who has access.</strong> Someone you have disabled or removed from a project since then has their access again, as do
+revoked API tokens. Links to sign in or to join, and all sessions in browsers, end.</li><li><strong>Runs that were waiting then are marked as failed,</strong> because they may have run since. Their owners can submit them again.
+Those started with <code>--rerun</code> go on waiting, and <code>--keep-queue</code> keeps the others too.</li><li><strong>Runs that were going then</strong> simply go on if they still are. If they have ended since, they are marked as failed, although
+they may have succeeded.</li><li><strong>Runs started since then go on,</strong> but the server does not know them. It never stops them by itself. Administrators see
+each on its machine as &quot;Unknown run&quot;, and can end it with <code>cfab stop</code>. Its container, <code>cfab-</code> and the run's ID, stays
+there with its output until someone deletes it.</li><li><strong>Old logs and outputs are deleted here too,</strong> by the rules in the backup, an hour after the server starts. If you want them
+back, first run <code>cfab storage keep --logs 0 --outputs 0</code>.</li><li><strong>Workspaces made since then</strong> are still on their machines, but no longer listed.</li><li><strong>Machines that joined since then</strong> have to join again. On each, delete <code>/var/lib/cfab/agent</code> first.</li></ul>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="monitoring.html"><span>Previous</span>Monitoring</a><a class="next" href="troubleshooting.html"><span>Next</span>When something goes wrong</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/backup.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#update">Update</a></li><li class="level3"><a href="#going-back">Going back</a></li><li class="level2"><a href="#back-up">Back up</a></li><li class="level2"><a href="#restore">Restore</a></li><li class="level3"><a href="#what-a-restored-server-does-not-know">What a restored server does not know</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Monitoring – CompuFab</title>
+<meta name="description" content="The dashboard, metrics for Prometheus, and the audit log.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/monitoring.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/monitoring.html">
+<meta property="og:title" content="Monitoring – CompuFab">
+<meta property="og:description" content="The dashboard, metrics for Prometheus, and the audit log.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?628a9a82">
+<script src="site.js?628a9a82" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html" aria-current="page">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Run a pool</p>
+<h1>Monitoring</h1>
+<h2 id="what-to-look-at">What to look at<a class="anchor" href="#what-to-look-at" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>The dashboard</strong> shows every machine, and what is free. <strong>Load</strong> shows how much of what is reserved is really used. If a GPU
+is reserved all day and never busy, ask its user.</li><li><strong>Disk space:</strong> see <a href="storage.html#keep-the-disk-from-filling-up">Keep the disk from filling up</a>.</li><li><strong>Monitoring:</strong> Prometheus and similar systems can collect <a href="#metrics">metrics</a>, and warn you.</li><li><strong>Who did what:</strong> <strong>Audit log</strong> in the portal, or <code>cfab audit</code>.</li><li><strong>Backups:</strong> <a href="backup.html#back-up">one command</a>, which you can run every night. People's workspaces are not in it.</li><li><strong>New versions:</strong> see <a href="backup.html#update">Update</a>. Jobs and apps go on during one.</li></ul>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: The dashboard"><picture><source media="(prefers-color-scheme: dark)" srcset="images/dashboard-dark.webp"><img src="images/dashboard.webp" alt="The dashboard with what is free, and a card for each machine that shows which runs hold it" width="2310" height="1680" loading="lazy" decoding="async"></picture></button><figcaption>The dashboard</figcaption></figure>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: What is reserved, and what is really used"><picture><source media="(prefers-color-scheme: dark)" srcset="images/load-dark.webp"><img src="images/load.webp" alt="The Load view with charts of GPUs, CPUs and memory over 24 hours" width="2310" height="1680" loading="lazy" decoding="async"></picture></button><figcaption>What is reserved, and what is really used</figcaption></figure>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: The audit log"><picture><source media="(prefers-color-scheme: dark)" srcset="images/audit-dark.webp"><img src="images/audit.webp" alt="A table of actions with the time, the person, the address and what was changed" width="2310" height="1330" loading="lazy" decoding="async"></picture></button><figcaption>The audit log</figcaption></figure>
+<h2 id="metrics">Metrics<a class="anchor" href="#metrics" aria-label="Link to this section">#</a></h2>
+<p>Since release 0.2.0, the server has numbers for a monitoring system such as <a href="https://prometheus.io">Prometheus</a>: how
+long runs wait and how long they take to start, how much of the pool is offered, reserved and used, and why runs fail.
+To look at them, run <code>cfab metrics</code>.</p>
+<p>An administrator makes what Prometheus needs to collect them:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab metrics token</code></pre></div>
+<p>This prints a few lines to paste below <code>scrape_configs</code> in <code>prometheus.yml</code>. They contain a token that can read the metrics and
+nothing else. It does not expire. Running the command again replaces it.</p>
+<p>The metrics name machines, but no people, projects or runs, so everybody with an account may read them too.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Metric</th><th scope="col">What it tells</th></tr></thead><tbody><tr><td><code>cfab_run_queue_seconds</code></td><td>How long jobs and apps waited before they got a machine</td></tr><tr><td><code>cfab_run_startup_seconds</code></td><td>How long it took from there until a job started, or an app answered</td></tr><tr><td><code>cfab_queue_oldest_seconds</code></td><td>How long the oldest run has been waiting now</td></tr><tr><td><code>cfab_runs</code></td><td>Jobs and apps that wait, get ready or run</td></tr><tr><td><code>cfab_runs_ended_total</code></td><td>How many succeeded, failed or were cancelled</td></tr><tr><td><code>cfab_run_failures_total</code></td><td>How many failed, by <a href="#causes-of-failures">cause</a></td></tr><tr><td><code>cfab_runs_requeued_total</code></td><td>How many started again elsewhere because their machine was lost</td></tr><tr><td><code>cfab_machines</code>, <code>cfab_machine_ready</code></td><td>How many machines are in which state, and whether each takes work</td></tr><tr><td><code>cfab_machine_offered_cpus</code>, <code>_reserved_</code>, <code>_used_</code></td><td>CPUs of each ready machine. The same exists for <code>memory_bytes</code> and <code>gpus</code></td></tr><tr><td><code>cfab_build_info</code>, <code>cfab_start_time_seconds</code></td><td>The release of the server, and when it started</td></tr></tbody></table></div>
+<p>Whatever ends in <code>_total</code> and the two times count from the last start of the server, as Prometheus expects.</p>
+<p>These answer common questions:</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Question</th><th scope="col">Query</th></tr></thead><tbody><tr><td>How long do 9 of 10 runs wait at most?</td><td><code>histogram_quantile(0.9, sum by (le) (rate(cfab_run_queue_seconds_bucket[1d])))</code></td></tr><tr><td>How many GPUs are reserved, but idle?</td><td><code>sum(cfab_machine_reserved_gpus) - sum(cfab_machine_used_gpus)</code></td></tr><tr><td>Why did runs fail today?</td><td><code>sum by (cause) (increase(cfab_run_failures_total[1d]))</code></td></tr></tbody></table></div>
+<p>And these are worth a warning: <code>up{job=&quot;compufab&quot;} == 0</code> if the server does not answer, <code>cfab_machine_ready == 0</code> for a machine
+that takes no work, and <code>cfab_queue_oldest_seconds &gt; 3600</code> if someone has been waiting for an hour.</p>
+<h3 id="causes-of-failures">Causes of failures<a class="anchor" href="#causes-of-failures" aria-label="Link to this section">#</a></h3>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Cause</th><th scope="col">What happened</th></tr></thead><tbody><tr><td><code>exit_code</code></td><td>The program itself ended with an error</td></tr><tr><td><code>memory</code>, <code>disk</code>, <code>time_limit</code></td><td>It needed more than it had asked for</td></tr><tr><td><code>killed</code></td><td>Something killed it, possibly because it ran out of memory</td></tr><tr><td><code>image</code></td><td>Its image could not be downloaded</td></tr><tr><td><code>start</code></td><td>Its container could not be made or started</td></tr><tr><td><code>machine</code></td><td>The machine was lost, or its owner took it back</td></tr><tr><td><code>other</code></td><td>The agent on that machine is older than release 0.2.0 and does not say</td></tr></tbody></table></div>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="sign-in.html"><span>Previous</span>Single sign-on</a><a class="next" href="backup.html"><span>Next</span>Updates and backups</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/monitoring.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#what-to-look-at">What to look at</a></li><li class="level2"><a href="#metrics">Metrics</a></li><li class="level3"><a href="#causes-of-failures">Causes of failures</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>
