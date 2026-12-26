@@ -203,7 +203,8 @@ ordinary_user() {
 	chmod 755 "$tmp"
 	cp -R "$OUT" "$tmp/releases" # Where that user can read it.
 	chmod -R a+rX "$tmp/releases"
-	as() { runuser -u cfab-test -- env -i HOME=/home/cfab-test CFAB_RELEASES="file://$tmp/releases" PATH=/usr/bin:/bin "$@"; }
+	# The user's shell and services may disagree about XDG_CONFIG_HOME.
+	as() { runuser -u cfab-test -- env -i HOME=/home/cfab-test XDG_CONFIG_HOME=/nowhere CFAB_RELEASES="file://$tmp/releases" PATH=/usr/bin:/bin "$@"; }
 	mine=/home/cfab-test/.local/bin/cfab
 	as sh -s -- --version 0.0.1 <"$OUT/latest/download/install.sh" >"$tmp/said" 2>&1
 	said "CompuFab 0.0.1 is installed: $mine"

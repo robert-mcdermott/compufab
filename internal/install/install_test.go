@@ -212,7 +212,7 @@ func TestInstallForOneself(t *testing.T) {
 	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "/nowhere")
 	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(home, "none")) // So that it does not touch this user's services.
 	t.Setenv("PATH", "/usr/bin:/bin")
 	ctx := context.Background()
@@ -233,7 +233,7 @@ func TestInstallForOneself(t *testing.T) {
 		t.Error("services:", d.Services, ServiceCommand("agent", false))
 	}
 	if d.Services {
-		config, _ := os.UserConfigDir()
+		config, _ := ConfigDir()
 		if b, _ := os.ReadFile(config + "/systemd/user/cfab@.service"); !strings.Contains(string(b), "\nExecStart="+d.Program+" %i $OPTIONS\n") {
 			t.Errorf("%s", b)
 		}
@@ -242,7 +242,7 @@ func TestInstallForOneself(t *testing.T) {
 	if d, err := Install(ctx, dir); err != nil || d.New || d.Hidden {
 		t.Error("again:", d, err)
 	}
-	config, _ := os.UserConfigDir()
+	config, _ := ConfigDir()
 	if err := os.MkdirAll(config+"/cfab/agent", 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -268,10 +268,10 @@ func TestConfigDir(t *testing.T) {
 		t.Skip("other systems do not use this variable")
 	}
 	t.Setenv("HOME", "/home/ann")
-	for value, want := range map[string]string{"": "/home/ann/.config", "/data/ann": "/data/ann", "$HOME/.config": "/home/ann/.config", "conf": "/home/ann/.config"} {
+	for _, value := range []string{"", "/home/bob/.config", "$HOME/.config"} {
 		t.Setenv("XDG_CONFIG_HOME", value)
-		if got, err := ConfigDir(); got != want || err != nil {
-			t.Errorf("%q: got %q, want %q: %v", value, got, want, err)
+		if got, err := ConfigDir(); got != "/home/ann/.config" || err != nil {
+			t.Errorf("%q: got %q, %v", value, got, err)
 		}
 	}
 }
