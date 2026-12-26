@@ -665,19 +665,18 @@ func TestTemplates(t *testing.T) {
 	}
 
 	// A new release brings new built-in templates, but does not undo changes.
-	defer func(old []api.Template) { builtIn = old }(builtIn)
 	next := builtIn[0]
 	next.Title = "Newer"
+	release := []api.Template{next}
 	upgrade := func(want string) {
 		t.Helper()
-		if err := w.srv.store.addBuiltIn(); err != nil {
+		if err := w.srv.store.addBuiltIn(release); err != nil {
 			t.Fatal(err)
 		}
 		if x, _, err := w.srv.store.template("jupyterlab", 0); err != nil || x.Title != want {
 			t.Fatal(x.Title, err)
 		}
 	}
-	builtIn = []api.Template{next}
 	upgrade("Newer")
 	next.Title = "Ours"
 	w.must("PUT", "/templates/jupyterlab", next, 200, nil)

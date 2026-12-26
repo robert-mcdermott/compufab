@@ -46,8 +46,8 @@ func jupyterLab(t api.Template) api.Template {
 	return t
 }
 
-func (s *Store) addBuiltIn() error {
-	for _, t := range builtIn {
+func (s *Store) addBuiltIn(ts []api.Template) error {
+	for _, t := range ts {
 		if err := t.Normalize(); err != nil {
 			return err
 		}

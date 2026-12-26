@@ -624,7 +624,7 @@ func TestUpgrade(t *testing.T) {
 	if ts, err := s.templates(``); err != nil || len(ts) != 0 {
 		t.Fatal(ts, err)
 	}
-	if err := s.addBuiltIn(); err != nil {
+	if err := s.addBuiltIn(builtIn); err != nil {
 		t.Fatal(err)
 	}
 	if ts, err := s.templates(``); err != nil || len(ts) != len(builtIn) || ts[0].Version != 1 {
