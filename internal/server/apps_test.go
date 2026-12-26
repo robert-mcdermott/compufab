@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -25,7 +26,14 @@ import (
 func TestMain(m *testing.M) {
 	agent.Helper = func() ([]byte, error) { return []byte("relay"), nil } // The fake runtime has its own.
 	agent.CgroupOf = func(pid int) string { box, _ := gpuProcesses.Load(pid); return fmt.Sprint("0::/", box) }
-	os.Exit(m.Run())
+	code := m.Run()
+	if all := flag.Lookup("test.run").Value.String()+flag.Lookup("test.skip").Value.String()+flag.Lookup("test.list").Value.String() == ""; all && code == 0 {
+		for _, x := range unseen() {
+			fmt.Println("no test got this answer, which is in openapi.json:", x)
+			code = 1
+		}
+	}
+	os.Exit(code)
 }
 
 func withPorts(n int) func(*world) { return func(w *world) { w.appPorts = n } }
@@ -40,14 +48,14 @@ type tab struct {
 
 func (w *world) tab() *tab {
 	b := &tab{w: w, cookies: map[string]map[string]string{}}
-	tr := w.hc.Transport.(*http.Transport).Clone()
+	tr := w.hc.Transport.(checked).Transport.Clone()
 	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		if strings.HasSuffix(addr, ".test:443") { // Every made-up name is the server.
 			addr = w.addr
 		}
 		return new(net.Dialer).DialContext(ctx, network, addr)
 	}
-	b.hc = &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	b.hc = &http.Client{Transport: checked{tr, w.t}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return b
 }
 

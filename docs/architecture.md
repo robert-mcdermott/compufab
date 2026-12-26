@@ -389,32 +389,16 @@ trusted like any other administrator service. Rootless Podman lowers that risk a
 
 ## API
 
-One JSON API under `/api/v1`. The portal and CLI use nothing else. An OpenAPI document for it is still to be written.
+One JSON API under `/api/v1`. The portal and CLI use nothing else. [The API](api.md) shows how to use it from other programs,
+and the [reference](api-reference.md) lists every request and type.
 
-```text
-POST   /api/v1/projects/{project}/runs     submit a job
-POST   /api/v1/projects/{project}/apps     launch an app from a template
-GET    /api/v1/runs                        newest first; by project, state, mine=1, apps=1
-GET    /api/v1/runs/{id}                   state, placement, waiting reason
-POST   /api/v1/runs/{id}/stop              and extend, lock, unlock
-GET    /api/v1/runs/{id}/logs              plain text; follow=1 continues until the run ends
-GET    /api/v1/runs/{id}/outputs           the list; add a path for one file
-GET    /api/v1/runs/{id}/outputs.tar       all of them
-GET    /api/v1/templates                   the catalog; add a name for all versions, or to PUT a new one
-GET    /api/v1/workspaces                  one's own, and shared storage
-GET    /api/v1/pool                        what is offered, reserved and free
-GET    /api/v1/nodes                       machines, and what each run there holds and uses
-GET    /api/v1/load                        what is reserved and used, now and over the last 24 hours
-GET    /api/v1/events                      what happened to runs and machines in that time
-POST   /api/v1/nodes/{name}/drain          and resume
-GET    /api/v1/projects                    limits, use and members
-GET    /api/v1/users
-GET    /api/v1/sign-in                     the name of the sign-in provider, if there is one; needs no sign-in
-GET    /api/v1/storage                     size of logs and outputs, and how long they are kept
-PUT    /api/v1/storage/keep                change that; force=1 if it deletes something right away
-POST   /api/v1/metrics/token               the only token that a monitoring system needs; replaces the last one
-GET    /api/v1/audit
-```
+Every server also describes it in the OpenAPI format, at `/api/v1/openapi.json`. A small program, `internal/apidoc`, writes that
+document and the reference. The fields come from the types that the server itself uses, and the words and examples from the
+program. The document has the form of OpenAPI 3.0, because more tools understand that than any later one.
+
+The server's tests keep it true. They compare every request they make, and every answer they get, with the document. They fail
+if there is a request, a status or a field that it does not have, or one that no test has ever seen. A few requests are left
+out, because only an agent or the portal has any use for them, such as joining the pool, or signing in through a provider.
 
 Unknown or misplaced fields are errors, never ignored. Submitting twice with the same idempotency key creates one run.
 `/metrics`, outside the API, has numbers in the text format of Prometheus. The server counts them in memory, from its

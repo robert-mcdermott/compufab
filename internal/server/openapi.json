@@ -1,0 +1,5652 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "CompuFab",
+    "version": "0.4.0",
+    "description": "Everything that the portal and the command line do goes through this API, so other programs can do it too.\n\nSend a token in the header \"Authorization: Bearer TOKEN\". People make one in the portal, under their name.\n\n- Sizes are text such as \"512MiB\" or \"1.5GiB\", in powers of 1024. The format is called \"size\" here.\n- Lengths of time are text such as \"90m\" or \"1h30m\". The format is called \"span\" here.\n- Moments are in UTC, such as \"2026-03-02T09:15:02Z\".\n- A request with a field that is not listed here is refused. Answers can get new fields at any time, so ignore those that you do not know.\n- Every failure has a status of 400 or above, and says in \"error\" what is wrong.\n\nThe guide is at https://robert-mcdermott.github.io/compufab/api.html",
+    "license": {
+      "name": "Apache 2.0",
+      "url": "https://www.apache.org/licenses/LICENSE-2.0"
+    }
+  },
+  "servers": [
+    {
+      "url": "/api/v1",
+      "description": "The server that this document comes from"
+    },
+    {
+      "url": "https://{server}/api/v1",
+      "description": "Any server",
+      "variables": {
+        "server": {
+          "default": "fab.example.org:8443",
+          "description": "Its name and port"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "token": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Runs",
+      "description": "A run is a job or an app: a container that runs on one machine of the pool. You see your own. Administrators see all."
+    },
+    {
+      "name": "Output files",
+      "description": "What a run left in its directory for outputs. They are there once `outputs.state` of the run is `ready`."
+    },
+    {
+      "name": "Catalog",
+      "description": "The apps that people can launch. Each change makes a new version, and apps that are running keep theirs."
+    },
+    {
+      "name": "Workspaces",
+      "description": "Places for files that outlive runs."
+    },
+    {
+      "name": "The pool",
+      "description": "The machines, and how they are used. Everyone may see this, but not whose runs they are."
+    },
+    {
+      "name": "Your account"
+    },
+    {
+      "name": "People and projects",
+      "description": "Every run belongs to a project, and people can start runs only in theirs."
+    },
+    {
+      "name": "The server"
+    }
+  ],
+  "paths": {
+    "/projects/{project}/runs": {
+      "post": {
+        "operationId": "submitRun",
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Submit a job",
+        "description": "Puts a job into the queue. It starts by itself as soon as a machine has room, often at once. A job that no machine could ever hold is refused.",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "description": "The name of the project.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "default"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Any text that you never use for another request, such as a random one. If you send the same request again with the same key, it does not start a second run.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRun"
+              },
+              "example": {
+                "name": "train",
+                "image": "docker.io/library/python:3.12-slim-bookworm",
+                "command": [
+                  "python",
+                  "/workspace/train.py"
+                ],
+                "env": {
+                  "EPOCHS": "20"
+                },
+                "cpus": 4,
+                "memory": "16GiB",
+                "gpus": 1,
+                "time_limit": "8h",
+                "workspace": "main"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A run with this idempotency key was there already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                },
+                "example": {
+                  "id": "t6c4j7f3s2",
+                  "project": "default",
+                  "user": "ann",
+                  "spec": {
+                    "name": "train",
+                    "image": "docker.io/library/python:3.12-slim-bookworm",
+                    "command": [
+                      "python",
+                      "/workspace/train.py"
+                    ],
+                    "env": {
+                      "EPOCHS": "20"
+                    },
+                    "cpus": 4,
+                    "memory": "16GiB",
+                    "disk": "5GiB",
+                    "gpus": 1,
+                    "time_limit": "8h",
+                    "on_node_loss": "wait",
+                    "outputs": "/outputs",
+                    "workspace": "main",
+                    "workspace_path": "/workspace"
+                  },
+                  "state": "queued",
+                  "reason": "first in line for a GPU: lab-1 is being kept for this run, and both of its GPUs are in use",
+                  "waiting": {
+                    "summary": "first in line for a GPU: lab-1 is being kept for this run, and both of its GPUs are in use",
+                    "position": 1,
+                    "node": "lab-1",
+                    "starts_by": "2026-03-02T17:15:24Z",
+                    "nodes": [
+                      {
+                        "node": "lab-2",
+                        "why": "has no GPU"
+                      }
+                    ]
+                  },
+                  "created_at": "2026-03-02T09:15:02Z"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                },
+                "example": {
+                  "id": "t6c4j7f3s2",
+                  "project": "default",
+                  "user": "ann",
+                  "spec": {
+                    "name": "train",
+                    "image": "docker.io/library/python:3.12-slim-bookworm",
+                    "command": [
+                      "python",
+                      "/workspace/train.py"
+                    ],
+                    "env": {
+                      "EPOCHS": "20"
+                    },
+                    "cpus": 4,
+                    "memory": "16GiB",
+                    "disk": "5GiB",
+                    "gpus": 1,
+                    "time_limit": "8h",
+                    "on_node_loss": "wait",
+                    "outputs": "/outputs",
+                    "workspace": "main",
+                    "workspace_path": "/workspace"
+                  },
+                  "state": "queued",
+                  "reason": "first in line for a GPU: lab-1 is being kept for this run, and both of its GPUs are in use",
+                  "waiting": {
+                    "summary": "first in line for a GPU: lab-1 is being kept for this run, and both of its GPUs are in use",
+                    "position": 1,
+                    "node": "lab-1",
+                    "starts_by": "2026-03-02T17:15:24Z",
+                    "nodes": [
+                      {
+                        "node": "lab-2",
+                        "why": "has no GPU"
+                      }
+                    ]
+                  },
+                  "created_at": "2026-03-02T09:15:02Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong. `field` says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "You have no project by this name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The project has 1000 runs waiting already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/apps": {
+      "post": {
+        "operationId": "launchApp",
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Launch an app",
+        "description": "Starts an app from the catalog. Once `app.ready` is true, its owner can open it in a browser at `/open/{id}` on the same server, while signed in to the portal. Programs cannot use the app through the API.",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "description": "The name of the project.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "default"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Any text that you never use for another request, such as a random one. If you send the same request again with the same key, it does not start a second run.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Launch"
+              },
+              "example": {
+                "template": "jupyterlab",
+                "cpus": 2,
+                "memory": "4GiB",
+                "workspace": "main"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A run with this idempotency key was there already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                },
+                "example": {
+                  "id": "p4d5w6n2r7",
+                  "project": "default",
+                  "user": "ann",
+                  "spec": {
+                    "name": "JupyterLab",
+                    "image": "quay.io/jupyter/base-notebook:lab-4.7.0",
+                    "cpus": 2,
+                    "memory": "4GiB",
+                    "disk": "5GiB",
+                    "on_node_loss": "wait",
+                    "outputs": "/outputs",
+                    "workspace": "main",
+                    "workspace_path": "/workspace",
+                    "app": {
+                      "template": "jupyterlab",
+                      "version": 1,
+                      "port": 8888,
+                      "ready": "/api",
+                      "open": "/lab",
+                      "idle_after": "2h",
+                      "background": [
+                        "/lab/api/workspaces"
+                      ]
+                    }
+                  },
+                  "state": "running",
+                  "node": "lab-2",
+                  "attempt": 1,
+                  "app": {
+                    "ready": true,
+                    "ready_at": "2026-03-02T09:31:20Z"
+                  },
+                  "created_at": "2026-03-02T09:31:11Z",
+                  "assigned_at": "2026-03-02T09:31:11Z",
+                  "started_at": "2026-03-02T09:31:16Z"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                },
+                "example": {
+                  "id": "p4d5w6n2r7",
+                  "project": "default",
+                  "user": "ann",
+                  "spec": {
+                    "name": "JupyterLab",
+                    "image": "quay.io/jupyter/base-notebook:lab-4.7.0",
+                    "cpus": 2,
+                    "memory": "4GiB",
+                    "disk": "5GiB",
+                    "on_node_loss": "wait",
+                    "outputs": "/outputs",
+                    "workspace": "main",
+                    "workspace_path": "/workspace",
+                    "app": {
+                      "template": "jupyterlab",
+                      "version": 1,
+                      "port": 8888,
+                      "ready": "/api",
+                      "open": "/lab",
+                      "idle_after": "2h",
+                      "background": [
+                        "/lab/api/workspaces"
+                      ]
+                    }
+                  },
+                  "state": "running",
+                  "node": "lab-2",
+                  "attempt": 1,
+                  "app": {
+                    "ready": true,
+                    "ready_at": "2026-03-02T09:31:20Z"
+                  },
+                  "created_at": "2026-03-02T09:31:11Z",
+                  "assigned_at": "2026-03-02T09:31:11Z",
+                  "started_at": "2026-03-02T09:31:16Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong. `field` says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "You have no project by this name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The project has 1000 runs waiting already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "This server has no address to open apps at",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs": {
+      "get": {
+        "operationId": "listRuns",
+        "tags": [
+          "Runs"
+        ],
+        "summary": "List runs",
+        "description": "The newest first, at most 100 at a time.",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "description": "Only those in this project.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only those that wait (`queued`), have a machine (`active`), either of those (`unfinished`), or have ended (`finished`).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "active",
+                "unfinished",
+                "finished"
+              ]
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "description": "Only your own. This matters for administrators, who see all.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          },
+          {
+            "name": "apps",
+            "in": "query",
+            "description": "Only apps.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Only those submitted before the run with this ID. With the ID of the last one in a list, it gets the next 100.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Run"
+                  }
+                },
+                "example": [
+                  {
+                    "id": "k3v7q2m5x4",
+                    "project": "default",
+                    "user": "ann",
+                    "spec": {
+                      "name": "train",
+                      "image": "docker.io/library/python:3.12-slim-bookworm",
+                      "command": [
+                        "python",
+                        "/workspace/train.py"
+                      ],
+                      "env": {
+                        "EPOCHS": "20"
+                      },
+                      "cpus": 4,
+                      "memory": "16GiB",
+                      "disk": "5GiB",
+                      "gpus": 1,
+                      "time_limit": "8h",
+                      "on_node_loss": "wait",
+                      "outputs": "/outputs",
+                      "workspace": "main",
+                      "workspace_path": "/workspace"
+                    },
+                    "state": "running",
+                    "node": "lab-1",
+                    "attempt": 1,
+                    "gpus": [
+                      {
+                        "id": "GPU-0b6f3c52-8f0e-4b7a-9d53-2f6a1c7e9a10",
+                        "model": "NVIDIA RTX A6000",
+                        "memory": "48GiB"
+                      }
+                    ],
+                    "gpu_use": {
+                      "percent": 94,
+                      "average": 91,
+                      "memory": "31GiB",
+                      "most_memory": "33GiB"
+                    },
+                    "use": {
+                      "cpus": 3.6,
+                      "memory": "9GiB"
+                    },
+                    "created_at": "2026-03-02T09:15:02Z",
+                    "assigned_at": "2026-03-02T09:15:02Z",
+                    "started_at": "2026-03-02T09:15:09Z"
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "The state is not one of those",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          }
+        }
+      }
+    },
+    "/runs/{id}": {
+      "get": {
+        "operationId": "getRun",
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Show a run",
+        "description": "If it is queued, this also says for each machine why it is not there.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the run.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "k3v7q2m5x4"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                },
+                "example": {
+                  "id": "k3v7q2m5x4",
+                  "project": "default",
+                  "user": "ann",
+                  "spec": {
+                    "name": "train",
+                    "image": "docker.io/library/python:3.12-slim-bookworm",
+                    "command": [
+                      "python",
+                      "/workspace/train.py"
+                    ],
+                    "env": {
+                      "EPOCHS": "20"
+                    },
+                    "cpus": 4,
+                    "memory": "16GiB",
+                    "disk": "5GiB",
+                    "gpus": 1,
+                    "time_limit": "8h",
+                    "on_node_loss": "wait",
+                    "outputs": "/outputs",
+                    "workspace": "main",
+                    "workspace_path": "/workspace"
+                  },
+                  "state": "running",
+                  "node": "lab-1",
+                  "attempt": 1,
+                  "gpus": [
+                    {
+                      "id": "GPU-0b6f3c52-8f0e-4b7a-9d53-2f6a1c7e9a10",
+                      "model": "NVIDIA RTX A6000",
+                      "memory": "48GiB"
+                    }
+                  ],
+                  "gpu_use": {
+                    "percent": 94,
+                    "average": 91,
+                    "memory": "31GiB",
+                    "most_memory": "33GiB"
+                  },
+                  "use": {
+                    "cpus": 3.6,
+                    "memory": "9GiB"
+                  },
+                  "created_at": "2026-03-02T09:15:02Z",
+                  "assigned_at": "2026-03-02T09:15:02Z",
+                  "started_at": "2026-03-02T09:15:09Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "There is no such run, or it is not yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{id}/logs": {
+      "get": {
+        "operationId": "readLog",
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Read the output of a run",
+        "description": "What its program has printed, both normal output and errors. If a run had to start again, the output of earlier attempts comes first.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the run.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "k3v7q2m5x4"
+          },
+          {
+            "name": "follow",
+            "in": "query",
+            "description": "Go on until the run has ended. The answer then ends only when the output is complete. If it breaks off, ask again: it begins at the start, and what you already have has not changed.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "epoch 1 loss 0.412\nepoch 2 loss 0.287\n"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "There is no such run, or it is not yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The output was deleted because of its age",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{id}/stop": {
+      "post": {
+        "operationId": "stopRun",
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Stop a run",
+        "description": "Its program is asked to end, and is killed if it does not. The answer does not wait for that. Stopping a run that has ended changes nothing.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the run.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "k3v7q2m5x4"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                },
+                "example": {
+                  "id": "k3v7q2m5x4",
+                  "project": "default",
+                  "user": "ann",
+                  "spec": {
+                    "name": "train",
+                    "image": "docker.io/library/python:3.12-slim-bookworm",
+                    "command": [
+                      "python",
+                      "/workspace/train.py"
+                    ],
+                    "env": {
+                      "EPOCHS": "20"
+                    },
+                    "cpus": 4,
+                    "memory": "16GiB",
+                    "disk": "5GiB",
+                    "gpus": 1,
+                    "time_limit": "8h",
+                    "on_node_loss": "wait",
+                    "outputs": "/outputs",
+                    "workspace": "main",
+                    "workspace_path": "/workspace"
+                  },
+                  "state": "stopping",
+                  "node": "lab-1",
+                  "attempt": 1,
+                  "gpus": [
+                    {
+                      "id": "GPU-0b6f3c52-8f0e-4b7a-9d53-2f6a1c7e9a10",
+                      "model": "NVIDIA RTX A6000",
+                      "memory": "48GiB"
+                    }
+                  ],
+                  "gpu_use": {
+                    "percent": 94,
+                    "average": 91,
+                    "memory": "31GiB",
+                    "most_memory": "33GiB"
+                  },
+                  "use": {
+                    "cpus": 3.6,
+                    "memory": "9GiB"
+                  },
+                  "created_at": "2026-03-02T09:15:02Z",
+                  "assigned_at": "2026-03-02T09:15:02Z",
+                  "started_at": "2026-03-02T09:15:09Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "There is no such run, or it is not yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It is locked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{id}/lock": {
+      "post": {
+        "operationId": "lockRun",
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Lock a run",
+        "description": "Nobody can stop it by mistake until it is unlocked, and an app is not stopped because nobody uses it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the run.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "k3v7q2m5x4"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                },
+                "example": {
+                  "id": "k3v7q2m5x4",
+                  "project": "default",
+                  "user": "ann",
+                  "spec": {
+                    "name": "train",
+                    "image": "docker.io/library/python:3.12-slim-bookworm",
+                    "command": [
+                      "python",
+                      "/workspace/train.py"
+                    ],
+                    "env": {
+                      "EPOCHS": "20"
+                    },
+                    "cpus": 4,
+                    "memory": "16GiB",
+                    "disk": "5GiB",
+                    "gpus": 1,
+                    "time_limit": "8h",
+                    "on_node_loss": "wait",
+                    "outputs": "/outputs",
+                    "workspace": "main",
+                    "workspace_path": "/workspace"
+                  },
+                  "state": "running",
+                  "node": "lab-1",
+                  "attempt": 1,
+                  "gpus": [
+                    {
+                      "id": "GPU-0b6f3c52-8f0e-4b7a-9d53-2f6a1c7e9a10",
+                      "model": "NVIDIA RTX A6000",
+                      "memory": "48GiB"
+                    }
+                  ],
+                  "gpu_use": {
+                    "percent": 94,
+                    "average": 91,
+                    "memory": "31GiB",
+                    "most_memory": "33GiB"
+                  },
+                  "use": {
+                    "cpus": 3.6,
+                    "memory": "9GiB"
+                  },
+                  "locked_by": "ann",
+                  "created_at": "2026-03-02T09:15:02Z",
+                  "assigned_at": "2026-03-02T09:15:02Z",
+                  "started_at": "2026-03-02T09:15:09Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "There is no such run, or it is not yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It has ended, or is stopping",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{id}/unlock": {
+      "post": {
+        "operationId": "unlockRun",
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Unlock a run",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the run.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "k3v7q2m5x4"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                },
+                "example": {
+                  "id": "k3v7q2m5x4",
+                  "project": "default",
+                  "user": "ann",
+                  "spec": {
+                    "name": "train",
+                    "image": "docker.io/library/python:3.12-slim-bookworm",
+                    "command": [
+                      "python",
+                      "/workspace/train.py"
+                    ],
+                    "env": {
+                      "EPOCHS": "20"
+                    },
+                    "cpus": 4,
+                    "memory": "16GiB",
+                    "disk": "5GiB",
+                    "gpus": 1,
+                    "time_limit": "8h",
+                    "on_node_loss": "wait",
+                    "outputs": "/outputs",
+                    "workspace": "main",
+                    "workspace_path": "/workspace"
+                  },
+                  "state": "running",
+                  "node": "lab-1",
+                  "attempt": 1,
+                  "gpus": [
+                    {
+                      "id": "GPU-0b6f3c52-8f0e-4b7a-9d53-2f6a1c7e9a10",
+                      "model": "NVIDIA RTX A6000",
+                      "memory": "48GiB"
+                    }
+                  ],
+                  "gpu_use": {
+                    "percent": 94,
+                    "average": 91,
+                    "memory": "31GiB",
+                    "most_memory": "33GiB"
+                  },
+                  "use": {
+                    "cpus": 3.6,
+                    "memory": "9GiB"
+                  },
+                  "created_at": "2026-03-02T09:15:02Z",
+                  "assigned_at": "2026-03-02T09:15:02Z",
+                  "started_at": "2026-03-02T09:15:09Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "There is no such run, or it is not yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It has ended, or is stopping",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{id}/extend": {
+      "post": {
+        "operationId": "extendRun",
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Keep an app going",
+        "description": "Counts as using the app, so that it gets its full idle time again.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the run.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "k3v7q2m5x4"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                },
+                "example": {
+                  "id": "p4d5w6n2r7",
+                  "project": "default",
+                  "user": "ann",
+                  "spec": {
+                    "name": "JupyterLab",
+                    "image": "quay.io/jupyter/base-notebook:lab-4.7.0",
+                    "cpus": 2,
+                    "memory": "4GiB",
+                    "disk": "5GiB",
+                    "on_node_loss": "wait",
+                    "outputs": "/outputs",
+                    "workspace": "main",
+                    "workspace_path": "/workspace",
+                    "app": {
+                      "template": "jupyterlab",
+                      "version": 1,
+                      "port": 8888,
+                      "ready": "/api",
+                      "open": "/lab",
+                      "idle_after": "2h",
+                      "background": [
+                        "/lab/api/workspaces"
+                      ]
+                    }
+                  },
+                  "state": "running",
+                  "node": "lab-2",
+                  "attempt": 1,
+                  "app": {
+                    "ready": true,
+                    "ready_at": "2026-03-02T09:31:20Z"
+                  },
+                  "created_at": "2026-03-02T09:31:11Z",
+                  "assigned_at": "2026-03-02T09:31:11Z",
+                  "started_at": "2026-03-02T09:31:16Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "There is no such run, or it is not yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It is not an app that is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{id}/outputs": {
+      "get": {
+        "operationId": "listOutputs",
+        "tags": [
+          "Output files"
+        ],
+        "summary": "List the files of a run",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the run.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "k3v7q2m5x4"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputList"
+                },
+                "example": {
+                  "files": [
+                    {
+                      "path": "model/weights.bin",
+                      "size": 100597760,
+                      "modified": "2026-03-02T11:42:31Z"
+                    },
+                    {
+                      "path": "scores.csv",
+                      "size": 65536,
+                      "modified": "2026-03-02T11:42:35Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "There is no such run, it is not yours, or it left no files",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The files are not ready yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The files were deleted because of their age",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{id}/outputs.tar": {
+      "get": {
+        "operationId": "downloadOutputs",
+        "tags": [
+          "Output files"
+        ],
+        "summary": "Download all files of a run",
+        "description": "As one tar archive. Parts of it can be asked for with a `Range` header, for example to go on with a download that broke off.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the run.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "k3v7q2m5x4"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The part that was asked for",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "There is no such run, it is not yours, or it left no files",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The files are not ready yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The files were deleted because of their age",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{id}/outputs/{path}": {
+      "get": {
+        "operationId": "downloadOutput",
+        "tags": [
+          "Output files"
+        ],
+        "summary": "Download one file",
+        "description": "A `Range` header works here too.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the run.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "k3v7q2m5x4"
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "description": "The path of the file, as in the list. A slash in it may be written as it is or as %2F.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "model/weights.bin"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The part that was asked for",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "There is no such run, it is not yours, or it has no such file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The files are not ready yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The files were deleted because of their age",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/templates": {
+      "get": {
+        "operationId": "listTemplates",
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "List the catalog",
+        "description": "The latest version of each app.",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Template"
+                  }
+                },
+                "example": [
+                  {
+                    "name": "files",
+                    "version": 1,
+                    "title": "File list",
+                    "description": "Shows the files in a workspace, to look at or download.",
+                    "image": "docker.io/library/python:3.12-slim-bookworm",
+                    "command": [
+                      "python",
+                      "-m",
+                      "http.server",
+                      "8000",
+                      "--bind",
+                      "127.0.0.1",
+                      "--directory",
+                      "/workspace"
+                    ],
+                    "cpus": 0.5,
+                    "memory": "256MiB",
+                    "disk": "5GiB",
+                    "port": 8000,
+                    "ready": "/",
+                    "open": "/",
+                    "workspace": "/workspace",
+                    "idle_after": "1h",
+                    "created_by": "root",
+                    "created_at": "2026-03-02T08:02:44Z"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          }
+        }
+      }
+    },
+    "/templates/{name}": {
+      "get": {
+        "operationId": "listTemplateVersions",
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Show all versions of an app",
+        "description": "The latest first. Apps that were removed from the catalog are still here.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The name of the app in the catalog.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "files"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Template"
+                  }
+                },
+                "example": [
+                  {
+                    "name": "files",
+                    "version": 1,
+                    "title": "File list",
+                    "description": "Shows the files in a workspace, to look at or download.",
+                    "image": "docker.io/library/python:3.12-slim-bookworm",
+                    "command": [
+                      "python",
+                      "-m",
+                      "http.server",
+                      "8000",
+                      "--bind",
+                      "127.0.0.1",
+                      "--directory",
+                      "/workspace"
+                    ],
+                    "cpus": 0.5,
+                    "memory": "256MiB",
+                    "disk": "5GiB",
+                    "port": 8000,
+                    "ready": "/",
+                    "open": "/",
+                    "workspace": "/workspace",
+                    "idle_after": "1h",
+                    "created_by": "root",
+                    "created_at": "2026-03-02T08:02:44Z"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "There never was such an app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveTemplate",
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Add or change an app",
+        "description": "Only for administrators. Makes a new version, unless nothing has changed. A name consists of 1 to 63 lowercase letters, digits, or . _ @ -, and begins with a letter or digit.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The name of the app in the catalog.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "files"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTemplate"
+              },
+              "example": {
+                "name": "files",
+                "title": "File list",
+                "description": "Shows the files in a workspace, to look at or download.",
+                "image": "docker.io/library/python:3.12-slim-bookworm",
+                "command": [
+                  "python",
+                  "-m",
+                  "http.server",
+                  "8000",
+                  "--bind",
+                  "127.0.0.1",
+                  "--directory",
+                  "/workspace"
+                ],
+                "cpus": 0.5,
+                "memory": "256MiB",
+                "port": 8000,
+                "workspace": "/workspace",
+                "idle_after": "1h"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                },
+                "example": {
+                  "name": "files",
+                  "version": 1,
+                  "title": "File list",
+                  "description": "Shows the files in a workspace, to look at or download.",
+                  "image": "docker.io/library/python:3.12-slim-bookworm",
+                  "command": [
+                    "python",
+                    "-m",
+                    "http.server",
+                    "8000",
+                    "--bind",
+                    "127.0.0.1",
+                    "--directory",
+                    "/workspace"
+                  ],
+                  "cpus": 0.5,
+                  "memory": "256MiB",
+                  "disk": "5GiB",
+                  "port": 8000,
+                  "ready": "/",
+                  "open": "/",
+                  "workspace": "/workspace",
+                  "idle_after": "1h",
+                  "created_by": "root",
+                  "created_at": "2026-03-02T08:02:44Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong. `field` says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "retireTemplate",
+        "tags": [
+          "Catalog"
+        ],
+        "summary": "Remove an app",
+        "description": "Only for administrators. Nobody can launch it any more. Those that are running go on.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The name of the app in the catalog.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "files"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "404": {
+            "description": "There is no such app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces": {
+      "get": {
+        "operationId": "listWorkspaces",
+        "tags": [
+          "Workspaces"
+        ],
+        "summary": "List workspaces",
+        "description": "Your own, then the shared storage that machines have.",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Workspace"
+                  }
+                },
+                "example": [
+                  {
+                    "name": "main",
+                    "nodes": [
+                      "lab-1"
+                    ],
+                    "runs": [
+                      "k3v7q2m5x4"
+                    ],
+                    "size": "12GiB",
+                    "created_at": "2026-03-02T08:47:30Z",
+                    "last_used_at": "2026-03-02T09:15:02Z"
+                  },
+                  {
+                    "name": "shared/lab",
+                    "shared": true,
+                    "nodes": [
+                      "lab-1",
+                      "lab-2"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addWorkspace",
+        "tags": [
+          "Workspaces"
+        ],
+        "summary": "Make a workspace",
+        "description": "The first run that uses it decides on which machine it lives. The workspace \"main\" is made by itself.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewWorkspace"
+              },
+              "example": {
+                "name": "thesis"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                },
+                "example": {
+                  "name": "thesis",
+                  "nodes": []
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong. `field` says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "409": {
+            "description": "You have one by this name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{name}": {
+      "delete": {
+        "operationId": "deleteWorkspace",
+        "tags": [
+          "Workspaces"
+        ],
+        "summary": "Delete a workspace",
+        "description": "Its files are deleted for good.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The name of the workspace.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "main"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "You have none by this name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run still uses it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pool": {
+      "get": {
+        "operationId": "getPool",
+        "tags": [
+          "The pool"
+        ],
+        "summary": "Show what is free",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pool"
+                },
+                "example": {
+                  "nodes": 3,
+                  "ready": 2,
+                  "offered": {
+                    "cpus": 48,
+                    "memory": "192GiB",
+                    "disk": "800GiB",
+                    "gpus": 2
+                  },
+                  "reserved": {
+                    "cpus": 6,
+                    "memory": "20GiB",
+                    "disk": "22GiB",
+                    "gpus": 1
+                  },
+                  "free": {
+                    "cpus": 42,
+                    "memory": "172GiB",
+                    "disk": "778GiB",
+                    "gpus": 1
+                  },
+                  "largest": {
+                    "cpus": 28,
+                    "memory": "112GiB",
+                    "disk": "583GiB",
+                    "gpus": 1
+                  },
+                  "largest_node": "lab-1",
+                  "queued": 0
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          }
+        }
+      }
+    },
+    "/nodes": {
+      "get": {
+        "operationId": "listNodes",
+        "tags": [
+          "The pool"
+        ],
+        "summary": "List machines",
+        "description": "With what each run there holds and uses.",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Node"
+                  }
+                },
+                "example": [
+                  {
+                    "id": "n4x7c2v3b5",
+                    "name": "lab-1",
+                    "state": "ready",
+                    "draining": false,
+                    "info": {
+                      "cpus": 64,
+                      "memory": "256GiB",
+                      "os": "linux",
+                      "arch": "amd64",
+                      "runtime": "Ubuntu 24.04.3 LTS / 28.3.2",
+                      "agent": "0.4.0",
+                      "offer": {
+                        "cpus": 32,
+                        "memory": "128GiB",
+                        "disk": "600GiB",
+                        "gpus": 2,
+                        "shares": [
+                          "lab"
+                        ]
+                      },
+                      "gpus": [
+                        {
+                          "id": "GPU-0b6f3c52-8f0e-4b7a-9d53-2f6a1c7e9a10",
+                          "model": "NVIDIA RTX A6000",
+                          "memory": "48GiB",
+                          "in_use": true
+                        },
+                        {
+                          "id": "GPU-7d21e9b4-35c6-4e1f-8a92-c4b05d6f3e21",
+                          "model": "NVIDIA RTX A6000",
+                          "memory": "48GiB"
+                        }
+                      ],
+                      "level": 1
+                    },
+                    "reserved": {
+                      "cpus": 4,
+                      "memory": "16GiB",
+                      "disk": "17GiB",
+                      "gpus": 1
+                    },
+                    "holds": [
+                      {
+                        "run": "k3v7q2m5x4",
+                        "name": "train",
+                        "user": "ann",
+                        "mine": true,
+                        "state": "running",
+                        "cpus": 4,
+                        "memory": "16GiB",
+                        "disk": "5GiB",
+                        "gpus": 1,
+                        "devices": [
+                          "GPU-0b6f3c52-8f0e-4b7a-9d53-2f6a1c7e9a10"
+                        ],
+                        "use": {
+                          "cpus": 3.6,
+                          "memory": "9GiB"
+                        },
+                        "gpu_percent": 94
+                      }
+                    ],
+                    "active_runs": 1,
+                    "workspaces": 1,
+                    "workspace_disk": "12GiB",
+                    "last_seen_at": "2026-03-02T10:20:00Z"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          }
+        }
+      }
+    },
+    "/load": {
+      "get": {
+        "operationId": "getLoad",
+        "tags": [
+          "The pool"
+        ],
+        "summary": "Show the load",
+        "description": "What was reserved and what was really used, now and over the last 24 hours.",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoadHistory"
+                },
+                "example": {
+                  "now": {
+                    "at": "2026-03-02T10:20:00Z",
+                    "offered": {
+                      "cpus": 48,
+                      "memory": "192GiB",
+                      "gpus": 2
+                    },
+                    "reserved": {
+                      "cpus": 6,
+                      "memory": "20GiB",
+                      "gpus": 1
+                    },
+                    "used": {
+                      "cpus": 3.8,
+                      "memory": "9728MiB",
+                      "gpus": 0.94
+                    }
+                  },
+                  "every": "10m",
+                  "points": [
+                    {
+                      "at": "2026-03-02T09:50:00Z",
+                      "offered": {
+                        "cpus": 48,
+                        "memory": "192GiB",
+                        "gpus": 2
+                      },
+                      "reserved": {
+                        "cpus": 6,
+                        "memory": "20GiB",
+                        "gpus": 1
+                      },
+                      "used": {
+                        "cpus": 3.7,
+                        "memory": "9GiB",
+                        "gpus": 0.91
+                      }
+                    },
+                    {
+                      "at": "2026-03-02T10:00:00Z",
+                      "offered": {
+                        "cpus": 48,
+                        "memory": "192GiB",
+                        "gpus": 2
+                      },
+                      "reserved": {
+                        "cpus": 6,
+                        "memory": "20GiB",
+                        "gpus": 1
+                      },
+                      "used": {
+                        "cpus": 3.8,
+                        "memory": "9GiB",
+                        "gpus": 0.93
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          }
+        }
+      }
+    },
+    "/events": {
+      "get": {
+        "operationId": "listEvents",
+        "tags": [
+          "The pool"
+        ],
+        "summary": "List what happened",
+        "description": "The last 20 things that happened to machines and to your runs in the last 24 hours, the newest first.",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Event"
+                  }
+                },
+                "example": [
+                  {
+                    "at": "2026-03-02T09:15:09Z",
+                    "what": "started",
+                    "node": "lab-1",
+                    "run": "k3v7q2m5x4",
+                    "name": "train",
+                    "user": "ann"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          }
+        }
+      }
+    },
+    "/join-tokens": {
+      "post": {
+        "operationId": "addJoinToken",
+        "tags": [
+          "The pool"
+        ],
+        "summary": "Let a machine join",
+        "description": "Only for administrators. Makes a token that lets one machine join within an hour.",
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinToken"
+                },
+                "example": {
+                  "token": "cfj_EXAMPLE",
+                  "expires_at": "2026-03-02T11:20:00Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          }
+        }
+      }
+    },
+    "/nodes/{node}/drain": {
+      "post": {
+        "operationId": "drainNode",
+        "tags": [
+          "The pool"
+        ],
+        "summary": "Empty a machine",
+        "description": "Only for administrators. It takes no new work. What runs there goes on.",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "description": "The name of the machine, or its ID.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "lab-1"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "404": {
+            "description": "There is no such machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes/{node}/resume": {
+      "post": {
+        "operationId": "resumeNode",
+        "tags": [
+          "The pool"
+        ],
+        "summary": "Use a machine again",
+        "description": "Only for administrators.",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "description": "The name of the machine, or its ID.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "lab-1"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "404": {
+            "description": "There is no such machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes/{node}": {
+      "delete": {
+        "operationId": "removeNode",
+        "tags": [
+          "The pool"
+        ],
+        "summary": "Remove a machine",
+        "description": "Only for administrators.",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "description": "The name of the machine, or its ID.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "lab-1"
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "description": "Remove it even if it has unfinished runs or workspaces. Those are given up. Runs that allow it start again elsewhere.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "404": {
+            "description": "There is no such machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It still has unfinished runs or workspaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/whoami": {
+      "get": {
+        "operationId": "whoAmI",
+        "tags": [
+          "Your account"
+        ],
+        "summary": "See who you are",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                },
+                "example": {
+                  "name": "ann",
+                  "role": "member",
+                  "password": true,
+                  "projects": [
+                    "default",
+                    "imaging"
+                  ],
+                  "created_at": "2026-03-02T08:40:12Z",
+                  "choose_password": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          }
+        }
+      }
+    },
+    "/sign-in": {
+      "post": {
+        "operationId": "signIn",
+        "tags": [
+          "Your account"
+        ],
+        "summary": "Sign in",
+        "description": "With `token_name`, this makes a token for the API. That is how a program gets its first one from a name and a password. Without it, the answer sets a cookie for a browser.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignIn"
+              },
+              "example": {
+                "user": "ann",
+                "password": "correct horse battery",
+                "token_name": "nightly report"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "There was no `token_name`. The cookie works for 7 days",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                },
+                "example": {
+                  "name": "ann",
+                  "role": "member",
+                  "password": true,
+                  "projects": [
+                    "default",
+                    "imaging"
+                  ],
+                  "created_at": "2026-03-02T08:40:12Z",
+                  "choose_password": false
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Token"
+                },
+                "example": {
+                  "id": "m2x4k5c7w3",
+                  "name": "nightly report",
+                  "token": "cfab_EXAMPLE",
+                  "created_at": "2026-03-02T08:50:00Z",
+                  "expires_at": "2026-05-31T08:50:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong. `field` says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The name, the password or the code is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts have failed. Try again in 15 minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getSignInOptions",
+        "tags": [
+          "Your account"
+        ],
+        "summary": "Show how people can sign in",
+        "description": "The name of the sign-in provider, if the server has one.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInOptions"
+                },
+                "example": {
+                  "provider": "Example University"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/tokens": {
+      "get": {
+        "operationId": "listTokens",
+        "tags": [
+          "Your account"
+        ],
+        "summary": "List your tokens",
+        "description": "Without the tokens themselves, which cannot be shown again.",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Token"
+                  }
+                },
+                "example": [
+                  {
+                    "id": "m2x4k5c7w3",
+                    "name": "nightly report",
+                    "created_at": "2026-03-02T08:50:00Z",
+                    "expires_at": "2026-05-31T08:50:00Z",
+                    "last_used_at": "2026-03-02T10:00:01Z"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addToken",
+        "tags": [
+          "Your account"
+        ],
+        "summary": "Make a token",
+        "description": "It works for 90 days, also after you change your password.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewToken"
+              },
+              "example": {
+                "name": "nightly report"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Token"
+                },
+                "example": {
+                  "id": "m2x4k5c7w3",
+                  "name": "nightly report",
+                  "token": "cfab_EXAMPLE",
+                  "created_at": "2026-03-02T08:50:00Z",
+                  "expires_at": "2026-05-31T08:50:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong. `field` says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          }
+        }
+      }
+    },
+    "/me/tokens/{id}": {
+      "delete": {
+        "operationId": "revokeToken",
+        "tags": [
+          "Your account"
+        ],
+        "summary": "Revoke a token",
+        "description": "It stops working at once.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the token, not the token itself.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "m2x4k5c7w3"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "You have no such token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/password": {
+      "post": {
+        "operationId": "changePassword",
+        "tags": [
+          "Your account"
+        ],
+        "summary": "Change your password",
+        "description": "This ends your sessions in other browsers, but not your tokens.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              },
+              "example": {
+                "current": "correct horse battery",
+                "new": "staple gun and tape"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Something in the request is wrong. `field` says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "429": {
+            "description": "Too many attempts have failed. Try again in 15 minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/code": {
+      "post": {
+        "operationId": "addSignInCode",
+        "tags": [
+          "Your account"
+        ],
+        "summary": "Make a link for your own browser",
+        "description": "The code works once, within 5 minutes. The link is `https://SERVER/#code=CODE`.",
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCode"
+                },
+                "example": {
+                  "user": "ann",
+                  "code": "EXAMPLE",
+                  "expires_at": "2026-03-05T08:40:12Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "operationId": "listUsers",
+        "tags": [
+          "People and projects"
+        ],
+        "summary": "List people",
+        "description": "Only for administrators.",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/User"
+                  }
+                },
+                "example": [
+                  {
+                    "name": "ann",
+                    "role": "member",
+                    "password": true,
+                    "projects": [
+                      "default",
+                      "imaging"
+                    ],
+                    "created_at": "2026-03-02T08:40:12Z"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addUser",
+        "tags": [
+          "People and projects"
+        ],
+        "summary": "Add a person",
+        "description": "Only for administrators. The answer has a code for a link that works once, within three days, and lets them choose a password: `https://SERVER/#code=CODE`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewUser"
+              },
+              "example": {
+                "name": "ann",
+                "role": "member",
+                "projects": [
+                  "default"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCode"
+                },
+                "example": {
+                  "user": "ann",
+                  "code": "EXAMPLE",
+                  "expires_at": "2026-03-05T08:40:12Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong. `field` says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "409": {
+            "description": "The name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{name}": {
+      "patch": {
+        "operationId": "changeUser",
+        "tags": [
+          "People and projects"
+        ],
+        "summary": "Change a person",
+        "description": "Only for administrators. Locking someone out also revokes their tokens. They keep their files, and their runs go on. You cannot change your own role or lock yourself out.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The name of the person.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ann"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserChange"
+              },
+              "example": {
+                "disabled": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                },
+                "example": {
+                  "name": "ann",
+                  "role": "member",
+                  "disabled": true,
+                  "password": true,
+                  "projects": [
+                    "default",
+                    "imaging"
+                  ],
+                  "created_at": "2026-03-02T08:40:12Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong. `field` says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "404": {
+            "description": "There is nobody by this name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{name}/code": {
+      "post": {
+        "operationId": "addUserCode",
+        "tags": [
+          "People and projects"
+        ],
+        "summary": "Make a new link for a person",
+        "description": "Only for administrators. For someone who has forgotten their password, or missed the first link.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The name of the person.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ann"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCode"
+                },
+                "example": {
+                  "user": "ann",
+                  "code": "EXAMPLE",
+                  "expires_at": "2026-03-05T08:40:12Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "404": {
+            "description": "There is nobody by this name, or they are locked out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects": {
+      "get": {
+        "operationId": "listProjects",
+        "tags": [
+          "People and projects"
+        ],
+        "summary": "List projects",
+        "description": "Those you are in. Administrators see all.",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Project"
+                  }
+                },
+                "example": [
+                  {
+                    "name": "imaging",
+                    "quota": {
+                      "cpus": 32,
+                      "memory": "128GiB",
+                      "gpus": 1,
+                      "runs": 0
+                    },
+                    "used": {
+                      "cpus": 8,
+                      "memory": "32GiB",
+                      "gpus": 0,
+                      "runs": 2
+                    },
+                    "queued": 1,
+                    "members": [
+                      "ann",
+                      "ben"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addProject",
+        "tags": [
+          "People and projects"
+        ],
+        "summary": "Add a project",
+        "description": "Only for administrators.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewProject"
+              },
+              "example": {
+                "name": "imaging",
+                "quota": {
+                  "cpus": 32,
+                  "memory": "128GiB",
+                  "gpus": 1,
+                  "runs": 0
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                },
+                "example": {
+                  "name": "imaging",
+                  "quota": {
+                    "cpus": 32,
+                    "memory": "128GiB",
+                    "gpus": 1,
+                    "runs": 0
+                  },
+                  "used": {
+                    "cpus": 0,
+                    "memory": "0",
+                    "gpus": 0,
+                    "runs": 0
+                  },
+                  "queued": 0,
+                  "members": []
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong. `field` says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "409": {
+            "description": "The name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/quota": {
+      "put": {
+        "operationId": "setQuota",
+        "tags": [
+          "People and projects"
+        ],
+        "summary": "Limit a project",
+        "description": "Only for administrators. This replaces all four limits. What already runs goes on.",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "description": "The name of the project.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "default"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quota"
+              },
+              "example": {
+                "cpus": 32,
+                "memory": "128GiB",
+                "gpus": 1,
+                "runs": 0
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Something in the request is wrong. `field` says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "404": {
+            "description": "There is no such project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/members/{user}": {
+      "put": {
+        "operationId": "addMember",
+        "tags": [
+          "People and projects"
+        ],
+        "summary": "Put a person in a project",
+        "description": "Only for administrators.",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "description": "The name of the project.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "default"
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "description": "The name of the person.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ann"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "404": {
+            "description": "There is no such project or person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeMember",
+        "tags": [
+          "People and projects"
+        ],
+        "summary": "Take a person out of a project",
+        "description": "Only for administrators. Their runs there go on.",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "description": "The name of the project.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "default"
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "description": "The name of the person.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ann"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "404": {
+            "description": "There is no such project or person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server": {
+      "get": {
+        "operationId": "getServer",
+        "tags": [
+          "The server"
+        ],
+        "summary": "Show the server",
+        "description": "Its version, and what is needed to set up the command line.",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerInfo"
+                },
+                "example": {
+                  "version": "0.4.0",
+                  "fingerprint": "3f8a51c73f8a51c73f8a51c73f8a51c73f8a51c73f8a51c73f8a51c73f8a51c7",
+                  "install": "curl -fsSL https://github.com/robert-mcdermott/compufab/releases/download/v0.4.0/install.sh | sudo sh"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "operationId": "getDocument",
+        "tags": [
+          "The server"
+        ],
+        "summary": "Get the OpenAPI document",
+        "description": "It describes the API of exactly this server.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storage": {
+      "get": {
+        "operationId": "getStorage",
+        "tags": [
+          "The server"
+        ],
+        "summary": "Show what is kept",
+        "description": "Only for administrators. How much room logs and outputs take on the server, and how long they are kept.",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Storage"
+                },
+                "example": {
+                  "keep": {
+                    "log_days": 365,
+                    "output_days": 90
+                  },
+                  "logs": "310MiB",
+                  "outputs": "48GiB",
+                  "free": "412GiB"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          }
+        }
+      }
+    },
+    "/storage/keep": {
+      "put": {
+        "operationId": "setKeep",
+        "tags": [
+          "The server"
+        ],
+        "summary": "Change how long things are kept",
+        "description": "Only for administrators.",
+        "parameters": [
+          {
+            "name": "force",
+            "in": "query",
+            "description": "Do it even if something is deleted right away.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Keep"
+              },
+              "example": {
+                "log_days": 365,
+                "output_days": 90
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Something in the request is wrong. `field` says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "409": {
+            "description": "This would delete something right away. The answer says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics/token": {
+      "post": {
+        "operationId": "addMetricsToken",
+        "tags": [
+          "The server"
+        ],
+        "summary": "Make a token for monitoring",
+        "description": "Only for administrators. It can only read the numbers at `/metrics`, which is not below `/api/v1`. It replaces the last one.",
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsToken"
+                },
+                "example": {
+                  "token": "cfab_metrics_EXAMPLE",
+                  "ca": "-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----\n",
+                  "server_name": "cfab-server.internal"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          }
+        }
+      }
+    },
+    "/audit": {
+      "get": {
+        "operationId": "listAudit",
+        "tags": [
+          "The server"
+        ],
+        "summary": "Read the audit log",
+        "description": "Only for administrators. Who did what, the newest first, at most 100 entries at a time.",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Only entries with a lower number. With that of the last one in a list, it gets the next 100.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditEntry"
+                  }
+                },
+                "example": [
+                  {
+                    "seq": 1204,
+                    "at": "2026-03-02T09:15:02Z",
+                    "user": "ann",
+                    "action": "run.submit",
+                    "target": "k3v7q2m5x4",
+                    "detail": "docker.io/library/python:3.12-slim-bookworm in project default",
+                    "from": "192.0.2.17"
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "This is not a number",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "token": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A token from the portal, or from POST /sign-in."
+      }
+    },
+    "responses": {
+      "SignInFirst": {
+        "description": "The token is missing, wrong or expired",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "AdministratorsOnly": {
+        "description": "Only an administrator can do this",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "NewRun": {
+        "type": "object",
+        "description": "A job to run, and what it needs.",
+        "required": [
+          "image"
+        ],
+        "properties": {
+          "image": {
+            "type": "string",
+            "description": "The container image to use, such as docker.io/library/python:3.12-slim-bookworm."
+          },
+          "name": {
+            "type": "string",
+            "description": "What to call it, in at most 100 characters. Several runs can have the same name."
+          },
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The command and each of its arguments. Without it, the image runs its own."
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Variables for the program, by name."
+          },
+          "cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "How many CPU cores to reserve. Parts such as 0.5 are fine. Without it, 1."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory to reserve. A run that needs more is stopped. Without it, 1GiB."
+          },
+          "disk": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much the run may write on its machine, together with what its workspace there holds. Without it, 5GiB."
+          },
+          "gpus": {
+            "type": "integer",
+            "description": "How many whole GPUs to reserve, up to 64."
+          },
+          "gpu_model": {
+            "type": "string",
+            "description": "The model that each GPU must be, such as \"A100\". Whole words count, so \"L4\" does not mean an \"L40S\"."
+          },
+          "gpu_memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory each GPU must have at least."
+          },
+          "time_limit": {
+            "type": "string",
+            "format": "span",
+            "example": "1h30m",
+            "description": "Stop the run after this long. One with a limit can often start sooner."
+          },
+          "on_node_loss": {
+            "type": "string",
+            "enum": [
+              "wait",
+              "rerun"
+            ],
+            "description": "What to do if its machine disappears: wait for it to come back, or start again on another one, which may do the work twice. Without it, \"wait\"."
+          },
+          "outputs": {
+            "type": "string",
+            "description": "The directory in the container whose files are kept when the run ends. Without it, /outputs."
+          },
+          "workspace": {
+            "type": "string",
+            "description": "The name of a workspace with files that outlive the run, or a shared storage such as \"shared/lab\"."
+          },
+          "workspace_path": {
+            "type": "string",
+            "description": "Where the container finds the workspace. Without it, /workspace."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Launch": {
+        "type": "object",
+        "description": "An app to start. What is left out comes from its template.",
+        "required": [
+          "template"
+        ],
+        "properties": {
+          "template": {
+            "type": "string",
+            "description": "The name of the app in the catalog."
+          },
+          "name": {
+            "type": "string",
+            "description": "What to call it."
+          },
+          "cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "How many CPU cores to reserve."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory to reserve."
+          },
+          "disk": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much it may write on its machine, together with what its workspace there holds."
+          },
+          "gpus": {
+            "type": "integer",
+            "description": "How many whole GPUs to reserve. 0 means none, even if the template has some."
+          },
+          "gpu_model": {
+            "type": "string",
+            "description": "The model that each GPU must be. Empty means any."
+          },
+          "gpu_memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory each GPU must have at least."
+          },
+          "time_limit": {
+            "type": "string",
+            "format": "span",
+            "example": "1h30m",
+            "description": "Stop the app after this long, even if someone is using it."
+          },
+          "idle_after": {
+            "type": "string",
+            "format": "span",
+            "example": "1h30m",
+            "description": "Stop the app after this long without use. \"0s\" means never."
+          },
+          "workspace": {
+            "type": "string",
+            "description": "The name of a workspace, a shared storage such as \"shared/lab\", or \"none\". Without it, the workspace \"main\", which is made if there is none yet."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Run": {
+        "type": "object",
+        "description": "A job or an app, from the moment it was submitted.",
+        "required": [
+          "id",
+          "project",
+          "user",
+          "spec",
+          "state",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its ID."
+          },
+          "project": {
+            "type": "string",
+            "description": "The project it belongs to."
+          },
+          "user": {
+            "type": "string",
+            "description": "Who started it."
+          },
+          "spec": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunSpec"
+              }
+            ],
+            "description": "What was asked for, with everything that was left out filled in."
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunState"
+              }
+            ],
+            "description": "Where it is in its life."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it is in this state, in words, if there is more to say."
+          },
+          "waiting": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Waiting"
+              }
+            ],
+            "description": "Why it has not started, while it is queued."
+          },
+          "node": {
+            "type": "string",
+            "description": "The machine it is on, or was on."
+          },
+          "attempt": {
+            "type": "integer",
+            "description": "How often it was given to a machine. It is more than 1 if a machine was lost."
+          },
+          "gpus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GPU"
+            },
+            "description": "The GPUs it holds, or held at its end."
+          },
+          "gpu_use": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GPUUse"
+              }
+            ],
+            "description": "What it does with its GPUs, once that is known."
+          },
+          "use": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Use"
+              }
+            ],
+            "description": "What it uses right now, while it runs."
+          },
+          "outputs": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Outputs"
+              }
+            ],
+            "description": "The files it left, once it has ended."
+          },
+          "app": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AppStatus"
+              }
+            ],
+            "description": "The state of an app, while it runs."
+          },
+          "locked_by": {
+            "type": "string",
+            "description": "Who locked it, so that nobody stops it by mistake."
+          },
+          "exit_code": {
+            "type": "integer",
+            "description": "How its program ended. 0 means that all went well."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was submitted."
+          },
+          "assigned_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was given to its machine."
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When its program started."
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it ended."
+          },
+          "log_until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When its log will be deleted, if ever."
+          },
+          "log_deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When its log was deleted."
+          }
+        }
+      },
+      "RunSpec": {
+        "type": "object",
+        "description": "What a run asked for.",
+        "required": [
+          "image"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What it is called."
+          },
+          "image": {
+            "type": "string",
+            "description": "The container image."
+          },
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The command and each of its arguments. Without it, the image runs its own."
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Variables for the program, by name."
+          },
+          "cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "How many CPU cores are reserved."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory is reserved."
+          },
+          "disk": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much it may write on its machine, together with what its workspace there holds."
+          },
+          "gpus": {
+            "type": "integer",
+            "description": "How many whole GPUs are reserved."
+          },
+          "gpu_model": {
+            "type": "string",
+            "description": "The model that each GPU must be."
+          },
+          "gpu_memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory each GPU must have at least."
+          },
+          "time_limit": {
+            "type": "string",
+            "format": "span",
+            "example": "1h30m",
+            "description": "It is stopped after this long."
+          },
+          "on_node_loss": {
+            "type": "string",
+            "enum": [
+              "wait",
+              "rerun"
+            ],
+            "description": "What happens if its machine disappears: wait for it to come back, or start again on another one."
+          },
+          "outputs": {
+            "type": "string",
+            "description": "The directory in the container whose files are kept when it ends."
+          },
+          "workspace": {
+            "type": "string",
+            "description": "The workspace or shared storage with files that outlive it."
+          },
+          "workspace_path": {
+            "type": "string",
+            "description": "Where the container finds the workspace."
+          },
+          "app": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/App"
+              }
+            ],
+            "description": "Only for apps: what the template says about them."
+          }
+        }
+      },
+      "App": {
+        "type": "object",
+        "description": "How an app is served. It comes from the template.",
+        "required": [
+          "template",
+          "version",
+          "port",
+          "ready",
+          "open"
+        ],
+        "properties": {
+          "template": {
+            "type": "string",
+            "description": "The name of the app in the catalog."
+          },
+          "version": {
+            "type": "integer",
+            "description": "The version of its template."
+          },
+          "port": {
+            "type": "integer",
+            "description": "The port where it listens, inside its container."
+          },
+          "ready": {
+            "type": "string",
+            "description": "A path that answers once the app can be used."
+          },
+          "open": {
+            "type": "string",
+            "description": "The path to show first."
+          },
+          "idle_after": {
+            "type": "string",
+            "format": "span",
+            "example": "1h30m",
+            "description": "It is stopped after this long without use. Without it, never."
+          },
+          "background": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths that the app's page uses by itself, even with nobody there. They do not count as use."
+          }
+        }
+      },
+      "AppStatus": {
+        "type": "object",
+        "description": "The state of an app that is running.",
+        "required": [
+          "ready"
+        ],
+        "properties": {
+          "ready": {
+            "type": "boolean",
+            "description": "Whether it can be used yet."
+          },
+          "ready_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when it can be used."
+          },
+          "stops_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it will be stopped unless someone uses it. This is there only shortly before."
+          }
+        }
+      },
+      "Waiting": {
+        "type": "object",
+        "description": "Why a run has not started.",
+        "required": [
+          "summary",
+          "position"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "description": "The reason, in a sentence."
+          },
+          "position": {
+            "type": "integer",
+            "description": "Its place in line. 1 is the first, and 0 means that it has none yet."
+          },
+          "node": {
+            "type": "string",
+            "description": "The machine that is being kept free for it."
+          },
+          "starts_by": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it starts at the latest, if the time limits of other runs promise that."
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Verdict"
+            },
+            "description": "Why it is not on each machine. This is there only when asking for one run."
+          }
+        }
+      },
+      "Verdict": {
+        "type": "object",
+        "description": "Why a run is not on one machine.",
+        "required": [
+          "node",
+          "why"
+        ],
+        "properties": {
+          "node": {
+            "type": "string",
+            "description": "The name of the machine."
+          },
+          "why": {
+            "type": "string",
+            "description": "The reason, in a sentence."
+          }
+        }
+      },
+      "Use": {
+        "type": "object",
+        "description": "What a run uses right now.",
+        "required": [
+          "cpus",
+          "memory"
+        ],
+        "properties": {
+          "cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "How many CPU cores it keeps busy."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory it holds."
+          }
+        }
+      },
+      "GPUUse": {
+        "type": "object",
+        "description": "What a run does with all of its GPUs together.",
+        "required": [
+          "percent",
+          "average",
+          "memory",
+          "most_memory"
+        ],
+        "properties": {
+          "percent": {
+            "type": "integer",
+            "description": "How busy they were in the last minute, from 0 to 100."
+          },
+          "average": {
+            "type": "integer",
+            "description": "How busy they were on average so far."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much of their memory it holds now."
+          },
+          "most_memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "The most it has held so far."
+          }
+        }
+      },
+      "Outputs": {
+        "type": "object",
+        "description": "The files that a run left.",
+        "required": [
+          "state",
+          "files",
+          "size"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "ready",
+              "deleted"
+            ],
+            "description": "They are pending until the server has copied them, and deleted when they were too old to keep."
+          },
+          "files": {
+            "type": "integer",
+            "description": "How many there are."
+          },
+          "size": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How large they are together."
+          },
+          "note": {
+            "type": "string",
+            "description": "What is worth knowing, such as files that were left out."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When they will be deleted, if ever."
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When they were deleted."
+          }
+        }
+      },
+      "OutputList": {
+        "type": "object",
+        "description": "All files of a run, or the first 5000 of them.",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutputFile"
+            },
+            "description": "The files."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Whether there are more. The archive has all of them."
+          }
+        }
+      },
+      "OutputFile": {
+        "type": "object",
+        "description": "One file that a run left.",
+        "required": [
+          "path",
+          "size",
+          "modified"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Its path, below the directory for outputs."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its size in bytes."
+          },
+          "modified": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was last changed."
+          }
+        }
+      },
+      "Template": {
+        "type": "object",
+        "description": "One version of an app in the catalog.",
+        "required": [
+          "name",
+          "title",
+          "image",
+          "port"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name, which never changes."
+          },
+          "version": {
+            "type": "integer",
+            "description": "The version, counted from 1."
+          },
+          "title": {
+            "type": "string",
+            "description": "Its name for people."
+          },
+          "description": {
+            "type": "string",
+            "description": "What it is, in a sentence or two."
+          },
+          "image": {
+            "type": "string",
+            "description": "The container image."
+          },
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The command and each of its arguments. Without it, the image runs its own."
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Variables for the program, by name."
+          },
+          "cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "How many CPU cores it gets, unless the person who starts it says otherwise. The same goes for the next five."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory it gets."
+          },
+          "disk": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much it may write on its machine, together with what its workspace there holds."
+          },
+          "gpus": {
+            "type": "integer",
+            "description": "How many whole GPUs it gets."
+          },
+          "gpu_model": {
+            "type": "string",
+            "description": "The model that each GPU must be."
+          },
+          "gpu_memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory each GPU must have at least."
+          },
+          "port": {
+            "type": "integer",
+            "description": "The port where it listens, inside its container."
+          },
+          "ready": {
+            "type": "string",
+            "description": "A path that answers once the app can be used."
+          },
+          "open": {
+            "type": "string",
+            "description": "The path to show first."
+          },
+          "workspace": {
+            "type": "string",
+            "description": "The directory where it keeps the files of its user. Without it, the app keeps none."
+          },
+          "idle_after": {
+            "type": "string",
+            "format": "span",
+            "example": "1h30m",
+            "description": "It is stopped after this long without use. Without it, never."
+          },
+          "background": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths that the app's page uses by itself, even with nobody there. They do not count as use."
+          },
+          "created_by": {
+            "type": "string",
+            "description": "Who saved this version. Without it, the version came with CompuFab."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was saved."
+          }
+        }
+      },
+      "NewTemplate": {
+        "type": "object",
+        "description": "An app for the catalog, or a new version of one.",
+        "required": [
+          "image",
+          "port"
+        ],
+        "properties": {
+          "image": {
+            "type": "string",
+            "description": "The container image. Name an exact version of it."
+          },
+          "port": {
+            "type": "integer",
+            "description": "The port where the app listens, inside its container."
+          },
+          "name": {
+            "type": "string",
+            "description": "If it is there, it must be the name in the address."
+          },
+          "title": {
+            "type": "string",
+            "description": "Its name for people. Without it, the name in the address."
+          },
+          "description": {
+            "type": "string",
+            "description": "What it is, in at most 500 characters."
+          },
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The command and each of its arguments. Without it, the image runs its own."
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Variables for the program, by name."
+          },
+          "cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "How many CPU cores it gets, unless the person who starts it says otherwise. The same goes for the next five. Without it, 1."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory it gets. Without it, 1GiB."
+          },
+          "disk": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much it may write on its machine, together with what its workspace there holds. Without it, 5GiB."
+          },
+          "gpus": {
+            "type": "integer",
+            "description": "How many whole GPUs it gets."
+          },
+          "gpu_model": {
+            "type": "string",
+            "description": "The model that each GPU must be."
+          },
+          "gpu_memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory each GPU must have at least."
+          },
+          "ready": {
+            "type": "string",
+            "description": "A path that answers once the app can be used. Without it, /."
+          },
+          "open": {
+            "type": "string",
+            "description": "The path to show first. Without it, /."
+          },
+          "workspace": {
+            "type": "string",
+            "description": "The directory where it keeps the files of its user, such as /workspace. Without it, the app keeps none."
+          },
+          "idle_after": {
+            "type": "string",
+            "format": "span",
+            "example": "1h30m",
+            "description": "Stop it after this long without use. Without it, never."
+          },
+          "background": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to 20 paths that the app's page uses by itself, even with nobody there. They do not count as use."
+          },
+          "version": {
+            "type": "integer",
+            "description": "Ignored, as are the next two. So you can get a template, change it and send it back."
+          },
+          "created_by": {
+            "type": "string",
+            "description": "Ignored."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Ignored."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Workspace": {
+        "type": "object",
+        "description": "A place for files that outlive a run.",
+        "required": [
+          "name",
+          "nodes"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name. That of a shared storage begins with \"shared/\"."
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Whether it is shared storage, which can be on several machines."
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The machines that have it. A new workspace has none until its first use."
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The IDs of unfinished runs that use it."
+          },
+          "size": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much it holds, if known."
+          },
+          "note": {
+            "type": "string",
+            "description": "Why it cannot be used, if so."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was made."
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When a run last used it."
+          }
+        }
+      },
+      "NewWorkspace": {
+        "type": "object",
+        "description": "A workspace to make.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name: 1 to 63 lowercase letters, digits, or . _ @ -, beginning with a letter or digit."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Pool": {
+        "type": "object",
+        "description": "All machines that take new work, as if they were one.",
+        "required": [
+          "nodes",
+          "ready",
+          "offered",
+          "reserved",
+          "free",
+          "largest",
+          "queued"
+        ],
+        "properties": {
+          "nodes": {
+            "type": "integer",
+            "description": "How many machines there are."
+          },
+          "ready": {
+            "type": "integer",
+            "description": "How many of them take new work. The rest of this counts only those."
+          },
+          "offered": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              }
+            ],
+            "description": "What their owners let the pool use."
+          },
+          "reserved": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              }
+            ],
+            "description": "What runs hold of that."
+          },
+          "free": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              }
+            ],
+            "description": "What is left."
+          },
+          "largest": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              }
+            ],
+            "description": "The most that one run could get right now, since a run has to fit on one machine."
+          },
+          "largest_node": {
+            "type": "string",
+            "description": "The machine that has that much."
+          },
+          "queued": {
+            "type": "integer",
+            "description": "How many runs wait."
+          }
+        }
+      },
+      "Amount": {
+        "type": "object",
+        "description": "An amount of what machines have.",
+        "required": [
+          "cpus",
+          "memory"
+        ],
+        "properties": {
+          "cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "CPU cores."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "Memory."
+          },
+          "disk": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "Disk space. In what a machine offers, it is left out if there is no limit."
+          },
+          "gpus": {
+            "type": "integer",
+            "description": "Whole GPUs."
+          }
+        }
+      },
+      "Node": {
+        "type": "object",
+        "description": "A machine of the pool, and what is reserved on it.",
+        "required": [
+          "id",
+          "name",
+          "state",
+          "draining",
+          "info",
+          "reserved",
+          "active_runs",
+          "workspaces"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its ID."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NodeState"
+              }
+            ],
+            "description": "Whether it takes new work."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it does not, if so."
+          },
+          "draining": {
+            "type": "boolean",
+            "description": "Whether an administrator is emptying it, whatever its state."
+          },
+          "info": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NodeInfo"
+              }
+            ],
+            "description": "What its agent says about it."
+          },
+          "reserved": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              }
+            ],
+            "description": "What runs and workspaces hold on it."
+          },
+          "holds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Hold"
+            },
+            "description": "The runs that hold something, oldest first."
+          },
+          "active_runs": {
+            "type": "integer",
+            "description": "How many runs are on it."
+          },
+          "workspaces": {
+            "type": "integer",
+            "description": "How many workspaces live there."
+          },
+          "workspace_disk": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "What those hold, if known. It is part of what is reserved."
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was last connected."
+          }
+        }
+      },
+      "NodeInfo": {
+        "type": "object",
+        "description": "What an agent says about its machine.",
+        "required": [
+          "cpus",
+          "memory",
+          "os",
+          "arch",
+          "runtime",
+          "agent",
+          "offer"
+        ],
+        "properties": {
+          "cpus": {
+            "type": "integer",
+            "description": "How many CPU cores it has."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory it has."
+          },
+          "os": {
+            "type": "string",
+            "description": "Its operating system."
+          },
+          "arch": {
+            "type": "string",
+            "description": "Its kind of processor, such as amd64 or arm64."
+          },
+          "runtime": {
+            "type": "string",
+            "description": "What runs its containers."
+          },
+          "agent": {
+            "type": "string",
+            "description": "The version of its agent."
+          },
+          "offer": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Offer"
+              }
+            ],
+            "description": "What its owner lets the pool use."
+          },
+          "problem": {
+            "type": "string",
+            "description": "Why it cannot take work, if so."
+          },
+          "gpus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GPU"
+            },
+            "description": "All its GPUs, also those that runs cannot get."
+          },
+          "no_gpus": {
+            "type": "string",
+            "description": "Why it cannot offer the GPUs it has, if so."
+          },
+          "level": {
+            "type": "integer",
+            "description": "What its agent knows how to do. Newer agents have a higher number."
+          },
+          "no_apps": {
+            "type": "string",
+            "description": "Why it can run jobs but not apps, if so."
+          }
+        }
+      },
+      "Offer": {
+        "type": "object",
+        "description": "What the owner of a machine lets the pool use.",
+        "required": [
+          "cpus",
+          "memory"
+        ],
+        "properties": {
+          "cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "CPU cores."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "Memory."
+          },
+          "disk": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "Disk space. Without it, there is no limit."
+          },
+          "gpus": {
+            "type": "integer",
+            "description": "Whole GPUs."
+          },
+          "allow_images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Patterns for the images that may run there. Without them, any may."
+          },
+          "shares": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the shared storages it has."
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "Whether the owner wants it back for now."
+          }
+        }
+      },
+      "GPU": {
+        "type": "object",
+        "description": "A GPU of a machine.",
+        "required": [
+          "id",
+          "model"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "What its driver calls it."
+          },
+          "model": {
+            "type": "string",
+            "description": "Its model."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "Its own memory. Without it, the GPU has none of its own."
+          },
+          "shares_memory": {
+            "type": "boolean",
+            "description": "Whether it works in the machine's memory instead."
+          },
+          "kept": {
+            "type": "boolean",
+            "description": "Whether the owner of the machine keeps it."
+          },
+          "problem": {
+            "type": "string",
+            "description": "Why it cannot be used, if so."
+          },
+          "in_use": {
+            "type": "boolean",
+            "description": "Whether a run holds it."
+          }
+        }
+      },
+      "Hold": {
+        "type": "object",
+        "description": "What one run holds on a machine. Whose it is, and which, is left out unless you may see the run.",
+        "required": [
+          "state",
+          "cpus",
+          "memory"
+        ],
+        "properties": {
+          "run": {
+            "type": "string",
+            "description": "Its ID."
+          },
+          "name": {
+            "type": "string",
+            "description": "What it is called."
+          },
+          "user": {
+            "type": "string",
+            "description": "Who started it."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Whether it is yours."
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunState"
+              }
+            ],
+            "description": "Where it is in its life."
+          },
+          "cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "CPU cores."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "Memory."
+          },
+          "disk": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "Disk space that it may use."
+          },
+          "gpus": {
+            "type": "integer",
+            "description": "Whole GPUs."
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The IDs of its GPUs."
+          },
+          "use": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Use"
+              }
+            ],
+            "description": "What it uses of that right now."
+          },
+          "gpu_percent": {
+            "type": "integer",
+            "description": "How busy its GPUs are, on average over all of them."
+          }
+        }
+      },
+      "LoadHistory": {
+        "type": "object",
+        "description": "How the pool was used in the last 24 hours.",
+        "required": [
+          "now",
+          "every",
+          "points"
+        ],
+        "properties": {
+          "now": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Load"
+              }
+            ],
+            "description": "This moment."
+          },
+          "every": {
+            "type": "string",
+            "format": "span",
+            "example": "1h30m",
+            "description": "How long each stretch is."
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Load"
+            },
+            "description": "One for each stretch, oldest first. A stretch is missing if the server did not run then."
+          }
+        }
+      },
+      "Load": {
+        "type": "object",
+        "description": "What machines offered, what was reserved, and what was used.",
+        "required": [
+          "at",
+          "offered",
+          "reserved",
+          "used"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The moment, or when the stretch began."
+          },
+          "offered": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Share"
+              }
+            ],
+            "description": "What the machines offered."
+          },
+          "reserved": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Share"
+              }
+            ],
+            "description": "What runs held of that."
+          },
+          "used": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Share"
+              }
+            ],
+            "description": "What runs really used."
+          }
+        }
+      },
+      "Share": {
+        "type": "object",
+        "description": "An amount, on average over a stretch of time.",
+        "required": [
+          "cpus",
+          "memory",
+          "gpus"
+        ],
+        "properties": {
+          "cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "CPU cores."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "Memory."
+          },
+          "gpus": {
+            "type": "number",
+            "format": "double",
+            "description": "GPUs."
+          }
+        }
+      },
+      "Event": {
+        "type": "object",
+        "description": "Something that happened to a run or a machine.",
+        "required": [
+          "at",
+          "what"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When."
+          },
+          "what": {
+            "type": "string",
+            "enum": [
+              "started",
+              "succeeded",
+              "failed",
+              "cancelled",
+              "joined",
+              "drained",
+              "resumed",
+              "removed",
+              "lost"
+            ],
+            "description": "What happened. The first four are about runs, the others about machines."
+          },
+          "node": {
+            "type": "string",
+            "description": "The machine."
+          },
+          "run": {
+            "type": "string",
+            "description": "The ID of the run."
+          },
+          "name": {
+            "type": "string",
+            "description": "What the run is called."
+          },
+          "user": {
+            "type": "string",
+            "description": "Who started the run."
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the run started, if this is about its end."
+          }
+        }
+      },
+      "Me": {
+        "type": "object",
+        "description": "You.",
+        "required": [
+          "name",
+          "role",
+          "password",
+          "projects",
+          "choose_password"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Your name."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "member"
+            ],
+            "description": "Whether you are an administrator."
+          },
+          "disabled": {
+            "type": "boolean",
+            "description": "Whether you are locked out."
+          },
+          "password": {
+            "type": "boolean",
+            "description": "Whether you have a password."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The projects you are in."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When you were added."
+          },
+          "identity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Identity"
+              }
+            ],
+            "description": "Your IDs on shared storage."
+          },
+          "connected": {
+            "type": "string",
+            "description": "What the sign-in provider calls you, if you connected your account there."
+          },
+          "choose_password": {
+            "type": "boolean",
+            "description": "Whether you may set a password without giving the current one."
+          }
+        }
+      },
+      "User": {
+        "type": "object",
+        "description": "A person with an account.",
+        "required": [
+          "name",
+          "role",
+          "password",
+          "projects"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Their name."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "member"
+            ],
+            "description": "Whether they are an administrator."
+          },
+          "disabled": {
+            "type": "boolean",
+            "description": "Whether they are locked out."
+          },
+          "password": {
+            "type": "boolean",
+            "description": "Whether they have a password."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The projects they are in."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When they were added."
+          },
+          "identity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Identity"
+              }
+            ],
+            "description": "Their IDs on shared storage."
+          },
+          "connected": {
+            "type": "string",
+            "description": "What the sign-in provider calls them, if they connected their account there."
+          }
+        }
+      },
+      "Identity": {
+        "type": "object",
+        "description": "Someone's IDs on shared storage. Runs that use it run under them, so the permissions there apply.",
+        "required": [
+          "uid",
+          "gid"
+        ],
+        "properties": {
+          "uid": {
+            "type": "integer",
+            "description": "The number of the user."
+          },
+          "gid": {
+            "type": "integer",
+            "description": "The number of the main group."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "The numbers of other groups."
+          }
+        }
+      },
+      "NewUser": {
+        "type": "object",
+        "description": "A person to add.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Their name: 1 to 63 lowercase letters, digits, or . _ @ -, beginning with a letter or digit."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "member"
+            ],
+            "description": "Whether they become an administrator. Without it, \"member\"."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The projects to put them in. Without it, none, and they cannot start anything."
+          }
+        },
+        "additionalProperties": false
+      },
+      "UserChange": {
+        "type": "object",
+        "description": "What to change about a person. The rest stays as it is.",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "member"
+            ],
+            "description": "Whether they are an administrator."
+          },
+          "disabled": {
+            "type": "boolean",
+            "description": "Whether they are locked out, on every device at once."
+          },
+          "identity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Identity"
+              }
+            ],
+            "description": "Their IDs on shared storage. A uid of 0 takes them away."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SignInCode": {
+        "type": "object",
+        "description": "A code to sign in with once. The portal at /#code=CODE uses it.",
+        "required": [
+          "user",
+          "code",
+          "expires_at"
+        ],
+        "properties": {
+          "user": {
+            "type": "string",
+            "description": "Whom it is for."
+          },
+          "code": {
+            "type": "string",
+            "description": "The code."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Until when it works."
+          }
+        }
+      },
+      "SignIn": {
+        "type": "object",
+        "description": "How to sign in: with a name and a password, or with a code alone.",
+        "properties": {
+          "user": {
+            "type": "string",
+            "description": "Your name."
+          },
+          "password": {
+            "type": "string",
+            "description": "Your password."
+          },
+          "code": {
+            "type": "string",
+            "description": "A code from an administrator, instead of both."
+          },
+          "token_name": {
+            "type": "string",
+            "description": "What to call the new token. Without it, this signs in a browser instead, and the answer has a cookie."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SignInOptions": {
+        "type": "object",
+        "description": "Ways to sign in besides an account here.",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "The name of the sign-in provider, if there is one."
+          }
+        }
+      },
+      "PasswordChange": {
+        "type": "object",
+        "description": "A new password.",
+        "required": [
+          "new"
+        ],
+        "properties": {
+          "current": {
+            "type": "string",
+            "description": "The password until now, if you have one."
+          },
+          "new": {
+            "type": "string",
+            "description": "The new one, with at least 10 characters."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Token": {
+        "type": "object",
+        "description": "A token for a program that uses the API.",
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "expires_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its ID. This is not a secret."
+          },
+          "name": {
+            "type": "string",
+            "description": "What you called it."
+          },
+          "token": {
+            "type": "string",
+            "description": "The token itself. You see it only once, when it is made."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was made."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Until when it works."
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was last used."
+          }
+        }
+      },
+      "NewToken": {
+        "type": "object",
+        "description": "A token to make.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What to call it, in at most 100 characters."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Project": {
+        "type": "object",
+        "description": "A project, with its limits and what it uses.",
+        "required": [
+          "name",
+          "quota",
+          "used",
+          "queued",
+          "members"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "quota": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Quota"
+              }
+            ],
+            "description": "The most that its runs may hold at once."
+          },
+          "used": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Quota"
+              }
+            ],
+            "description": "What they hold now."
+          },
+          "queued": {
+            "type": "integer",
+            "description": "How many of its runs wait."
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Who may start runs in it. Only administrators see others."
+          }
+        }
+      },
+      "Quota": {
+        "type": "object",
+        "description": "Limits for a project, or what it uses. As a limit, 0 means that there is none.",
+        "required": [
+          "cpus",
+          "memory",
+          "gpus",
+          "runs"
+        ],
+        "properties": {
+          "cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "CPU cores."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "Memory."
+          },
+          "gpus": {
+            "type": "integer",
+            "description": "Whole GPUs."
+          },
+          "runs": {
+            "type": "integer",
+            "description": "Runs at the same time."
+          }
+        }
+      },
+      "NewProject": {
+        "type": "object",
+        "description": "A project to add.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name: 1 to 63 lowercase letters, digits, or . _ @ -, beginning with a letter or digit."
+          },
+          "quota": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Quota"
+              }
+            ],
+            "description": "The most that its runs may hold at once. Without it, there are no limits."
+          }
+        },
+        "additionalProperties": false
+      },
+      "JoinToken": {
+        "type": "object",
+        "description": "What lets one machine join the pool. The command for it is: cfab agent join SERVER --token TOKEN",
+        "required": [
+          "token",
+          "expires_at"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The token. It works once."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Until when it works."
+          }
+        }
+      },
+      "ServerInfo": {
+        "type": "object",
+        "description": "The server itself.",
+        "required": [
+          "version",
+          "fingerprint"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "Its version."
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "What tells its built-in certificate from any other. The command cfab login needs it."
+          },
+          "install": {
+            "type": "string",
+            "description": "The command that installs the same version of the command line, if this is a release."
+          }
+        }
+      },
+      "Storage": {
+        "type": "object",
+        "description": "What runs have left on the server.",
+        "required": [
+          "keep",
+          "logs",
+          "outputs"
+        ],
+        "properties": {
+          "keep": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Keep"
+              }
+            ],
+            "description": "How long it is kept."
+          },
+          "logs": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How large all logs are."
+          },
+          "outputs": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How large all outputs are."
+          },
+          "free": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much room is left on the same disk, if known."
+          }
+        }
+      },
+      "Keep": {
+        "type": "object",
+        "description": "After how many days logs and outputs are deleted. 0 means never.",
+        "required": [
+          "log_days",
+          "output_days"
+        ],
+        "properties": {
+          "log_days": {
+            "type": "integer",
+            "description": "Days for logs."
+          },
+          "output_days": {
+            "type": "integer",
+            "description": "Days for outputs."
+          }
+        }
+      },
+      "MetricsToken": {
+        "type": "object",
+        "description": "What a monitoring system needs to read the metrics.",
+        "required": [
+          "token",
+          "ca",
+          "server_name"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The token. It can do nothing else."
+          },
+          "ca": {
+            "type": "string",
+            "description": "The certificate that the server's built-in one can be checked with."
+          },
+          "server_name": {
+            "type": "string",
+            "description": "The name in that certificate, whatever address leads to the server."
+          }
+        }
+      },
+      "AuditEntry": {
+        "type": "object",
+        "description": "Something that someone did.",
+        "required": [
+          "seq",
+          "at",
+          "action"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its number. Newer entries have a higher one."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When."
+          },
+          "user": {
+            "type": "string",
+            "description": "Who. Without it, the server did it by itself."
+          },
+          "action": {
+            "type": "string",
+            "description": "What, such as run.submit or user.add."
+          },
+          "target": {
+            "type": "string",
+            "description": "To whom or what, such as the ID of a run."
+          },
+          "detail": {
+            "type": "string",
+            "description": "What else is known."
+          },
+          "from": {
+            "type": "string",
+            "description": "The network address of whoever did it."
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "description": "What went wrong.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The problem, in words for people."
+          },
+          "field": {
+            "type": "string",
+            "description": "The part of the request that it is about, if any."
+          }
+        }
+      },
+      "RunState": {
+        "type": "string",
+        "description": "Where a run is in its life.\n\n- queued: It waits for room.\n- assigned: It has a machine, which does not know yet.\n- preparing: Its image is being downloaded, or its container made.\n- running: Its program runs.\n- stopping: It was told to stop, and is about to end.\n- unreachable: Its machine is not connected. It may still be going there.\n- succeeded: It ended without an error.\n- failed: It ended with an error, or something else went wrong.\n- cancelled: It was stopped.",
+        "enum": [
+          "queued",
+          "assigned",
+          "preparing",
+          "running",
+          "stopping",
+          "unreachable",
+          "succeeded",
+          "failed",
+          "cancelled"
+        ]
+      },
+      "NodeState": {
+        "type": "string",
+        "description": "Whether a machine takes new work, and if not, why.\n\n- ready: It takes new work.\n- draining: An administrator is emptying it.\n- paused: Its owner wants it back.\n- problem: Something there has to be repaired.\n- offline: It is not connected.",
+        "enum": [
+          "ready",
+          "draining",
+          "paused",
+          "problem",
+          "offline"
+        ]
+      }
+    }
+  }
+}
