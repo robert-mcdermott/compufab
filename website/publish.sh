@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 remote=${REMOTE:-origin}
-if [ -n "$(git status --porcelain -- website docs CHANGELOG.md internal/server/portal/favicon.svg)" ]; then
+if [ -n "$(git status --porcelain -- website docs CHANGELOG.md internal/server/openapi.json internal/server/portal/favicon.svg)" ]; then
 	echo "Commit your changes first, so that the website matches a commit." >&2
 	exit 1
 fi
