@@ -69,22 +69,35 @@ func (s *Server) holdOf(x run) api.Hold {
 // load is how the pool is used now. Like the pool itself, it counts only
 // machines that are ready.
 func (s *Server) load(now time.Time) (api.Load, error) {
-	l := api.Load{At: now.UTC()}
+	sum := api.Load{At: now.UTC()}
 	nodes, held, err := s.survey()
 	if err != nil {
-		return l, err
+		return sum, err
 	}
-	ready := map[string]bool{}
+	loads := s.loadsOf(nodes, held)
+	for _, n := range nodes { // In the same order each time, since fractions do not add up exactly.
+		l := loads[n.ID]
+		for to, x := range map[*api.Share]api.Share{&sum.Offered: l.Offered, &sum.Reserved: l.Reserved, &sum.Used: l.Used} {
+			to.CPUs += x.CPUs
+			to.Memory += x.Memory
+			to.GPUs += x.GPUs
+		}
+	}
+	return sum, nil
+}
+
+// loadsOf is the same for each machine that is ready, by its ID.
+func (s *Server) loadsOf(nodes []api.Node, held []run) map[string]api.Load {
+	loads := map[string]api.Load{}
 	for _, n := range nodes {
-		if ready[n.ID] = n.State == api.NodeReady; ready[n.ID] {
+		if n.State == api.NodeReady {
 			offer := slotOf(n).offer
-			l.Offered.CPUs += float64(offer.cpus) / 1000
-			l.Offered.Memory += api.Bytes(offer.mem)
-			l.Offered.GPUs += float64(offer.gpus)
+			loads[n.ID] = api.Load{Offered: api.Share{CPUs: float64(offer.cpus) / 1000, Memory: api.Bytes(offer.mem), GPUs: float64(offer.gpus)}}
 		}
 	}
 	for _, x := range held {
-		if !ready[x.nodeID] {
+		l, ready := loads[x.nodeID]
+		if !ready {
 			continue
 		}
 		h := s.holdOf(x)
@@ -98,8 +111,9 @@ func (s *Server) load(now time.Time) (api.Load, error) {
 		if h.GPUPercent != nil {
 			l.Used.GPUs += float64(*h.GPUPercent*h.GPUs) / 100
 		}
+		loads[x.nodeID] = l
 	}
-	return l, nil
+	return loads
 }
 
 // The history has one entry for each stretch of this length, and goes back this

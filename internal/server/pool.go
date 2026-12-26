@@ -155,10 +155,12 @@ func (s *Server) tryPlace() error {
 		slots = append(slots, slotOf(n))
 	}
 	var active, waiting []claim
+	inQueue := map[string]run{}
 	for _, r := range held {
 		active = append(active, s.claimOf(r, now))
 	}
 	for _, r := range queue {
+		inQueue[r.ID] = r
 		waiting = append(waiting, s.claimOf(r, now))
 	}
 	b := schedule(now, slots, active, waiting, quotas)
@@ -168,6 +170,7 @@ func (s *Server) tryPlace() error {
 		} else if err != nil {
 			return err
 		}
+		s.tally.placed(inQueue[p.run], time.Now())
 		s.log.Info("assigned", "run", p.run, "node", p.node)
 		if x := s.session(p.node); x != nil {
 			x.nudge()
@@ -287,9 +290,11 @@ func (s *Server) watchNodes() {
 		}
 		for id, name := range lost {
 			s.log.Warn("giving up on a node; starting its rerunnable work elsewhere", "node", id)
-			if err := s.store.requeueNode(id, "node "+name+" did not come back"); err != nil {
+			n, err := s.store.requeueNode(id, "node "+name+" did not come back")
+			if err != nil {
 				s.log.Error("requeueing", "node", id, "error", err)
 			}
+			s.tally.again(n)
 		}
 		if len(lost) > 0 {
 			s.place()
