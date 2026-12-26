@@ -67,8 +67,6 @@ flat() { tr '\n' ' '; }
 
 # Apps need a program without shared libraries, which their containers may lack.
 export CGO_ENABLED=0
-[ "$LAB" = no ] || "$ENGINE" image inspect "$LAB_IMAGE" >/dev/null 2>&1 || "$ENGINE" pull -q "$LAB_IMAGE" >"$TMP/pull.log" 2>&1 &
-download=$!
 go build -o "$TMP/cfab" ./cmd/cfab
 [ "$AGENT" = native ] || GOOS=linux go build -o "$TMP/cfab-linux" ./cmd/cfab
 
@@ -111,9 +109,9 @@ kill_agent() {
 		"$ENGINE" kill -s KILL "$BOX-$1" >/dev/null
 	fi
 }
-wait_for() { # COMMAND PATTERN
+wait_for() { # COMMAND PATTERN [TRIES]
 	# Not grep -q, which leaves early and so makes cfab fail on a closed pipe.
-	for _ in $(seq 100); do "$TMP/cfab" $1 2>/dev/null | grep "$2" >/dev/null && return; sleep 0.2; done
+	for _ in $(seq ${3:-100}); do "$TMP/cfab" $1 2>/dev/null | grep "$2" >/dev/null && return; sleep 0.2; done
 	"$TMP/cfab" $1 >&2 || true
 	die "timed out waiting for '$2' in: cfab $1"
 }
@@ -144,7 +142,11 @@ cfab nodes drain two
 long=$(job "$IMAGE" sh -c 'for i in $(seq 20); do echo tick $i; sleep 0.5; done; exit 5')
 away=$(job "$IMAGE" sh -c 'echo start; sleep 3; echo end')
 forever=$(job "$IMAGE" sh -c 'trap "echo bye; exit 0" TERM; echo ready; while :; do sleep 0.1; done')
-wait_for "logs $long" 'tick 2'
+wait_for "logs $long" 'tick 2' 500 # The agent may have to download the image first.
+# Not earlier: Docker has one queue for the downloads of all images, and the
+# small one would wait behind this one.
+[ "$LAB" = no ] || "$ENGINE" image inspect "$LAB_IMAGE" >/dev/null 2>&1 || "$ENGINE" pull -q "$LAB_IMAGE" >"$TMP/pull.log" 2>&1 &
+download=$!
 wait_for "logs $forever" ready
 wait_for "show $away" 'Node  *one'
 "$TMP/cfab" logs -f "$long" >"$TMP/followed" 2>/dev/null &
