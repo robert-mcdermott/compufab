@@ -314,7 +314,8 @@ fi
 
 cfab nodes drain two
 cfab workspaces add big
-cfab run --workspace big --disk 300MiB --memory 64MiB --cpus 0.1 "$IMAGE" dd if=/dev/zero of=/workspace/x bs=1M count=200 >/dev/null 2>&1
+# What has not reached the disk yet counts as memory, so all of it has to fit.
+cfab run --workspace big --disk 300MiB --memory 512MiB --cpus 0.1 "$IMAGE" dd if=/dev/zero of=/workspace/x bs=1M count=200 >/dev/null 2>"$TMP/big" || die "$(cat "$TMP/big")"
 cfab agent offer --state "$TMP/one" --disk 400MiB >/dev/null
 wait_for nodes 'one .* of 400 MiB'
 large=$(job --disk 300MiB "$IMAGE" true)
