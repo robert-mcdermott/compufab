@@ -1,0 +1,124 @@
+<section class="hero"><div class="wrap">
+<div class="say">
+<h1>Many machines. One&nbsp;computer.</h1>
+<p>CompuFab pools the CPUs, memory and GPUs of the computers you already have. People open notebooks and run jobs from one portal, and nobody has to ask which machine is free.</p>
+<div class="go"><a class="button" href="quick-start.html">Try it on one machine</a><a class="quiet" href="#portal">See the portal</a></div>
+<p class="fine">Open source, for Linux machines with Docker or Podman. In early development.</p>
+</div>
+<div class="model" id="model">
+<div class="rows" role="img" aria-label="Four machines. Each square is a CPU, and each circle a GPU.">
+<noscript><p>With JavaScript, a small model of the scheduler runs here.</p></noscript>
+</div>
+<p class="told" id="told">Start something, and see which machine gets it.</p>
+<div class="ask" hidden>
+<button type="button" data-ask="notebook">Open a notebook</button>
+<button type="button" data-ask="job">Run a job</button>
+<button type="button" data-ask="training">Train on 2 GPUs</button>
+<button type="button" class="hold" id="hold">Pause</button>
+</div>
+<p class="key"><span class="yours">Yours</span><span class="others">Other people’s</span><span class="free">Free</span><span class="kept">Kept by its owner</span></p>
+</div>
+</div></section>
+
+<section class="wrap portal" id="portal">
+<div class="lede"><h2>Everything the pool has, on one page</h2>
+<p>The dashboard says in one sentence what is free. Each tick is a CPU, and your own runs stand out. If a run has to wait, its page says for what, machine by machine.</p></div>
+{{figure dashboard eager}}
+</section>
+
+<section class="tour"><div class="wrap">
+<h2>From a question to a result</h2>
+<div class="stages">
+<div class="tabs" role="tablist" aria-label="What people do with it" aria-orientation="vertical">
+<button type="button" role="tab" id="tab-1" aria-controls="stage-1" aria-selected="true"><b>Open a notebook</b><span>JupyterLab starts on whichever machine has room, with a GPU if you want one. Only you can open it.</span></button>
+<button type="button" role="tab" id="tab-2" aria-controls="stage-2" aria-selected="false" tabindex="-1"><b>Send off the long work</b><span>A job is an image, a command and what it needs. It uses the same files as your notebook.</span></button>
+<button type="button" role="tab" id="tab-3" aria-controls="stage-3" aria-selected="false" tabindex="-1"><b>Look in on it</b><span>Follow its output and how busy its GPUs are. Close the laptop: the job goes on.</span></button>
+<button type="button" role="tab" id="tab-4" aria-controls="stage-4" aria-selected="false" tabindex="-1"><b>Take the results</b><span>What the job leaves is there to download, whichever machine did the work.</span></button>
+</div>
+<div class="panels">
+<div role="tabpanel" id="stage-1" aria-labelledby="tab-1">{{figure jupyterlab}}</div>
+<div role="tabpanel" id="stage-2" aria-labelledby="tab-2">{{figure new-run}}</div>
+<div role="tabpanel" id="stage-3" aria-labelledby="tab-3">{{figure run}}</div>
+<div role="tabpanel" id="stage-4" aria-labelledby="tab-4">{{figure results}}</div>
+</div>
+</div>
+<p class="more"><a href="notebooks.html">The guide for people who use a pool</a></p>
+</div></section>
+
+<section class="owners"><div class="wrap">
+<div><h2>Lend a machine, and keep it yours</h2>
+<p>The owner of each machine decides what the pool may use, on the machine itself. The pool never gets more, whatever people ask for.</p>
+<ul>
+<li><strong>Keep a part.</strong> Offer some CPUs and memory, and leave the GPU out.</li>
+<li><strong>Take it back.</strong> One command stops the pool’s work on it within seconds.</li>
+<li><strong>Open nothing.</strong> The agent connects out to the server. The machine needs no open port, and works behind a router.</li>
+</ul>
+<p class="more"><a href="machines.html">What owners can set</a></p></div>
+<div class="terminal"><pre tabindex="0"><code><b>sudo cfab agent offer --cpus 8 --memory 32GiB --gpu none</b>
+CPUs:    8
+Memory:  32 GiB
+Disk:    most of what is free
+GPUs:    none
+Shares:  none
+Images:  any
+State:   taking work
+
+<b>sudo cfab agent pause --evict</b>
+Paused. Running work is being stopped, which may take a few seconds.</code></pre></div>
+</div></section>
+
+<section class="wrap care">
+<div class="lede"><h2>One person can look after it</h2>
+<p>There is no cluster and no separate database. The server, the agent and the command line are one program. One command installs it, one updates it while jobs go on, and one makes a backup.</p></div>
+<div class="pairs">
+<article>{{figure load}}<h3><a href="monitoring.html">See what is really used</a></h3><p>A GPU that is reserved all day and never busy is easy to spot. Prometheus can collect the same numbers.</p></article>
+<article>{{figure projects}}<h3><a href="people.html#projects-and-limits">Share it fairly</a></h3><p>When the pool is full, whoever uses the least goes first. Projects can have limits.</p></article>
+<article>{{figure people}}<h3><a href="people.html">Invite people with a link</a></h3><p>No email server and no directory needed. Microsoft Entra ID and other providers are optional.</p></article>
+<article>{{figure template}}<h3><a href="catalog.html">Add your own apps</a></h3><p>Anything in a container that serves a web page can be in the catalog, without a login of its own.</p></article>
+</div>
+</section>
+
+<section class="wrap inside">
+<div class="lede"><h2>How it fits together</h2>
+<p>Work runs in containers, each on one machine. Machines connect to the server, never the other way round, and people reach notebooks through the server too.</p></div>
+<svg class="diagram across" viewBox="0 0 1100 330" role="img" aria-labelledby="diagram-title">
+<title id="diagram-title">Browsers and the command line reach the server. The server has the portal, the queue, the gateway to apps, and results. The agents of three machines each connect out to it.</title>
+<defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z"/></marker></defs>
+<g class="box"><rect x="1" y="60" width="220" height="80" rx="12"/><text x="24" y="95" class="name">Browser</text><text x="24" y="119">Portal and notebooks</text>
+<rect x="1" y="190" width="220" height="80" rx="12"/><text x="24" y="225" class="name">Command line</text><text x="24" y="249">Jobs, scripts</text></g>
+<g class="core"><rect x="390" y="20" width="290" height="290" rx="16"/><text x="418" y="62" class="name">CompuFab server</text>
+<g class="cell"><rect x="418" y="84" width="234" height="44" rx="8"/><rect x="418" y="138" width="234" height="44" rx="8"/><rect x="418" y="192" width="234" height="44" rx="8"/><rect x="418" y="246" width="234" height="44" rx="8"/>
+<text x="434" y="111">Portal and accounts</text><text x="434" y="165">Queue and scheduler</text><text x="434" y="219">Gateway to apps</text><text x="434" y="273">Logs and results</text></g></g>
+<g class="box"><rect x="849" y="20" width="250" height="84" rx="12"/><text x="872" y="55" class="name">GPU server</text><text x="872" y="80">Agent, Docker, 3 runs</text>
+<rect x="849" y="123" width="250" height="84" rx="12"/><text x="872" y="158" class="name">Workstation</text><text x="872" y="183">Agent, Podman, 1 run</text>
+<rect x="849" y="226" width="250" height="84" rx="12"/><text x="872" y="261" class="name">An older machine</text><text x="872" y="286">Agent, Docker, 2 runs</text></g>
+<g class="line"><path d="M225 100C300 100 310 140 384 140"/><path d="M225 230C300 230 310 190 384 190"/><path d="M845 62C770 62 760 130 686 130"/><path d="M845 165H686"/><path d="M845 268C770 268 760 200 686 200"/></g>
+</svg>
+<svg class="diagram down" viewBox="0 0 360 520" role="img" aria-label="Browsers and the command line reach the server. The server has the portal, the queue, the gateway to apps, and results. The agents of three machines each connect out to it.">
+<defs><marker id="tip-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 10 5 0 10z"/></marker></defs>
+<g class="box"><rect x="1" y="1" width="168" height="66" rx="10"/><text x="16" y="29" class="name">Browser</text><text x="16" y="51">Portal, notebooks</text>
+<rect x="191" y="1" width="168" height="66" rx="10"/><text x="207" y="29" class="name">Command line</text><text x="207" y="51">Jobs, scripts</text></g>
+<g class="core"><rect x="1" y="116" width="358" height="238" rx="14"/><text x="22" y="149" class="name">CompuFab server</text>
+<g class="cell"><rect x="22" y="166" width="316" height="38" rx="7"/><rect x="22" y="211" width="316" height="38" rx="7"/><rect x="22" y="256" width="316" height="38" rx="7"/><rect x="22" y="301" width="316" height="38" rx="7"/>
+<text x="36" y="190">Portal and accounts</text><text x="36" y="235">Queue and scheduler</text><text x="36" y="280">Gateway to apps</text><text x="36" y="325">Logs and results</text></g></g>
+<g class="box"><rect x="1" y="406" width="112" height="112" rx="10"/><text x="12" y="434" class="name">GPU server</text><text x="12" y="462">Agent</text><text x="12" y="482">Docker</text><text x="12" y="502">3 runs</text>
+<rect x="124" y="406" width="112" height="112" rx="10"/><text x="135" y="434" class="name">Workstation</text><text x="135" y="462">Agent</text><text x="135" y="482">Podman</text><text x="135" y="502">1 run</text>
+<rect x="247" y="406" width="112" height="112" rx="10"/><text x="258" y="434" class="name">Older one</text><text x="258" y="462">Agent</text><text x="258" y="482">Docker</text><text x="258" y="502">2 runs</text></g>
+<g class="line"><path d="M85 70V112"/><path d="M275 70V112"/><path d="M57 402V358"/><path d="M180 402V358"/><path d="M303 402V358"/></g>
+</svg>
+<div class="fit">
+<div><h3>Made for</h3><ul><li>One lab, group or company, with up to about 100 machines</li><li>Work that fits on one machine</li><li>Machines whose owners want them back at times</li><li>Linux, with or without NVIDIA GPUs</li></ul></div>
+<div><h3>Not made for</h3><ul><li>Strangers who might attack each other</li><li>One program that spans several machines</li><li>Services that must never stop</li><li>GPUs from AMD, Intel or Apple, so far</li></ul></div>
+</div>
+<p class="more"><a href="architecture.html">The architecture, and the reasons for it</a></p>
+</section>
+
+<section class="start"><div class="wrap">
+<div><h2>Start with one machine</h2><p>It can be the server and the whole pool. Add others when you like it.</p>
+<div class="go"><a class="button" href="quick-start.html">Quick start</a><a class="quiet" href="guides.html">All guides</a></div></div>
+<ol>
+<li><span>Install it on a Linux machine</span><div class="code shell"><pre tabindex="0"><code>curl -fsSL {{repo}}/releases/latest/download/install.sh | sudo sh</code></pre></div></li>
+<li><span>Make it the server</span><div class="code shell"><pre tabindex="0"><code>sudo cfab server init</code></pre></div></li>
+<li><span>Start it. Then the portal has a button to add machines</span><div class="code shell"><pre tabindex="0"><code>sudo systemctl enable --now cfab-server</code></pre></div></li>
+</ol>
+</div></section>

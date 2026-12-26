@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -146,7 +147,7 @@ func (m *machine) join() {
 func (m *machine) startAgent() {
 	m.w.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	a, err := agent.Open(ctx, m.agentDir(), m.rt, m.gpus.smi, "test", m.w.logger(m.name))
+	a, err := agent.Open(ctx, m.agentDir(), m.rt, m.gpus.smi, cmp.Or(m.w.opts.Version, "test"), m.w.logger(m.name))
 	if err != nil {
 		m.w.t.Fatal(err)
 	}

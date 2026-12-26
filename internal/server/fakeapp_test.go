@@ -70,6 +70,9 @@ func (f *fakeRuntime) serve(c *fakeContainer, key string) (stop func()) {
 		io.WriteString(w, data)
 	})
 	mux.HandleFunc("/socket", echoSocket)
+	if f.scene != nil {
+		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {}) // It is ready.
+	}
 	srv := httptest.NewUnstartedServer(mux)
 	srv.Listener.Close()
 	srv.Listener = c.listener
