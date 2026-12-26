@@ -1,5 +1,5 @@
 // Apps: the ones that run, the catalog, launching, and the places for files.
-import { h, api, path, needs, count, sentence, state, ago, until, title, button, ask, table, live, field, form, dialog, gpuFields, whole } from './lib.js';
+import { h, api, path, needs, size, count, sentence, state, ago, until, title, button, ask, table, live, field, form, dialog, gpuFields, whole } from './lib.js';
 
 const input = (name, props) => h('input', { name, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'none', ...props });
 
@@ -44,7 +44,7 @@ function catalog(templates, admin) {
 function workspaces(ws, refresh) {
   return table(['Workspace', 'Where', 'Last used', ''], ws.map((w) => [
     w.name,
-    h('div', {}, w.nodes.length ? w.nodes.join(', ') : 'Not used yet', h('small', {}, w.note ? sentence(w.note) : w.shared ? 'Shared storage, with your own permissions there' : w.nodes.length ? 'Its files are only on this machine' : 'The first run that uses it decides where it is kept')),
+    h('div', {}, w.nodes.length ? w.nodes.join(', ') : 'Not used yet', h('small', {}, w.note ? sentence(w.note) : w.shared ? 'Shared storage, with your own permissions there' : w.nodes.length ? `${w.size ? `${size(w.size)}, only` : 'Its files are only'} on this machine` : 'The first run that uses it decides where it is kept')),
     w.last_used_at ? ago(w.last_used_at) : '–',
     h('div', { class: 'buttons' }, !w.shared && (w.runs?.length ? h('span', { class: 'sub' }, `Used by ${count(w.runs.length, 'run')}`)
       : button('Delete', () => ask(`Delete ${w.name}?`, 'All files in it are deleted, too. This cannot be undone.', 'Delete workspace', () => api('DELETE', path('workspaces', w.name)).then(refresh)), { 'data-key': w.name + 'w', 'aria-label': `Delete ${w.name}` }))),

@@ -44,11 +44,6 @@ var Helper = func() ([]byte, error) {
 	return data, nil
 }
 
-const (
-	helperPath = "/.cfab-relay"
-	homePath   = "/home/cfab" // For runs under a user's own IDs, which own nothing in the image.
-)
-
 // link returns the connection to the helper in a run's container, and starts
 // one if there is none.
 func (m *Manager) link(ctx context.Context, r *run) (*tunnel.Peer, error) {
@@ -61,7 +56,7 @@ func (m *Manager) link(ctx context.Context, r *run) (*tunnel.Peer, error) {
 			return r.peer, nil
 		}
 	}
-	rw, err := m.rt.Exec(ctx, containerName(r.id), helperPath, "relay", strconv.Itoa(m.get(r).Spec.App.Port))
+	rw, err := m.rt.Exec(ctx, containerName(r.id), api.HelperPath, "relay", strconv.Itoa(m.get(r).Spec.App.Port))
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +186,7 @@ func (m *Manager) watchDisk(ctx context.Context, r *run) (used api.Bytes, over b
 		n, volumes, err := m.rt.DiskUsed(ctx, containerName(r.id))
 		if err == nil && len(volumes) > 0 {
 			var sizes map[string]int64
-			sizes, err = m.volumes.sizes(ctx, m.rt)
+			sizes, err = m.volumeSizes(ctx, time.Time{})
 			for _, v := range volumes {
 				n += sizes[v]
 			}
@@ -207,33 +202,6 @@ func (m *Manager) watchDisk(ctx context.Context, r *run) (used api.Bytes, over b
 	}
 }
 
-// volumeSizes shares one measurement of all volumes between runs, because the
-// runtime can only measure all of them at once.
-type volumeSizes struct {
-	busy  chan struct{} // Holds one token.
-	last  map[string]int64
-	until time.Time
-}
-
-func (v *volumeSizes) sizes(ctx context.Context, rt Runtime) (map[string]int64, error) {
-	select {
-	case v.busy <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	defer func() { <-v.busy }()
-	if time.Now().Before(v.until) {
-		return v.last, nil
-	}
-	began := time.Now()
-	got, err := rt.VolumeSizes(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v.last, v.until = got, time.Now().Add(max(measureEvery/2, 20*time.Since(began)))
-	return got, nil
-}
-
 // files are what a run's container needs before it starts.
 func (m *Manager) files(rec record) ([]container.File, error) {
 	var out []container.File
@@ -244,26 +212,14 @@ func (m *Manager) files(rec record) ([]container.File, error) {
 		out = append(out, container.File{Path: rec.Spec.WorkspacePath, Mode: 0o777}) // Images differ in the user they run as.
 	}
 	if id := rec.Spec.Identity; id != nil {
-		out = append(out, container.File{Path: homePath, Mode: 0o700, UID: id.UID, GID: id.GID})
+		out = append(out, container.File{Path: api.HomePath, Mode: 0o700, UID: id.UID, GID: id.GID})
 	}
 	if rec.Spec.App != nil {
 		data, err := Helper()
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, container.File{Path: helperPath, Mode: 0o755, Data: data})
+		out = append(out, container.File{Path: api.HelperPath, Mode: 0o755, Data: data})
 	}
 	return out, nil
-}
-
-// RemoveVolume deletes a workspace from this machine.
-func (m *Manager) RemoveVolume(ctx context.Context, name string) error {
-	if !volumeName.MatchString(name) {
-		return errors.New("bad volume name")
-	}
-	err := m.rt.RemoveVolume(ctx, name)
-	if container.Conflict(err) {
-		return errBusy
-	}
-	return err
 }

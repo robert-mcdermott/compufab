@@ -150,6 +150,7 @@ type Workspace struct {
 	Shared   bool       `json:"shared,omitempty"`
 	Nodes    []string   `json:"nodes"`          // The machines that have it.
 	Runs     []string   `json:"runs,omitempty"` // Unfinished runs that use it.
+	Size     Bytes      `json:"size,omitempty"` // What it holds, if known.
 	Note     string     `json:"note,omitempty"` // Why it cannot be used, if so.
 	Created  *time.Time `json:"created_at,omitempty"`
 	LastUsed *time.Time `json:"last_used_at,omitempty"`
@@ -199,8 +200,31 @@ func ownDirectory(p string) bool {
 	if len(p) > 1000 || !path.IsAbs(p) || path.Clean(p) != p || p == "/" || strings.ContainsFunc(p, func(r rune) bool { return r < ' ' || r == 0x7f }) {
 		return false
 	}
-	top := strings.SplitN(p, "/", 3)[1]
-	return top != "proc" && top != "sys" && top != "dev"
+	switch top := "/" + strings.SplitN(p, "/", 3)[1]; top {
+	case "/proc", "/sys", "/dev", HomePath, HelperPath:
+		return false
+	}
+	return true
+}
+
+// What the agent itself puts into containers.
+const (
+	HomePath   = "/cfab-home" // For runs under a user's own IDs, which own nothing in the image.
+	HelperPath = "/.cfab-relay"
+)
+
+// CheckShared makes sure that a run with shared storage cannot use the agent to
+// get at files there that the user's own IDs do not open. The agent prepares
+// and collects directories as root, and the container runtime follows every
+// link on the way to them. An image or a run can make links, but none on the
+// way to a directory at the top.
+func (s *RunSpec) CheckShared() error {
+	for _, x := range [][2]string{{"outputs", s.Outputs}, {"workspace_path", s.WorkspacePath}} {
+		if !ownDirectory(x[1]) || strings.Count(x[1], "/") != 1 {
+			return &FieldError{x[0], "must be a directory at the top, such as /workspace, when shared storage is used"}
+		}
+	}
+	return nil
 }
 
 func within(a, b string) bool { return a == b || strings.HasPrefix(a, b+"/") }
@@ -220,6 +244,9 @@ func (s *RunSpec) normalizeFiles() error {
 	}
 	if within(s.WorkspacePath, s.Outputs) || within(s.Outputs, s.WorkspacePath) {
 		return &FieldError{"workspace_path", fmt.Sprintf("must not overlap with %s, where outputs go", s.Outputs)}
+	}
+	if strings.HasPrefix(s.Workspace, SharedPrefix) {
+		return s.CheckShared()
 	}
 	return nil
 }

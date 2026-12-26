@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"text/tabwriter"
 	"time"
+	"unicode"
 
 	"compufab/internal/agent"
 	"compufab/internal/api"
@@ -111,7 +112,7 @@ func Main(version string, args []string, stdout, stderr io.Writer) int {
 	case errors.Is(err, context.Canceled):
 		return 130
 	}
-	fmt.Fprintln(stderr, "cfab:", err)
+	fmt.Fprintln(stderr, "cfab:", plain(err))
 	if errors.Is(err, os.ErrPermission) && os.Geteuid() > 0 && (args[0] == "server" || args[0] == "agent") {
 		fmt.Fprintln(stderr, "This belongs to another user of this machine. Try it with sudo.")
 	}
@@ -653,7 +654,7 @@ func describe(r api.Run) string {
 	if r.Node != "" {
 		s += " (on " + r.Node + ")"
 	}
-	return s
+	return plain(s)
 }
 
 func age(t time.Time) string {
@@ -669,6 +670,18 @@ func age(t time.Time) string {
 	return fmt.Sprintf("%dd ago", int(d.Hours()/24))
 }
 
+// plain makes text that other people or machines chose safe to print. A terminal
+// would obey the control characters in it, and could be made to show or do
+// something else.
+func plain(v any) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
+			return unicode.ReplacementChar
+		}
+		return r
+	}, fmt.Sprint(v))
+}
+
 func (a *app) table(header string, rows func(row func(cells ...any))) error {
 	w := tabwriter.NewWriter(a.out, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, header)
@@ -677,7 +690,7 @@ func (a *app) table(header string, rows func(row func(cells ...any))) error {
 			if i > 0 {
 				fmt.Fprint(w, "\t")
 			}
-			fmt.Fprint(w, c)
+			fmt.Fprint(w, strings.ReplaceAll(plain(c), "\n", " "))
 		}
 		fmt.Fprintln(w)
 	})
@@ -722,7 +735,7 @@ func (a *app) show(ctx context.Context, args []string) error {
 	}
 	w := tabwriter.NewWriter(a.out, 0, 4, 2, ' ', 0)
 	line := func(k string, v any) {
-		if s := fmt.Sprint(v); s != "" {
+		if s := plain(v); s != "" {
 			fmt.Fprintf(w, "%s\t%s\n", k, s)
 		}
 	}
@@ -907,7 +920,7 @@ func (a *app) nodes(ctx context.Context, args []string) error {
 	fmt.Fprintln(a.out)
 	for _, n := range ns {
 		if n.Info.NoGPUs != "" {
-			fmt.Fprintf(a.out, "%s cannot offer its GPUs: %s.\n", n.Name, n.Info.NoGPUs)
+			fmt.Fprintf(a.out, "%s cannot offer its GPUs: %s.\n", plain(n.Name), plain(n.Info.NoGPUs))
 		}
 		for i, g := range n.Info.GPUs {
 			state := "free"
@@ -919,7 +932,7 @@ func (a *app) nodes(ctx context.Context, args []string) error {
 			case g.Problem != "":
 				state = "cannot be used: " + g.Problem
 			}
-			fmt.Fprintf(a.out, "GPU %d of %s: %s, %s.\n", i+1, n.Name, g, state)
+			fmt.Fprintf(a.out, "GPU %d of %s: %s, %s.\n", i+1, plain(n.Name), plain(g), plain(state))
 		}
 	}
 	var p api.Pool
@@ -928,7 +941,7 @@ func (a *app) nodes(ctx context.Context, args []string) error {
 	}
 	fmt.Fprintf(a.out, "Free in all: %s. ", needs(api.RunSpec{CPUs: p.Free.CPUs, Memory: p.Free.Memory, GPUs: p.Free.GPUs}))
 	if p.LargestNode != "" {
-		fmt.Fprintf(a.out, "The most one run can get now: %s and %s, on %s.", count(p.Largest.CPUs, "CPU"), p.Largest.Memory.Human(), p.LargestNode)
+		fmt.Fprintf(a.out, "The most one run can get now: %s and %s, on %s.", count(p.Largest.CPUs, "CPU"), p.Largest.Memory.Human(), plain(p.LargestNode))
 	}
 	fmt.Fprintf(a.out, "\nWaiting: %s.\n", count(p.Queued, "run"))
 	return nil

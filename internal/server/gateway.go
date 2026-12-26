@@ -260,9 +260,11 @@ func hideCookies(h http.Header) {
 	}
 }
 
+// ours recognizes them, also under the name they had at first, and when written
+// as a value without a name, which some browsers send as if it were the name.
 func ours(cookie string) bool {
-	name, _, _ := strings.Cut(cookie, "=")
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(name)), strings.ToLower(cookieName))
+	name := strings.ToLower(strings.TrimLeft(cookie, "= \t"))
+	return strings.HasPrefix(name, strings.ToLower(cookieName)) || strings.HasPrefix(name, "__host-cfab")
 }
 
 // clean takes out of an app's answer what would reach beyond the app.

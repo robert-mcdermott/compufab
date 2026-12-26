@@ -148,6 +148,8 @@ A run that no machine could ever hold is refused at once, with the most that you
   on every machine that has it, with the permissions you have there.
 - A run may write up to its **disk space**, 5 GiB unless you ask for more, counting what is in the workspace. One that goes over
   it is stopped.
+- **Delete workspaces that you no longer need.** What they hold is not free for anybody else, also while you use none of them.
+  The Apps page shows how much that is.
 
 ## The command line
 

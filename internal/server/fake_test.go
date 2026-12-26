@@ -32,6 +32,9 @@ type fakeRuntime struct {
 	cpus    int
 
 	volumes map[string]map[string]string // The files in each, by path.
+	labels  map[string]map[string]string // Those of each volume.
+	sizes   map[string]int64             // What a volume holds, if not just those files.
+	slow    chan struct{}                // If set, measuring volumes blocks until it closes.
 	disk    map[string]int64             // What each container has written.
 	cpu     map[string]time.Duration
 	mem     map[string]int64
@@ -55,8 +58,8 @@ type fakeContainer struct {
 
 func newFake() *fakeRuntime {
 	f := &fakeRuntime{cs: map[string]*fakeContainer{}, gates: map[string]chan struct{}{}, starts: map[string]int{},
-		images: map[string]bool{"img": true}, cpus: 4,
-		volumes: map[string]map[string]string{}, disk: map[string]int64{}, cpu: map[string]time.Duration{}, mem: map[string]int64{}}
+		images: map[string]bool{"img": true, "linked": true}, cpus: 4,
+		volumes: map[string]map[string]string{}, labels: map[string]map[string]string{}, sizes: map[string]int64{}, disk: map[string]int64{}, cpu: map[string]time.Duration{}, mem: map[string]int64{}}
 	f.changed = sync.NewCond(&f.mu)
 	return f
 }
@@ -89,6 +92,13 @@ func (f *fakeRuntime) running(run string) bool {
 	defer f.mu.Unlock()
 	c := f.cs["cfab-"+run]
 	return c != nil && c.running
+}
+
+// IsLink knows one image with a link in it.
+func (f *fakeRuntime) IsLink(_ context.Context, name, path string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.cs[name].cfg.Image == "linked" && path == "/workspace", nil
 }
 
 func (f *fakeRuntime) Put(_ context.Context, name string, files ...container.File) error {
@@ -145,11 +155,11 @@ func (f *fakeRuntime) Use(_ context.Context, name string) (time.Duration, int64,
 	return f.cpu[name], f.mem[name], nil
 }
 
-func (f *fakeRuntime) MakeVolume(_ context.Context, name string, _ map[string]string) error {
+func (f *fakeRuntime) MakeVolume(_ context.Context, name string, labels map[string]string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.volumes[name] == nil {
-		f.volumes[name] = map[string]string{}
+		f.volumes[name], f.labels[name] = map[string]string{}, labels
 	}
 	return nil
 }
@@ -168,16 +178,60 @@ func (f *fakeRuntime) RemoveVolume(_ context.Context, name string) error {
 	return nil
 }
 
-func (f *fakeRuntime) VolumeSizes(context.Context) (map[string]int64, error) {
+func (f *fakeRuntime) Volumes(_ context.Context, label string) (names []string, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key, value, _ := strings.Cut(label, "=")
+	for name := range f.volumes {
+		if f.labels[name][key] == value {
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
+func (f *fakeRuntime) VolumeSizes(ctx context.Context) (map[string]int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := map[string]int64{}
 	for name, files := range f.volumes {
+		n := f.sizes[name]
 		for _, data := range files {
-			out[name] += int64(len(data))
+			n += int64(len(data))
+		}
+		out[name] = n
+	}
+	if slow := f.slow; slow != nil { // The answer is from before.
+		f.mu.Unlock()
+		defer f.mu.Lock()
+		select {
+		case <-slow:
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		}
 	}
 	return out, nil
+}
+
+// grow sets what a volume holds.
+func (f *fakeRuntime) grow(volume string, size int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sizes[volume] = size
+}
+
+// slowly makes measuring volumes take until the function it returns is called.
+func (f *fakeRuntime) slowly() (done func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	slow := make(chan struct{})
+	f.slow = slow
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.slow = nil
+		close(slow)
+	}
 }
 
 func (f *fakeRuntime) volumeCount() int {

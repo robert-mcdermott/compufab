@@ -130,8 +130,21 @@ func shareRoot(path string) string {
 	return path
 }
 
-// on limits the offer to what the machine really has. Disk is what runs could
-// use, and shares are those that are there.
+// widest is where users may first have something to say on the way to path: the
+// part of it that is the same for everyone, or a share that contains it.
+func (o Offer) widest(path string) string {
+	root := path
+	for _, share := range o.Shares {
+		r := shareRoot(share)
+		if in, err := filepath.Rel(r, path); err == nil && filepath.IsLocal(in) && len(r) < len(root) {
+			root = r
+		}
+	}
+	return root
+}
+
+// on limits the offer to what the machine really has. Disk is what runs
+// and workspaces could use, and shares are those that are there.
 func (o Offer) on(machine api.NodeInfo, disk api.Bytes, shares []string) api.Offer {
 	cpus, mem := float64(machine.CPUs), machine.Memory/10*9
 	if o.CPUs > 0 {

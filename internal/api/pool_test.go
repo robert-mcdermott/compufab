@@ -20,6 +20,15 @@ func TestOfferAllows(t *testing.T) {
 		{"alpine", []string{"alpine"}, true},
 		{"alpine:3", []string{"alpine", "busybox*"}, false},
 		{"busybox:1", []string{"alpine", "busybox*"}, true},
+		{"ubuntu.evil.net/x", []string{"ubuntu*"}, false},
+		{"python:5000/evil/x", []string{"python:*"}, false},
+		{"localhost/x", []string{"local*"}, false},
+		{"nvidia/cuda", []string{"nvidia/*"}, true},
+		{"nvidia.evil.net/cuda", []string{"nvidia*/*"}, false},
+		{"evil.net/a.example.org/x", []string{"*.example.org/*"}, false},
+		{"a.example.org/team/x", []string{"*.example.org/*"}, true},
+		{"registry.example.org/a", []string{"*"}, true},
+		{"registry.example.org/lab/cuda:1", []string{"*/cuda*"}, true},
 	} {
 		if got := (Offer{Images: x.allow}).Allows(x.image); got != x.want {
 			t.Errorf("%s with %v: %v", x.image, x.allow, got)

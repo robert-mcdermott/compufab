@@ -16,7 +16,10 @@ import (
 	"compufab/internal/pki"
 )
 
-const joinLifetime = time.Hour
+const (
+	joinLifetime = time.Hour
+	readTimeout  = 30 * time.Second
+)
 
 type handler func(w http.ResponseWriter, r *http.Request, u user) error
 
@@ -185,10 +188,14 @@ func cmpOr(a, b string) string {
 }
 
 func send(w http.ResponseWriter, status int, body any) error {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(body)
+	w.Write(append(b, '\n'))
 	return nil
 }
 
@@ -214,6 +221,9 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 // read decodes a request. Unknown fields are errors, so that a misspelled or
 // misplaced setting is never silently ignored.
 func read(w http.ResponseWriter, r *http.Request, into any) error {
+	rc := http.NewResponseController(w)
+	rc.SetReadDeadline(time.Now().Add(readTimeout)) // Or anybody could keep us waiting for the rest.
+	defer rc.SetReadDeadline(time.Time{})
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	d.DisallowUnknownFields()
 	err := d.Decode(into)

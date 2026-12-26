@@ -771,7 +771,7 @@ func TestWorkspaces(t *testing.T) {
 func TestSharedStorage(t *testing.T) {
 	w := newWorld(t)
 	dir := filepath.Join(w.dir, "lab")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir+"/admin", 0o755); err != nil {
 		t.Fatal(err)
 	}
 	w.join()
@@ -800,14 +800,35 @@ func TestSharedStorage(t *testing.T) {
 	}
 	cfg, made := w.rt.config(r.ID)
 	if cfg.User != "5001:5000" || !slices.Equal(cfg.Groups, []string{"7000"}) || cfg.Mounts[0].Type != "bind" || cfg.Mounts[0].Source != dir+"/admin" ||
-		!slices.Contains(cfg.Env, "HOME=/home/cfab") {
+		!slices.Contains(cfg.Env, "HOME=/cfab-home") {
 		t.Fatalf("%+v", cfg)
 	}
-	if home := made[1]; home.Path != "/home/cfab" || home.UID != 5001 || home.GID != 5000 || home.Mode != 0o700 {
+	if home := made[1]; home.Path != "/cfab-home" || home.UID != 5001 || home.GID != 5000 || home.Mode != 0o700 {
 		t.Fatalf("%+v", made)
 	}
 	w.rt.release("done")
 	w.until(r.ID, api.Succeeded)
+
+	// Nobody can lead the agent, which works as root, into the storage.
+	bad := spec
+	bad.Outputs = "/cfab-home/a/b"
+	w.must("POST", "/projects/default/runs", bad, 400, nil)
+	bad.Outputs = "/tmp/a/b"
+	w.must("POST", "/projects/default/runs", bad, 400, nil)
+	bad.Outputs, bad.WorkspacePath = "", "/cfab-home"
+	w.must("POST", "/projects/default/runs", bad, 400, nil)
+	bad.WorkspacePath = "/srv/a"
+	w.must("POST", "/projects/default/runs", bad, 400, nil)
+	bad.WorkspacePath, bad.Image, bad.Command = "", "linked", []string{"say:x"}
+	if got := w.until(w.submit(bad).ID, api.Failed); !strings.Contains(got.Reason, "has a link at /workspace") {
+		t.Fatal(got.Reason)
+	}
+	if err := os.Chmod(dir, 0o777); err != nil { // Anybody could put a link there.
+		t.Fatal(err)
+	}
+	if got := w.until(w.submit(spec).ID, api.Failed); !strings.Contains(got.Reason, "must belong to root") {
+		t.Fatal(got.Reason)
+	}
 
 	spec.Workspace = "shared/other"
 	if status, b := w.call("POST", "/projects/default/runs", spec); status != 400 || !strings.Contains(string(b), "has the shared storage other") {
@@ -822,6 +843,82 @@ func TestSharedStorage(t *testing.T) {
 	w.rt.mapped = true
 	w.startAgent()
 	w.eventually("the share to go", func() bool { return w.nodeNamed("node-1").Info.Offer.Shares == nil })
+}
+
+// What stays in workspaces counts towards the disk space on offer.
+func TestIdleWorkspaces(t *testing.T) {
+	w := newWorld(t)
+	w.join()
+	w.offer(agent.Offer{Disk: 8 << 30})
+	w.rt.MakeVolume(t.Context(), "cfab-ws-other", map[string]string{"cfab.node": "another"}) // Not ours.
+	w.rt.grow("cfab-ws-other", 100<<30)
+	w.startAgent()
+	w.ready("node-1")
+	size := func() (n api.Bytes) {
+		var ws []api.Workspace
+		w.must("GET", "/workspaces", nil, 200, &ws)
+		for _, x := range ws {
+			n += x.Size
+		}
+		if n != w.nodeNamed("node-1").WorkspaceDisk {
+			return -1 // Not at the same moment.
+		}
+		return n
+	}
+
+	spec := script("wait:one")
+	spec.Image, spec.Disk, spec.Workspace = "img", 6<<30, "main"
+	r := w.submit(spec)
+	w.until(r.ID, api.Running)
+	cfg, _ := w.rt.config(r.ID)
+	volume := cfg.Mounts[0].Source
+	if got := w.nodeNamed("node-1").Reserved.Disk; got != 6<<30 {
+		t.Fatal(got.Human())
+	}
+	w.rt.grow(volume, 5<<30-7)
+	large := script("say:x")
+	large.Image, large.Disk = "img", 4<<30
+	waits := w.submit(large)
+
+	// Until it has been measured, a workspace counts as large as it can be.
+	done := w.rt.slowly()
+	w.rt.release("one")
+	w.until(r.ID, api.Succeeded)
+	if got := w.nodeNamed("node-1"); got.Reserved.Disk != 6<<30 || got.ActiveRuns != 0 {
+		t.Fatalf("%+v", got)
+	}
+	done()
+	w.eventually("its size", func() bool { return size() == 5<<30 })
+	w.eventually("a reason", func() bool {
+		return strings.Contains(w.get(waits.ID).Reason, "node-1, where workspaces take up 5 GiB of the 8 GiB of disk that it offers, and this needs 4 GiB more")
+	})
+	var pool api.Pool
+	if w.must("GET", "/pool", nil, 200, &pool); pool.Offered.Disk != 8<<30 || pool.Free.Disk != 3<<30 {
+		t.Fatalf("%+v", pool)
+	}
+
+	// A new agent knows it at once, or the run that waits would start now.
+	w.stopAgent()
+	done = w.rt.slowly()
+	w.startAgent()
+	w.ready("node-1")
+	if got := w.nodeNamed("node-1").WorkspaceDisk; got != 5<<30 {
+		t.Fatal(got.Human())
+	}
+	done()
+
+	// A run in it needs only what it may add.
+	spec.Command, spec.Disk = []string{"say:x"}, 8<<30
+	w.until(w.submit(spec).ID, api.Succeeded)
+	w.eventually("its size", func() bool { return size() == 5<<30 })
+	if got := w.get(waits.ID); got.State != api.Queued {
+		t.Fatalf("%+v", got)
+	}
+	w.must("DELETE", "/workspaces/main", nil, 204, nil)
+	w.until(waits.ID, api.Succeeded)
+	if got := w.nodeNamed("node-1"); got.Reserved.Disk != 0 || got.WorkspaceDisk != 0 {
+		t.Fatalf("%+v", got)
+	}
 }
 
 func TestDiskLimit(t *testing.T) {

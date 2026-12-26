@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -240,7 +241,10 @@ func (c *Client) Create(ctx context.Context, cfg Config) error {
 		"Memory":   cfg.Memory, "MemorySwap": cfg.Memory, // No extra swap.
 		"ShmSize":     max(64<<20, cfg.Memory/2), // It counts as memory. PyTorch, for one, needs more than the usual 64 MiB.
 		"SecurityOpt": []string{"no-new-privileges"},
-		"PidsLimit":   4096,
+		// Root in a container could otherwise pretend to be other containers on
+		// the network. Podman leaves these two out by itself.
+		"CapDrop":   []string{"MKNOD", "NET_RAW"},
+		"PidsLimit": 4096,
 		// Keep complete logs in one file until the server has them. The
 		// server stops reading long before this limit, which only keeps
 		// a talkative run from filling the disk.
@@ -323,6 +327,24 @@ type File struct {
 	Mode     int64
 	UID, GID int
 	Data     []byte
+}
+
+// IsLink reports whether there is a symbolic link at path. Podman shows where
+// it leads instead, and so says no.
+func (c *Client) IsLink(ctx context.Context, name, path string) (bool, error) {
+	resp, err := c.call(ctx, "HEAD", "/containers/"+name+"/archive", url.Values{"path": {path}}, nil)
+	if NotFound(err) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	resp.Body.Close()
+	var st struct{ Mode os.FileMode }
+	b, err := base64.StdEncoding.DecodeString(resp.Header.Get("X-Docker-Container-Path-Stat"))
+	if err == nil {
+		err = json.Unmarshal(b, &st)
+	}
+	return st.Mode&os.ModeSymlink != 0, err
 }
 
 // Put creates files in a container that has not started. It works for images
@@ -432,7 +454,19 @@ func (c *Client) RemoveVolume(ctx context.Context, name string) error {
 	return err
 }
 
-// VolumeSizes is how many bytes each volume holds.
+// Volumes returns the names of all volumes that have label.
+func (c *Client) Volumes(ctx context.Context, label string) (names []string, err error) {
+	var r struct{ Volumes []struct{ Name string } }
+	f, _ := json.Marshal(map[string][]string{"label": {label}})
+	err = c.do(ctx, "GET", "/volumes", url.Values{"filters": {string(f)}}, nil, &r)
+	for _, v := range r.Volumes {
+		names = append(names, v.Name)
+	}
+	return names, err
+}
+
+// VolumeSizes is how many bytes each volume holds. It measures all there are,
+// which can take long. Podman does not say here which labels they have.
 func (c *Client) VolumeSizes(ctx context.Context) (map[string]int64, error) {
 	var r struct {
 		Volumes []struct {
@@ -444,7 +478,7 @@ func (c *Client) VolumeSizes(ctx context.Context) (map[string]int64, error) {
 	out := map[string]int64{}
 	for _, v := range r.Volumes {
 		if v.UsageData != nil {
-			out[v.Name] = v.UsageData.Size
+			out[v.Name] = max(0, v.UsageData.Size) // Below 0 if it could not be measured.
 		}
 	}
 	return out, err

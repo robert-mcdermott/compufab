@@ -137,7 +137,7 @@ func Open(dir string, o Options) (*Server, error) {
 		lostAfter: cmp.Or(o.LostAfter, 5*time.Minute), began: time.Now(),
 		sessions: map[string]*session{}, gone: map[string]time.Time{}, tidy: make(chan struct{}, 1)}
 	s.MaxOutputs = cmp.Or(s.MaxOutputs, 10<<30)
-	s.signIns = throttle{fails: map[string][]time.Time{}, busy: make(chan struct{}, 2)}
+	s.signIns = throttle{fails: map[string][]time.Time{}, waiting: map[string]int{}, busy: make(chan struct{}, 2)}
 	s.used.last = map[string]time.Time{}
 	s.gate = newGateway(s)
 	if s.gate.domain != "" {
@@ -186,6 +186,10 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 			s.gate.ServeHTTP(w, r)
 			return
 		}
+		// The pages of apps, which can be at the same host, get nothing from here.
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
 		routes.ServeHTTP(w, r)
 	})), newServer(s.gate)
 	srv.TLSNextProto = map[string]func(*http.Server, *tls.Conn, http.Handler){tunnel.Proto: s.acceptNode}
@@ -308,6 +312,9 @@ func (s *Server) acceptNode(_ *http.Server, c *tls.Conn, _ http.Handler) {
 		s.mu.Unlock()
 		old.peer.Close()
 		<-old.ended
+	}
+	if ok, err := s.store.nodeExists(id); err != nil || !ok { // Removed just now, before it could be hung up on.
+		x.peer.Close()
 	}
 	x.serve()
 	s.mu.Lock()

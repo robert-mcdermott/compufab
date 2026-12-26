@@ -250,6 +250,55 @@ func TestScheduleDisk(t *testing.T) {
 	expect(t, b, "r@b")
 }
 
+func TestScheduleFullWorkspaces(t *testing.T) {
+	disk := func(c claim, n int64) claim { c.need.disk = n * gib; return c }
+	at := func(c claim, workspace, pin string, there int64) claim {
+		c.workspace, c.workspaceName, c.pin, c.there = "id-"+workspace, workspace, pin, there*gib
+		return c
+	}
+	filled := func(name string, offer, kept int64) slot { // As slotOf makes it.
+		s := node(name, 8)
+		s.offer.disk, s.kept = (offer-kept)*gib, kept*gib
+		return s
+	}
+	a := filled("a", 100, 60)
+	// A run holds only what it may add to its workspace. That goes back when it ends, but the files stay.
+	b := schedule(t0, []slot{a}, []claim{at(disk(want("x", "z/z", 1), 70), "big", "a", 50).on("a", in(time.Hour))}, []claim{
+		disk(want("r1", "p/u", 1).limited(time.Minute), 20), disk(want("r2", "q/u", 1), 30), disk(want("r3", "s/u", 1), 41)}, nil)
+	expect(t, b, "r1@a")
+	if w := b.waiting["r2"]; w.StartsBy == nil || !w.StartsBy.Equal(in(time.Hour)) || !strings.Contains(w.Summary, "30 GiB of disk") || !strings.Contains(w.Summary, "0 B of disk free") {
+		t.Errorf("%+v", w)
+	}
+	// This has to wait for people to delete files, so nothing is kept for it meanwhile.
+	if w := b.waiting["r3"]; w.Node != "" || w.Summary != "waiting for disk space. The closest is a, where workspaces take up 60 GiB of the 100 GiB of disk that it offers, and this needs 41 GiB more" {
+		t.Errorf("%+v", w)
+	}
+	// With a large workspace, a run needs less, and is told about what it asked for.
+	own := at(disk(want("own", "p/u", 1), 80), "big", "a", 50)
+	expect(t, schedule(t0, []slot{a}, nil, []claim{own}, nil), "own@a")
+	b = schedule(t0, []slot{a}, []claim{disk(want("x", "z/z", 1), 20).on("a", time.Time{})}, []claim{own}, nil)
+	expect(t, b)
+	if got := b.waiting["own"].Summary; !strings.Contains(got, "80 GiB of disk") || !strings.Contains(got, "70 GiB of disk free") {
+		t.Error(got)
+	}
+	own.need.disk = 95 * gib
+	b = schedule(t0, []slot{a}, nil, []claim{own}, nil)
+	expect(t, b)
+	if got := b.waiting["own"].Summary; got != "waiting for a, which has the workspace big: workspaces take up 60 GiB of the 100 GiB of disk that it offers, and this needs 45 GiB more" {
+		t.Error(got)
+	}
+	// Where they take up more than is on offer, people can still get at their files, to delete some.
+	over := filled("a", 40, 60)
+	own.need.disk = 50 * gib
+	b = schedule(t0, []slot{over}, nil, []claim{own, disk(want("r", "q/u", 1), 1)}, nil)
+	expect(t, b, "own@a")
+	if got := b.verdicts(disk(want("r", "q/u", 1), 1))[0].Why; !strings.Contains(got, "workspaces take up 60 GiB of the 40 GiB") {
+		t.Error(got)
+	}
+	// Other machines are free for the rest.
+	expect(t, schedule(t0, []slot{over, node("b", 8)}, nil, []claim{disk(want("r", "q/u", 1), 1)}, nil), "r@b")
+}
+
 func TestScheduleWorkspaces(t *testing.T) {
 	uses := func(c claim, workspace, pin string) claim {
 		c.workspace, c.workspaceName, c.pin = "id-"+workspace, workspace, pin
