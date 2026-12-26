@@ -71,20 +71,7 @@ sudo cfab server token
 **Your organization has its own sign-in service?** People can use it instead of a password here. It is optional, and takes a
 little setting up: see [Signing in with Entra ID or another provider](sign-in.md).
 
-**People who want the command line** need the program `cfab` on their own computer. It is a single file. Make it from the source
-code, here for a Mac, for Windows and for Linux:
-
-```bash
-CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o cfab-mac ./cmd/cfab
-```
-
-```bash
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o cfab.exe ./cmd/cfab
-```
-
-```bash
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o cfab-linux ./cmd/cfab
-```
+**People who want the command line** can install it [themselves](using.md#the-command-line), without administrator rights.
 
 ## Projects and limits
 
@@ -246,7 +233,7 @@ From then on, `shared/home` and `shared/lab` are among Ann's workspaces.
 - **Disk space:** see [Keep the disk from filling up](install.md#keep-the-disk-from-filling-up).
 - **Who did what:** **Audit log** in the portal, or `cfab audit`.
 - **Backups:** [one command](install.md#back-up), which you can run every night. People's workspaces are not in it.
-- **New versions:** see [Upgrade](install.md#upgrade). Jobs and apps go on during one.
+- **New versions:** see [Update](install.md#update). Jobs and apps go on during one.
 
 ## When something goes wrong
 

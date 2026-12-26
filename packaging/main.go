@@ -1,15 +1,23 @@
-// This program makes the Debian packages, on any system that has Go:
+// This program makes the files of a release, on any system that has Go:
 //
 //	go run ./packaging 0.1.0
 //
-// They end up in dist, one for each kind of processor. A version that is to
-// come before another, such as a test version, has a tilde: 0.1.0~rc1.
+// They end up in dist/v0.1.0. A version that is to come before another, such
+// as a test version, looks like this: 0.1.0-rc.1.
+//
+// It can also make Debian packages, which are not part of a release for now:
+//
+//	go run ./packaging deb 0.1.0
+//
+// They end up in dist. There, a test version has a tilde: 0.1.0~rc1.
 package main
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"embed"
 	"errors"
 	"fmt"
@@ -22,9 +30,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"compufab/internal/install"
 )
 
-//go:embed *.service *.conf postinst prerm postrm
+//go:embed install.sh postinst prerm postrm
 var files embed.FS
 
 const control = `Package: compufab
@@ -52,16 +62,93 @@ func main() {
 }
 
 func build(args []string) error {
-	if len(args) != 1 || !regexp.MustCompile(`^[0-9][0-9A-Za-z.+~]*$`).MatchString(args[0]) {
-		return errors.New("expected a version, such as: go run ./packaging 0.1.0")
+	switch {
+	case len(args) == 1 && install.Released(args[0]):
+		return release(args[0])
+	case len(args) == 2 && args[0] == "deb" && regexp.MustCompile(`^[0-9][0-9A-Za-z.+~]*$`).MatchString(args[1]):
+		return packages(args[1])
 	}
-	version, at := args[0], time.Now()
+	return errors.New("expected a version, such as: go run ./packaging 0.1.0")
+}
+
+// release makes an archive for each kind of machine, the script that installs
+// one, and the list of checksums.
+func release(version string) error {
+	at, legal, err := source()
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join("dist", "v"+version)
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	script := bytes.Replace(packed("install.sh"), []byte("\nrelease= #"), []byte("\nrelease="+version+" #"), 1)
+	if bytes.Equal(script, packed("install.sh")) {
+		return errors.New("install.sh has no place for the version")
+	}
+	list := []entry{{"install.sh", 0o755, script}}
+	for _, system := range []string{"linux", "darwin"} {
+		for _, arch := range []string{"amd64", "arm64"} {
+			binary, err := compile(version, system, arch)
+			if err != nil {
+				return err
+			}
+			contents := []entry{{"cfab", 0o755, binary}, {"LICENSES.txt", 0o644, legal}}
+			list = append(list, entry{install.Archive(version, system, arch), 0o644, archive(contents, at, "")})
+		}
+	}
+	binary, err := compile(version, "windows", "amd64") // For the command line only.
+	if err != nil {
+		return err
+	}
+	list = append(list, entry{"cfab_" + version + "_windows_amd64.zip", 0o644, zipped([]entry{{"cfab.exe", 0o755, binary}, {"LICENSES.txt", 0o644, legal}}, at)})
+	var sums bytes.Buffer
+	for _, f := range list {
+		fmt.Fprintf(&sums, "%x  %s\n", sha256.Sum256(f.data), f.name)
+	}
+	for _, f := range append(list, entry{install.Sums, 0o644, sums.Bytes()}) {
+		if err := os.WriteFile(filepath.Join(dir, f.name), f.data, os.FileMode(f.mode)); err != nil {
+			return err
+		}
+	}
+	fmt.Print(dir, "\n", sums.String())
+	return nil
+}
+
+// source tells when the source was last changed, so that the same source makes
+// the same files, and the licenses of what is in it.
+func source() (at time.Time, legal []byte, err error) {
+	at = time.Now()
 	if out, err := exec.Command("git", "log", "-1", "--format=%ct").Output(); err == nil { // So that the same source makes the same package.
 		if s, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64); err == nil {
 			at = time.Unix(s, 0)
 		}
 	}
-	legal, err := licenses()
+	legal, err = licenses()
+	return at, legal, err
+}
+
+func compile(version, system, arch string) ([]byte, error) {
+	dir, err := os.MkdirTemp("", "cfab-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	program := filepath.Join(dir, "cfab")
+	c := exec.Command("go", "build", "-trimpath", "-ldflags", "-s -w -X main.version="+version, "-o", program, "./cmd/cfab")
+	c.Env = append(os.Environ(), "GOOS="+system, "GOARCH="+arch, "CGO_ENABLED=0")
+	c.Stderr = os.Stderr
+	if err := c.Run(); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(program)
+}
+
+func packages(version string) error {
+	at, legal, err := source()
 	if err != nil {
 		return err
 	}
@@ -69,23 +156,16 @@ func build(args []string) error {
 		return err
 	}
 	for _, arch := range []string{"amd64", "arm64"} {
-		program := filepath.Join("dist", "cfab-linux-"+arch)
-		c := exec.Command("go", "build", "-trimpath", "-ldflags", "-s -w -X main.version="+version, "-o", program, "./cmd/cfab")
-		c.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+arch, "CGO_ENABLED=0")
-		c.Stderr = os.Stderr
-		if err := c.Run(); err != nil {
-			return err
-		}
-		binary, err := os.ReadFile(program)
+		binary, err := compile(version, "linux", arch)
 		if err != nil {
 			return err
 		}
 		contents := []entry{
-			{"etc/cfab/agent.conf", 0o644, packed("agent.conf")},
-			{"etc/cfab/server.conf", 0o644, packed("server.conf")},
+			{"etc/cfab/agent.conf", 0o644, install.File("agent.conf")},
+			{"etc/cfab/server.conf", 0o644, install.File("server.conf")},
 			{"usr/bin/cfab", 0o755, binary},
-			{"usr/lib/systemd/system/cfab-agent.service", 0o644, packed("cfab-agent.service")},
-			{"usr/lib/systemd/system/cfab-server.service", 0o644, packed("cfab-server.service")},
+			{"usr/lib/systemd/system/cfab-agent.service", 0o644, install.File("cfab-agent.service")},
+			{"usr/lib/systemd/system/cfab-server.service", 0o644, install.File("cfab-server.service")},
 			{"usr/share/doc/compufab/copyright", 0o644, legal},
 		}
 		size := 0
@@ -128,8 +208,8 @@ func deb(control, contents []entry, at time.Time) []byte {
 	out := bytes.NewBufferString("!<arch>\n")
 	for _, f := range []entry{
 		{name: "debian-binary", data: []byte("2.0\n")},
-		{name: "control.tar.gz", data: archive(control, at)},
-		{name: "data.tar.gz", data: archive(contents, at)},
+		{name: "control.tar.gz", data: archive(control, at, "./")},
+		{name: "data.tar.gz", data: archive(contents, at, "./")},
 	} {
 		fmt.Fprintf(out, "%-16s%-12d%-6d%-6d%-8s%-10d`\n", f.name, at.Unix(), 0, 0, "100644", len(f.data))
 		out.Write(f.data)
@@ -140,8 +220,9 @@ func deb(control, contents []entry, at time.Time) []byte {
 	return out.Bytes()
 }
 
-// archive holds the files and the directories they are in, all owned by root.
-func archive(list []entry, at time.Time) []byte {
+// archive holds the files, all owned by root. With a prefix, which packages
+// need, it also has the directories they are in.
+func archive(list []entry, at time.Time, prefix string) []byte {
 	var out bytes.Buffer
 	z, _ := gzip.NewWriterLevel(&out, gzip.BestCompression)
 	t := tar.NewWriter(z)
@@ -158,18 +239,36 @@ func archive(list []entry, at time.Time) []byte {
 	seen := map[string]bool{}
 	for _, f := range list {
 		var dirs []string
-		for d := path.Dir(f.name); !seen[d]; d = path.Dir(d) {
+		for d := path.Dir(f.name); prefix != "" && !seen[d]; d = path.Dir(d) {
 			seen[d], dirs = true, append(dirs, d)
 			if d == "." {
 				break
 			}
 		}
 		for _, d := range slices.Backward(dirs) {
-			add(tar.Header{Typeflag: tar.TypeDir, Name: strings.TrimSuffix("./"+d+"/", "./"), Mode: 0o755}, nil)
+			add(tar.Header{Typeflag: tar.TypeDir, Name: strings.TrimSuffix(prefix+d+"/", "./"), Mode: 0o755}, nil)
 		}
-		add(tar.Header{Typeflag: tar.TypeReg, Name: "./" + f.name, Mode: f.mode}, f.data)
+		add(tar.Header{Typeflag: tar.TypeReg, Name: prefix + f.name, Mode: f.mode}, f.data)
 	}
 	if err := errors.Join(t.Close(), z.Close()); err != nil {
+		panic(err)
+	}
+	return out.Bytes()
+}
+
+func zipped(list []entry, at time.Time) []byte {
+	var out bytes.Buffer
+	z := zip.NewWriter(&out)
+	for _, f := range list {
+		w, err := z.CreateHeader(&zip.FileHeader{Name: f.name, Method: zip.Deflate, Modified: at.UTC()})
+		if err == nil {
+			_, err = w.Write(f.data)
+		}
+		if err != nil {
+			panic(err) // Writing to memory does not fail.
+		}
+	}
+	if err := z.Close(); err != nil {
 		panic(err)
 	}
 	return out.Bytes()

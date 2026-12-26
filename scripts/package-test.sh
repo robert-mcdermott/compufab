@@ -18,11 +18,11 @@ if [ "${1:-}" = build ]; then
 	trap 'rm -rf "$copy"' EXIT
 	mkdir -p "$OUT"
 	cp -R LICENSE go.mod go.sum cmd internal packaging "$copy/"
-	(cd "$copy" && go run ./packaging 0.0.1)
+	(cd "$copy" && go run ./packaging deb 0.0.1)
 	# The list of upgrades ends with "`}" at the start of a line.
 	awk '!done && /^`}$/ { print "`, `CREATE TABLE package_test(x);`}"; done = 1; next } { print }' internal/server/store.go >"$copy/internal/server/store.go"
 	! cmp -s internal/server/store.go "$copy/internal/server/store.go"
-	(cd "$copy" && go run ./packaging 0.0.2)
+	(cd "$copy" && go run ./packaging deb 0.0.2)
 	cp "$copy"/dist/*.deb "$OUT/"
 	exit
 fi

@@ -84,9 +84,11 @@ Still to be confirmed: a pool with more than a few machines, and what people who
   real Entra ID)
 - Rules for how long logs and outputs are kept (built)
 - An OpenAPI document
-- A Debian and Ubuntu package, service files, and tested upgrade, backup and restore (built, see [installing](install.md))
-- A package for Red Hat and its relatives
-- Installation without internet access
+- Releases that one command installs on any Linux with systemd, `cfab update`, and tested backup and restore (built, see
+  [installing](install.md))
+- Installation without internet access (built for CompuFab itself; the images of apps still need a registry within reach)
+- Packages for Debian, and for Red Hat and its relatives, if a pilot user needs them. The one for Debian can be built, but is
+  not part of the releases
 - Metrics endpoint covering queue time, startup time, use and failures by cause
 - Guides for [the people who use a pool](using.md) and [whoever takes care of it](operating.md) (built)
 - Security review of the gateway, enrollment and agent (done; a review by someone outside the project is still worth having)

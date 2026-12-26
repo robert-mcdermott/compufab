@@ -84,6 +84,12 @@ The pool, for administrators
   cfab storage keep [options]             set after how many days they are deleted
   cfab audit                              show who did what
 
+This program
+  cfab version                            say which release it is
+  cfab update [--version NUMBER]          change to the latest release, or to another
+  cfab install                            put this file in its place, with its services
+  cfab uninstall                          remove it, but keep all data
+
 Add --help to a command to see its options.
 `
 
@@ -135,6 +141,12 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 	case "version", "--version":
 		fmt.Fprintln(a.out, "cfab", a.version)
 		return nil
+	case "update":
+		return a.update(ctx, args)
+	case "install":
+		return a.install(ctx, args)
+	case "uninstall":
+		return a.uninstall(ctx, args)
 	case "server init":
 		return a.serverInit(args)
 	case "server token":
@@ -249,7 +261,7 @@ func parse(fs *flag.FlagSet, args []string, n int) ([]string, error) {
 	return pos, nil
 }
 
-// systemDir is where the package keeps the data of a server or an agent.
+// systemDir is where the services of the whole machine keep the data of a server or an agent.
 func systemDir(kind string) string { return "/var/lib/cfab/" + kind }
 
 func defaultDir(kind string) string {
@@ -267,16 +279,6 @@ func defaultDir(kind string) string {
 		}
 	}
 	return dir
-}
-
-// howToStart is the command that starts a server or an agent.
-func howToStart(kind, option, dir string) string {
-	if dir == systemDir(kind) {
-		if _, err := os.Stat("/usr/lib/systemd/system/cfab-" + kind + ".service"); err == nil {
-			return "sudo systemctl enable --now cfab-" + kind
-		}
-	}
-	return fmt.Sprintf("cfab %s %s %q", kind, option, dir)
 }
 
 func (a *app) logger() *slog.Logger { return slog.New(slog.NewTextHandler(a.err, nil)) }
@@ -326,7 +328,7 @@ func (a *app) serverInit(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, "Created a server in %s\n\nStart it:\n  %s\n\nThen log in as the administrator. This token is shown only once:\n", *dir, howToStart("server", "--data", *dir))
+	fmt.Fprintf(a.out, "Created a server in %s\n\nStart it:\n  %s\n\nThen log in as the administrator. This token is shown only once:\n", *dir, serviceCommand("server", "--data", *dir))
 	a.loginHint(fingerprint, token)
 	fmt.Fprintf(a.out, "\nAfter that, this opens the web portal:\n  cfab portal\n")
 	return nil
@@ -403,7 +405,7 @@ func (a *app) serverRestore(ctx context.Context, args []string) error {
 	if r.Ended > 0 {
 		fmt.Fprintf(a.out, "Runs that were waiting then and are not started now, since they may have run in the meantime: %d.\n", r.Ended)
 	}
-	fmt.Fprintf(a.out, "\nStart it:\n  %s\n", howToStart("server", "--data", *dir))
+	fmt.Fprintf(a.out, "\nStart it:\n  %s\n", serviceCommand("server", "--data", *dir))
 	return nil
 }
 
@@ -483,7 +485,7 @@ func (a *app) agentJoin(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, "Joined as node %s (%s).\n\nStart the agent:\n  %s\n", *name, cfg.NodeID, howToStart("agent", "--state", *dir))
+	fmt.Fprintf(a.out, "Joined as node %s (%s).\n\nStart the agent:\n  %s\n", *name, cfg.NodeID, serviceCommand("agent", "--state", *dir))
 	return nil
 }
 
@@ -971,7 +973,14 @@ func (a *app) nodesToken(ctx context.Context, args []string) error {
 	if err := c.call(ctx, "POST", "/join-tokens", nil, &t); err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, "Run this on the machine to add. It works once, until %s:\n\n  sudo cfab agent join %s --token %s\n\nOn a Mac, or if CompuFab was not installed there from its package, leave out sudo.\n%s",
+	var s api.ServerInfo
+	if err := c.call(ctx, "GET", "/server", nil, &s); err != nil {
+		return err
+	}
+	if s.Install != "" {
+		fmt.Fprintf(a.out, "If CompuFab is not on the machine yet, install it there:\n\n  %s\n\n", plain(s.Install))
+	}
+	fmt.Fprintf(a.out, "Run this on the machine to add. It works once, until %s:\n\n  sudo cfab agent join %s --token %s\n\nOn a Mac, or if CompuFab is installed there only for you, leave out sudo.\n%s",
 		t.ExpiresAt.Local().Format(time.TimeOnly), strings.TrimPrefix(c.Server, "https://"), t.Token, c.onlyHere())
 	return nil
 }

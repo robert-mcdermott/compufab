@@ -156,8 +156,18 @@ A run that no machine could ever hold is refused at once, with the most that you
 
 ## The command line
 
-Everything the portal does, the program `cfab` does too. Ask your administrator for it. Then, in the portal, choose your name at
-the top right and **Make a token**. That shows a command to run once:
+Everything the portal does, the program `cfab` does too. On a Mac or on Linux, this installs it for you alone, and needs no
+administrator rights:
+
+```bash
+curl -fsSL https://github.com/robert-mcdermott/compufab/releases/latest/download/install.sh | sh
+```
+
+For Windows, there is a `zip` file with `cfab.exe` among the
+[releases](https://github.com/robert-mcdermott/compufab/releases). It has **not been tested** much. Later, `cfab update` gets
+the latest release, except on Windows.
+
+Then, in the portal, choose your name at the top right and **Make a token**. That shows a command to run once:
 
 ```bash
 cfab login https://fab.example.org:8443 --fingerprint … --token …

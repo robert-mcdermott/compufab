@@ -1,24 +1,27 @@
-# Installing, upgrading and backing up
+# Installing, updating and backing up
 
-This is for a pool on Debian or Ubuntu machines. One of them runs the server; the others run agents. One machine can do both.
-For a first look, "Try it" in the [README](../README.md) is quicker. If you may not install packages on a machine, see
-[Without sudo](#without-sudo). What comes after installing is in [Running a pool](operating.md).
+One machine of a pool runs the server; the others run agents. One machine can do both. They need Linux with systemd, which
+nearly all have, and an Intel/AMD or ARM processor of 64 bits. What comes after installing is in [Running a pool](operating.md).
 
 ## Install
 
-There is no release to download yet. On any computer with Go 1.26, make the packages for Intel/AMD and ARM machines:
+Run this on each machine, the server too:
 
 ```bash
-go run ./packaging 0.1.0
+curl -fsSL https://github.com/robert-mcdermott/compufab/releases/latest/download/install.sh | sudo sh
 ```
 
-Copy the one that matches from `dist` to each machine, and install it there:
+It gets the latest release, checks that it arrived undamaged, and adds the program `cfab` and two services, `cfab-server` and
+`cfab-agent`. Neither runs until you set it up as below. If you want to read [the script](../packaging/install.sh) first, it is
+short.
 
-```bash
-sudo apt install ./compufab_0.1.0_amd64.deb
-```
-
-That adds the program `cfab` and two services, `cfab-server` and `cfab-agent`. Neither runs until you set it up as below.
+| Instead | |
+|---|---|
+| Only the command line, for yourself, also on a Mac | The same line with `sh` in place of `sudo sh` |
+| Everything, but without `sudo` | See [Without sudo](#without-sudo) |
+| A certain release | End the line with `sudo sh -s -- --version 0.1.0` |
+| Behind a proxy that programs have to be told about | End the line with `sudo https_proxy=http://proxy.example.org:3128 sh` |
+| A machine without internet access | See [Without internet](#without-internet) |
 
 ### The server
 
@@ -57,7 +60,8 @@ because they keep using the address they joined with.
 
 ### Each machine of the pool
 
-Install Docker or Podman, and for GPUs what the [README](../README.md) names. With Podman, its socket has to be on:
+Install CompuFab as above, Docker or Podman, and for GPUs what the [README](../README.md) names. With Podman, its socket has
+to be on:
 
 ```bash
 sudo systemctl enable --now podman.socket
@@ -80,22 +84,21 @@ sudo journalctl -u cfab-server -u cfab-agent -n 50
 
 ## Without sudo
 
-`cfab` is a single file that also runs from your home folder, as you and without a package. What is different then:
+`cfab` also runs from your home folder, as you. What is different then:
 
 - With Docker, your account has to be in the group `docker`. Someone with administrator rights has to install Docker and
   arrange that once. It gives your account the same power as root on that machine. Log out and in again afterwards.
 - Podman can work without root, but CompuFab has **not been tested** that way.
 - The server cannot use ports below 1024 on most systems, such as 443. The usual 8443 is fine.
 
-Making the packages also leaves the program itself in `dist`, as `cfab-linux-amd64` for Intel/AMD and `cfab-linux-arm64` for
-ARM. Copy the one that matches to the machine, and there put it in its place:
+Install it only for you, by leaving out `sudo`:
 
 ```bash
-install -D -m 755 cfab-linux-amd64 ~/.local/bin/cfab
+curl -fsSL https://github.com/robert-mcdermott/compufab/releases/latest/download/install.sh | sh
 ```
 
-If the command `cfab` is not found, log out and in again. Then prepare the machine as above, but leave out `sudo` everywhere. On
-the server:
+The program goes to `~/.local/bin`. If your shell does not find it there, the script says what to do. Then prepare the machine
+as above, but leave out `sudo` everywhere. On the server:
 
 ```bash
 cfab server init
@@ -109,27 +112,7 @@ cfab agent join SERVER --token TOKEN
 
 ### Start it, also after a reboot
 
-`cfab server` and `cfab agent` run until you close the terminal. To keep them running, make them services of your own. This one
-file serves for both:
-
-```bash
-mkdir -p ~/.config/systemd/user
-cat > ~/.config/systemd/user/cfab@.service <<'END'
-[Unit]
-Description=CompuFab %i
-StartLimitIntervalSec=0
-
-[Service]
-Type=exec
-EnvironmentFile=-%h/.config/cfab/%i.conf
-ExecStart=%h/.local/bin/cfab %i $OPTIONS
-Restart=always
-RestartSec=3
-
-[Install]
-WantedBy=default.target
-END
-```
+Installing it has also made `cfab@server` and `cfab@agent`, two services of your own. They do not run yet.
 
 Your services normally start when you log in and stop when you log out. This makes them start with the machine and stay:
 
@@ -157,46 +140,66 @@ journalctl --user -u 'cfab@*' -n 50
 
 ### What else is different
 
-| | With the package | Without sudo |
+| | With sudo | Without sudo |
 |---|---|---|
 | Services | `cfab-server`, `cfab-agent` | `cfab@server`, `cfab@agent`, with `systemctl --user` |
 | Options | `/etc/cfab/server.conf` | `~/.config/cfab/server.conf` |
 | Data | `/var/lib/cfab/server` | `~/.config/cfab/server` |
 
-The same goes for `agent` in place of `server`. Everything below works with these names and without `sudo`, except for how a new
-version gets there. To upgrade, or to go back, put the other program in place and restart what is running:
+The same goes for `agent` in place of `server`. Everything below works with these names and without `sudo`.
+
+## Without internet
+
+On a computer that has internet access, get the archive for the machine from the
+[releases](https://github.com/robert-mcdermott/compufab/releases), such as `cfab_0.1.0_linux_amd64.tar.gz`, and compare its
+checksum with the one in `SHA256SUMS`. Copy it to the machine, and there:
 
 ```bash
-install -D -m 755 cfab-linux-amd64 ~/.local/bin/cfab
+tar -xzf cfab_0.1.0_linux_amd64.tar.gz cfab
 ```
 
 ```bash
-systemctl --user try-restart 'cfab@*'
+sudo ./cfab install
 ```
 
-To remove CompuFab, run `systemctl --user disable --now cfab@agent`, or `cfab@server`, and delete the program, the service file
-and `~/.config/cfab`.
+This does all that the script does. For a newer release, do the same again: it updates what is there. The images of jobs and
+apps come from the internet too, so those have to be on the machine already, or in a registry that it can reach.
 
-## Upgrade
-
-Make a backup, then install the new package over the old one: first on the server, then on the other machines, in any order.
+If you have many such machines, put copies of the releases on a web server, with the same directories as on GitHub:
+`download/v0.1.0/` with all files of that release, and `latest/download/` with those of the latest one. Then add its address:
 
 ```bash
-sudo apt install ./compufab_0.2.0_amd64.deb
+curl -fsSL https://mirror.example.org/compufab/latest/download/install.sh | sudo CFAB_RELEASES=https://mirror.example.org/compufab sh
+```
+
+```bash
+sudo CFAB_RELEASES=https://mirror.example.org/compufab cfab update
+```
+
+## Update
+
+Make a [backup](#back-up), and then run this: first on the server, then on the other machines, in any order.
+
+```bash
+sudo cfab update
 ```
 
 What is running restarts by itself. **Jobs and apps go on.** The portal is away for a moment, and open apps have to connect
-again. Your options stay as they are.
+again. Your options stay as they are. If you installed CompuFab only for yourself, leave out `sudo`. What you started in a
+terminal, as on a Mac, you have to restart yourself.
+
+`cfab update --check` only says whether there is a newer release. [The list of changes](../CHANGELOG.md) says what is in it.
+Nothing updates by itself.
 
 If the new version stores things differently, the server first copies its database to `before-upgrade.db`, beside it in
 `/var/lib/cfab/server`. It then changes the database completely or not at all.
 
 ### Going back
 
-Install the older package again:
+Name the release you want:
 
 ```bash
-sudo apt install --allow-downgrades ./compufab_0.1.0_amd64.deb
+sudo cfab update --version 0.1.0
 ```
 
 If the database had changed, the older server does not start, and its log says so. Put the copy back:
@@ -213,7 +216,7 @@ sudo cfab server restore /var/lib/cfab/server/before-upgrade.db
 sudo systemctl start cfab-server
 ```
 
-What happened after the upgrade is then forgotten, as described [below](#what-a-restored-server-does-not-know). The newer
+What happened after the update is then forgotten, as described [below](#what-a-restored-server-does-not-know). The newer
 database is kept as `replaced.db`.
 
 ## Keep the disk from filling up
@@ -261,7 +264,7 @@ sudo cfab server restore --data /tmp/try cfab-monday.tar.gz
 
 ## Restore
 
-On a new machine, install the package, and instead of `cfab server init` run:
+On a new machine, [install CompuFab](#install), and instead of `cfab server init` run:
 
 ```bash
 sudo cfab server restore cfab-monday.tar.gz
@@ -297,7 +300,24 @@ It knows the world as it was when the backup was made. So right after restoring 
 
 ## Remove
 
-`sudo apt remove compufab` stops the services and deletes the program. `/var/lib/cfab` stays until you delete it.
+```bash
+sudo cfab uninstall
+```
+
+This stops the services and deletes the program. `/var/lib/cfab` and `/etc/cfab` stay until you delete them. If you installed it
+only for yourself, leave out `sudo`; your data is in `~/.config/cfab`.
 
 On a machine of the pool, first let the work end with **Drain** in the portal, then remove the machine there. Otherwise its
 containers go on without anyone looking after them.
+
+## Build it yourself
+
+With Go 1.26 and the source, this makes the same files as a release, in `dist/v0.1.0`:
+
+```bash
+go run ./packaging 0.1.0
+```
+
+`go run ./packaging deb 0.1.0` makes packages for Debian and Ubuntu instead. They are not part of the releases for now. A
+machine that has one is updated with the next package, not with `cfab update`. To change over, run `sudo apt remove compufab`
+and then the script. Your data and options stay.

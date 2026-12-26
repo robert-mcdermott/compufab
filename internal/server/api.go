@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"compufab/internal/api"
+	"compufab/internal/install"
 	"compufab/internal/pki"
 )
 
@@ -61,7 +62,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET "+callbackPath, s.comeBack)
 	handle("POST /api/v1/sign-out", s.signOut)
 	handle("GET /api/v1/server", func(w http.ResponseWriter, r *http.Request, u user) error {
-		return send(w, 200, api.ServerInfo{Version: s.Version, Fingerprint: s.ca.Fingerprint()})
+		return send(w, 200, api.ServerInfo{Version: s.Version, Fingerprint: s.ca.Fingerprint(), Install: install.Command(s.Version)})
 	})
 
 	handle("GET /api/v1/whoami", func(w http.ResponseWriter, r *http.Request, u user) error {
