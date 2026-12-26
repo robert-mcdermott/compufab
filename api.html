@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>The API – CompuFab</title>
+<meta name="description" content="The same from your own programs, with a script to begin with.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/api.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/api.html">
+<meta property="og:title" content="The API – CompuFab">
+<meta property="og:description" content="The same from your own programs, with a script to begin with.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?d2971cf8">
+<script src="site.js?d2971cf8" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html" aria-current="page">The API</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Use a pool</p>
+<h1>The API</h1>
+<p>Whatever the portal does, a program of yours can do too: start jobs, wait for them, get their files, or see what is free. The
+<a href="api-reference.html">reference</a> lists every request. This page shows how to begin.</p>
+<p>For a script on your own computer, <a href="command-line.html">the command line</a> is often easier. Use the API when you want to build
+CompuFab into something else, or where you cannot install a program.</p>
+<h2 id="get-a-token">Get a token<a class="anchor" href="#get-a-token" aria-label="Link to this section">#</a></h2>
+<p>In the portal, choose your name at the top right and <strong>Make a token</strong>. That shows a command, and the token is what comes after
+<code>--token</code> in it. Put it and the address of the server into variables, which all examples here use:</p>
+<div class="code shell"><pre tabindex="0"><code>export FAB=https://fab.example.org:8443</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>export TOKEN=cfab_…</code></pre></div>
+<p>A token works for 90 days, and can do whatever you can. Give each program one of its own, so that you can revoke it alone.</p>
+<h2 id="try-it">Try it<a class="anchor" href="#try-it" aria-label="Link to this section">#</a></h2>
+<div class="code shell"><pre tabindex="0"><code>curl <span>-H</span> &quot;Authorization: Bearer $TOKEN&quot; $FAB/api/v1/whoami</code></pre></div>
+<p>That says who you are, as JSON. If curl does not trust the server's certificate, see
+<a href="#if-the-certificate-is-not-trusted">below</a>.</p>
+<h2 id="run-a-job">Run a job<a class="anchor" href="#run-a-job" aria-label="Link to this section">#</a></h2>
+<div class="code shell"><pre tabindex="0"><code>curl <span>-H</span> &quot;Authorization: Bearer $TOKEN&quot; $FAB/api/v1/projects/default/runs <span>-d</span> '{
+  &quot;image&quot;: <span>&quot;docker.io/library/python:3.12-slim-bookworm&quot;,</span>
+  &quot;command&quot;: [&quot;python&quot;, <span>&quot;-c&quot;,</span> &quot;print(6 * 7)&quot;]
+}'</code></pre></div>
+<p>The job goes into the queue of the project <code>default</code>, and starts when a machine has room. The answer describes it, and begins
+with its <code>id</code>, which you need for everything else. <a href="api-reference.html#newrun">NewRun</a> lists what you can ask for, such as CPUs,
+memory, GPUs and a time limit.</p>
+<p>This shows what it prints, until it ends:</p>
+<div class="code shell"><pre tabindex="0"><code>curl <span>-N</span> <span>-H</span> &quot;Authorization: Bearer $TOKEN&quot; &quot;$FAB/api/v1/runs/ID/logs?follow=1&quot;</code></pre></div>
+<p>And this shows how it went:</p>
+<div class="code shell"><pre tabindex="0"><code>curl <span>-H</span> &quot;Authorization: Bearer $TOKEN&quot; $FAB/api/v1/runs/ID</code></pre></div>
+<p>Look at <code>state</code>. It ends as <code>succeeded</code>, <code>failed</code> or <code>cancelled</code>, and <code>reason</code> says why. While the job waits, <code>waiting</code> says for
+what. Nothing calls you back when it ends: either follow the output, or ask every few seconds.</p>
+<h2 id="a-whole-script">A whole script<a class="anchor" href="#a-whole-script" aria-label="Link to this section">#</a></h2>
+<p>This one runs a job, shows what it prints, and saves its files. It needs only Python 3. Save it as <code>run.py</code>:</p>
+<div class="code"><pre tabindex="0"><code>import json, os, shutil, sys, time, urllib.error, urllib.request, uuid
+
+
+def ask(method, path, body=None):
+    request = urllib.request.Request(os.environ[&quot;FAB&quot;] + &quot;/api/v1&quot; + path, method=method)
+    request.add_header(&quot;Authorization&quot;, &quot;Bearer &quot; + os.environ[&quot;TOKEN&quot;])
+    if body is not None:
+        request.data = json.dumps(body).encode()
+        request.add_header(&quot;Idempotency-Key&quot;, str(uuid.uuid4()))
+    try:
+        return urllib.request.urlopen(request)
+    except urllib.error.HTTPError as e:
+        problem = json.load(e)
+        sys.exit(f&quot;{problem.get('field', 'CompuFab')}: {problem['error']}&quot;)
+
+
+# Start it.
+run = json.load(ask(&quot;POST&quot;, &quot;/projects/default/runs&quot;, {
+    &quot;image&quot;: sys.argv[1],
+    &quot;command&quot;: sys.argv[2:],
+    &quot;memory&quot;: &quot;512MiB&quot;,
+    &quot;time_limit&quot;: &quot;1h&quot;,
+}))
+path = &quot;/runs/&quot; + run[&quot;id&quot;]
+print(&quot;Started&quot;, run[&quot;id&quot;], file=sys.stderr)
+
+# Show what it prints. This ends when the job does.
+for line in ask(&quot;GET&quot;, path + &quot;/logs?follow=1&quot;):
+    print(line.decode(errors=&quot;replace&quot;), end=&quot;&quot;, flush=True)
+
+# Its files may take a moment to arrive from the machine.
+run = json.load(ask(&quot;GET&quot;, path))
+while run.get(&quot;outputs&quot;, {}).get(&quot;state&quot;) == &quot;pending&quot;:
+    time.sleep(1)
+    run = json.load(ask(&quot;GET&quot;, path))
+if run.get(&quot;outputs&quot;, {}).get(&quot;files&quot;):
+    with open(run[&quot;id&quot;] + &quot;.tar&quot;, &quot;wb&quot;) as file:
+        shutil.copyfileobj(ask(&quot;GET&quot;, path + &quot;/outputs.tar&quot;), file)
+    print(&quot;Saved its files in&quot;, file.name, file=sys.stderr)
+
+if run[&quot;state&quot;] != &quot;succeeded&quot;:
+    sys.exit(f&quot;It {run['state']}: {run.get('reason', '')}&quot;)</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>python3 run.py <span>docker.io/library/python:3.12-slim-bookworm</span> python <span>-c</span> 'open(&quot;/outputs/answer.txt&quot;, &quot;w&quot;).write(&quot;42&quot;)'</code></pre></div>
+<p>Whatever the job writes to <code>/outputs</code> is in the archive. To start many jobs, send one request for each. They wait in line, up to
+1000 in each project.</p>
+<h2 id="when-something-goes-wrong">When something goes wrong<a class="anchor" href="#when-something-goes-wrong" aria-label="Link to this section">#</a></h2>
+<p>Every failure has a status of 400 or above, and a body that says why. <code>field</code> is there if it is about one part of what you sent:</p>
+<div class="code"><pre tabindex="0"><code>{&quot;error&quot;: &quot;must be a size such as \&quot;512MiB\&quot;&quot;, &quot;field&quot;: &quot;memory&quot;}</code></pre></div>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Status</th><th scope="col">What it means</th><th scope="col">What to do</th></tr></thead><tbody><tr><td><code>400</code></td><td>The request makes no sense, or no machine could ever do it</td><td>Change it</td></tr><tr><td><code>401</code></td><td>The token is missing, wrong, expired or revoked</td><td>Make a new one</td></tr><tr><td><code>403</code></td><td>Only administrators can do this</td><td>Ask one</td></tr><tr><td><code>404</code></td><td>It does not exist, or it is not yours</td><td>Check the ID or the name</td></tr><tr><td><code>409</code></td><td>It cannot be done now, such as stopping a run that is locked</td><td><code>error</code> says what is in the way</td></tr><tr><td><code>410</code></td><td>It was deleted because of its age</td><td></td></tr><tr><td><code>429</code></td><td>Too many jobs wait in the project, or too many passwords were wrong</td><td>Try again later</td></tr><tr><td><code>500</code> and above</td><td>Something is wrong on the server</td><td>Try again later, and tell an administrator</td></tr></tbody></table></div>
+<p><strong>No answer at all?</strong> Then you cannot know whether the job was started. So send an <code>Idempotency-Key</code> with it, as the script
+does: any text that you use only once. If you send the same request again with the same key, you get the first run again, and
+not a second one.</p>
+<h2 id="good-to-know">Good to know<a class="anchor" href="#good-to-know" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Sizes</strong> are text such as <code>&quot;512MiB&quot;</code> or <code>&quot;1.5GiB&quot;</code>. <strong>Lengths of time</strong> are text such as <code>&quot;90m&quot;</code> or <code>&quot;1h30m&quot;</code>. Moments are
+in UTC.</li><li><strong>A field with a wrong name</strong> is refused, and never ignored. So a typing error cannot leave you with fewer GPUs than you
+meant.</li><li><strong>Lists of runs</strong> have at most 100, the newest first. For the next ones, add <code>before=</code> with the ID of the last.</li><li><strong>You see your own runs only.</strong> Administrators see all of them, and get only their own with <code>mine=1</code>.</li><li><strong>Apps</strong> can be launched and stopped, but their pages open only in the browser of the person who started them.</li><li><strong>For numbers over time,</strong> use the <a href="monitoring.html#metrics">metrics</a> instead of asking for lists again and again.</li></ul>
+<h2 id="make-a-client-from-the-description">Make a client from the description<a class="anchor" href="#make-a-client-from-the-description" aria-label="Link to this section">#</a></h2>
+<p>Each server describes its API in the OpenAPI format, version 3.0, at <code>/api/v1/openapi.json</code>. That needs no token. The one for
+the latest version is <a href="https://robert-mcdermott.github.io/compufab/openapi.json">on the website</a> too. Many tools can read it:
+some make a client for your programming language from it, and others let you try requests in a window.</p>
+<div class="code shell"><pre tabindex="0"><code>curl <span>-o</span> openapi.json $FAB/api/v1/openapi.json</code></pre></div>
+<h2 id="if-the-certificate-is-not-trusted">If the certificate is not trusted<a class="anchor" href="#if-the-certificate-is-not-trusted" aria-label="Link to this section">#</a></h2>
+<p>A server without a certificate of its own uses one that only <code>cfab</code> trusts by itself. Never tell your program to accept just any
+certificate, since then someone else could get your token. Save the server's instead. This works for any address that it has in
+its certificate, which are its own name, <code>localhost</code> and those given with <code>--hosts</code>:</p>
+<div class="code shell"><pre tabindex="0"><code>openssl s_client <span>-showcerts</span> <span>-connect</span> fab.example.org:8443 &lt;/dev/null 2&gt;/dev/null |
+  awk '/BEGIN CERT/ {c = &quot;&quot;} {c = c $0 &quot;\n&quot;} /END CERT/ {last = c} END {printf &quot;%s&quot;, last}' &gt;fab.pem</code></pre></div>
+<p>Make sure that it is the right one. This has to print what comes after <code>--fingerprint</code> in the command from the portal:</p>
+<div class="code shell"><pre tabindex="0"><code>openssl x509 <span>-in</span> fab.pem <span>-outform</span> der | openssl dgst <span>-sha256</span></code></pre></div>
+<p>Then let curl and Python use it, in this terminal:</p>
+<div class="code shell"><pre tabindex="0"><code>export CURL_CA_BUNDLE=$PWD/fab.pem SSL_CERT_FILE=$PWD/fab.pem</code></pre></div>
+<h2 id="what-can-change">What can change<a class="anchor" href="#what-can-change" aria-label="Link to this section">#</a></h2>
+<p>CompuFab is young. Until version 1.0 an update can change the API, and the <a href="changes.html">release notes</a> say so. Answers can
+get new fields with any update, so let your program ignore those that it does not know.</p>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="command-line.html"><span>Previous</span>The command line</a><a class="next" href="setup.html"><span>Next</span>Set up a pool</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/api.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#get-a-token">Get a token</a></li><li class="level2"><a href="#try-it">Try it</a></li><li class="level2"><a href="#run-a-job">Run a job</a></li><li class="level2"><a href="#a-whole-script">A whole script</a></li><li class="level2"><a href="#when-something-goes-wrong">When something goes wrong</a></li><li class="level2"><a href="#good-to-know">Good to know</a></li><li class="level2"><a href="#make-a-client-from-the-description">Make a client from the description</a></li><li class="level2"><a href="#if-the-certificate-is-not-trusted">If the certificate is not trusted</a></li><li class="level2"><a href="#what-can-change">What can change</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<div class="maps"><nav aria-label="Start"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul></nav><nav aria-label="Use a pool"><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li></ul></nav><nav aria-label="Run a pool"><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul></nav><nav aria-label="Reference"><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></div>
+<div class="last"><p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="Project"><a href="https://github.com/robert-mcdermott/compufab">Source code</a><a href="https://github.com/robert-mcdermott/compufab/releases">Releases</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav></div>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

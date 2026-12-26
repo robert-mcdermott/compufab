@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>API reference – CompuFab</title>
+<meta name="description" content="Every request, what it takes and what comes back.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/api-reference.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/api-reference.html">
+<meta property="og:title" content="API reference – CompuFab">
+<meta property="og:description" content="Every request, what it takes and what comes back.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?d2971cf8">
+<script src="site.js?d2971cf8" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html" aria-current="page">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Reference</p>
+<h1>API reference</h1>
+<p>Everything that a program can ask a CompuFab server for. <a href="api.html">The API</a> shows how to begin, with examples to try. The same
+in a form for programs is the <a href="https://robert-mcdermott.github.io/compufab/openapi.json">OpenAPI document</a>, which every server
+also has at <code>/api/v1/openapi.json</code>. This page is written by a program, from the same source.</p>
+<p>Almost all requests need a token, in the header <code>Authorization: Bearer TOKEN</code>. What goes wrong is always told
+<a href="#error">in the same way</a>.</p>
+<p><strong>Runs:</strong> <a href="#submit-a-job">Submit a job</a>, <a href="#launch-an-app">Launch an app</a>, <a href="#list-runs">List runs</a>, <a href="#show-a-run">Show a run</a>,
+<a href="#read-the-output-of-a-run">Read the output of a run</a>, <a href="#stop-a-run">Stop a run</a>, <a href="#lock-a-run">Lock a run</a>,
+<a href="#unlock-a-run">Unlock a run</a>, <a href="#keep-an-app-going">Keep an app going</a></p>
+<p><strong>Output files:</strong> <a href="#list-the-files-of-a-run">List the files of a run</a>,
+<a href="#download-all-files-of-a-run">Download all files of a run</a>, <a href="#download-one-file">Download one file</a></p>
+<p><strong>Catalog:</strong> <a href="#list-the-catalog">List the catalog</a>, <a href="#show-all-versions-of-an-app">Show all versions of an app</a>,
+<a href="#add-or-change-an-app">Add or change an app</a>, <a href="#remove-an-app">Remove an app</a></p>
+<p><strong>Workspaces:</strong> <a href="#list-workspaces">List workspaces</a>, <a href="#make-a-workspace">Make a workspace</a>,
+<a href="#delete-a-workspace">Delete a workspace</a></p>
+<p><strong>The pool:</strong> <a href="#show-what-is-free">Show what is free</a>, <a href="#list-machines">List machines</a>, <a href="#show-the-load">Show the load</a>,
+<a href="#list-what-happened">List what happened</a>, <a href="#let-a-machine-join">Let a machine join</a>, <a href="#empty-a-machine">Empty a machine</a>,
+<a href="#use-a-machine-again">Use a machine again</a>, <a href="#remove-a-machine">Remove a machine</a></p>
+<p><strong>Your account:</strong> <a href="#see-who-you-are">See who you are</a>, <a href="#sign-in">Sign in</a>,
+<a href="#show-how-people-can-sign-in">Show how people can sign in</a>, <a href="#list-your-tokens">List your tokens</a>,
+<a href="#make-a-token">Make a token</a>, <a href="#revoke-a-token">Revoke a token</a>, <a href="#change-your-password">Change your password</a>,
+<a href="#make-a-link-for-your-own-browser">Make a link for your own browser</a></p>
+<p><strong>People and projects:</strong> <a href="#list-people">List people</a>, <a href="#add-a-person">Add a person</a>, <a href="#change-a-person">Change a person</a>,
+<a href="#make-a-new-link-for-a-person">Make a new link for a person</a>, <a href="#list-projects">List projects</a>, <a href="#add-a-project">Add a project</a>,
+<a href="#limit-a-project">Limit a project</a>, <a href="#put-a-person-in-a-project">Put a person in a project</a>,
+<a href="#take-a-person-out-of-a-project">Take a person out of a project</a></p>
+<p><strong>The server:</strong> <a href="#show-the-server">Show the server</a>, <a href="#get-the-openapi-document">Get the OpenAPI document</a>,
+<a href="#show-what-is-kept">Show what is kept</a>, <a href="#change-how-long-things-are-kept">Change how long things are kept</a>,
+<a href="#make-a-token-for-monitoring">Make a token for monitoring</a>, <a href="#read-the-audit-log">Read the audit log</a></p>
+<h2 id="runs">Runs<a class="anchor" href="#runs" aria-label="Link to this section">#</a></h2>
+<p>A run is a job or an app: a container that runs on one machine of the pool. You see your own. Administrators see all.</p>
+<h3 id="submit-a-job">Submit a job<a class="anchor" href="#submit-a-job" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>projects/<wbr><i>{project}</i>/<wbr>runs</code></p>
+<p>Puts a job into the queue. It starts by itself as soon as a machine has room, often at once. A job that no machine could ever
+hold is refused.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{project}</code></td><td>The name of the project.</td></tr><tr><td><code>Idempotency-Key</code></td><td>A header, if you like. Any text that you never use for another request, such as a random one. If you send the same request again with the same key, it does not start a second run.</td></tr></tbody></table></div>
+<p>Send a <a href="#newrun">NewRun</a>, such as:</p>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;name&quot;: &quot;train&quot;,
+  &quot;image&quot;: &quot;docker.io/library/python:3.12-slim-bookworm&quot;,
+  &quot;command&quot;: [&quot;python&quot;, &quot;/workspace/train.py&quot;],
+  &quot;env&quot;: {&quot;EPOCHS&quot;: &quot;20&quot;},
+  &quot;cpus&quot;: 4,
+  &quot;memory&quot;: &quot;16GiB&quot;,
+  &quot;gpus&quot;: 1,
+  &quot;time_limit&quot;: &quot;8h&quot;,
+  &quot;workspace&quot;: &quot;main&quot;
+}</code></pre></div>
+<p>The answer is <code>201</code>, with a <a href="#run">Run</a>.</p>
+<p>Or it is <code>200</code>: a run with this idempotency key was there already.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>Something in the request is wrong. <code>field</code> says what</td></tr><tr><td><code>404</code></td><td>You have no project by this name</td></tr><tr><td><code>429</code></td><td>The project has 1000 runs waiting already</td></tr></tbody></table></div>
+<h3 id="launch-an-app">Launch an app<a class="anchor" href="#launch-an-app" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>projects/<wbr><i>{project}</i>/<wbr>apps</code></p>
+<p>Starts an app from the catalog. Once <code>app.ready</code> is true, its owner can open it in a browser at <code>/open/{id}</code> on the same server,
+while signed in to the portal. Programs cannot use the app through the API.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{project}</code></td><td>The name of the project.</td></tr><tr><td><code>Idempotency-Key</code></td><td>A header, if you like. Any text that you never use for another request, such as a random one. If you send the same request again with the same key, it does not start a second run.</td></tr></tbody></table></div>
+<p>Send a <a href="#launch">Launch</a>, such as:</p>
+<div class="code"><pre tabindex="0"><code>{&quot;template&quot;: &quot;jupyterlab&quot;, &quot;cpus&quot;: 2, &quot;memory&quot;: &quot;4GiB&quot;, &quot;workspace&quot;: &quot;main&quot;}</code></pre></div>
+<p>The answer is <code>201</code>, with a <a href="#run">Run</a>.</p>
+<p>Or it is <code>200</code>: a run with this idempotency key was there already.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>Something in the request is wrong. <code>field</code> says what</td></tr><tr><td><code>404</code></td><td>You have no project by this name</td></tr><tr><td><code>429</code></td><td>The project has 1000 runs waiting already</td></tr><tr><td><code>503</code></td><td>This server has no address to open apps at</td></tr></tbody></table></div>
+<h3 id="list-runs">List runs<a class="anchor" href="#list-runs" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>runs</code></p>
+<p>The newest first, at most 100 at a time.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>?project=</code></td><td>Only those in this project.</td></tr><tr><td><code>?state=</code></td><td>Only those that wait (<code>queued</code>), have a machine (<code>active</code>), either of those (<code>unfinished</code>), or have ended (<code>finished</code>).</td></tr><tr><td><code>?mine=1</code></td><td>Only your own. This matters for administrators, who see all.</td></tr><tr><td><code>?apps=1</code></td><td>Only apps.</td></tr><tr><td><code>?before=</code></td><td>Only those submitted before the run with this ID. With the ID of the last one in a list, it gets the next 100.</td></tr></tbody></table></div>
+<p>The answer is <code>200</code>, with a list of <a href="#run">Run</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>The state is not one of those</td></tr></tbody></table></div>
+<h3 id="show-a-run">Show a run<a class="anchor" href="#show-a-run" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>runs/<wbr><i>{id}</i></code></p>
+<p>If it is queued, this also says for each machine why it is not there.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{id}</code></td><td>The ID of the run.</td></tr></tbody></table></div>
+<p>The answer is <code>200</code>, with a <a href="#run">Run</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, or it is not yours</td></tr></tbody></table></div>
+<h3 id="read-the-output-of-a-run">Read the output of a run<a class="anchor" href="#read-the-output-of-a-run" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>runs/<wbr><i>{id}</i>/<wbr>logs</code></p>
+<p>What its program has printed, both normal output and errors. If a run had to start again, the output of earlier attempts comes
+first.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{id}</code></td><td>The ID of the run.</td></tr><tr><td><code>?follow=1</code></td><td>Go on until the run has ended. The answer then ends only when the output is complete. If it breaks off, ask again: it begins at the start, and what you already have has not changed.</td></tr></tbody></table></div>
+<p>The answer is <code>200</code>, with plain text.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, or it is not yours</td></tr><tr><td><code>410</code></td><td>The output was deleted because of its age</td></tr></tbody></table></div>
+<h3 id="stop-a-run">Stop a run<a class="anchor" href="#stop-a-run" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>runs/<wbr><i>{id}</i>/<wbr>stop</code></p>
+<p>Its program is asked to end, and is killed if it does not. The answer does not wait for that. Stopping a run that has ended
+changes nothing.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{id}</code></td><td>The ID of the run.</td></tr></tbody></table></div>
+<p>The answer is <code>202</code>, with a <a href="#run">Run</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, or it is not yours</td></tr><tr><td><code>409</code></td><td>It is locked</td></tr></tbody></table></div>
+<h3 id="lock-a-run">Lock a run<a class="anchor" href="#lock-a-run" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>runs/<wbr><i>{id}</i>/<wbr>lock</code></p>
+<p>Nobody can stop it by mistake until it is unlocked, and an app is not stopped because nobody uses it.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{id}</code></td><td>The ID of the run.</td></tr></tbody></table></div>
+<p>The answer is <code>200</code>, with a <a href="#run">Run</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, or it is not yours</td></tr><tr><td><code>409</code></td><td>It has ended, or is stopping</td></tr></tbody></table></div>
+<h3 id="unlock-a-run">Unlock a run<a class="anchor" href="#unlock-a-run" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>runs/<wbr><i>{id}</i>/<wbr>unlock</code></p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{id}</code></td><td>The ID of the run.</td></tr></tbody></table></div>
+<p>The answer is <code>200</code>, with a <a href="#run">Run</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, or it is not yours</td></tr><tr><td><code>409</code></td><td>It has ended, or is stopping</td></tr></tbody></table></div>
+<h3 id="keep-an-app-going">Keep an app going<a class="anchor" href="#keep-an-app-going" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>runs/<wbr><i>{id}</i>/<wbr>extend</code></p>
+<p>Counts as using the app, so that it gets its full idle time again.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{id}</code></td><td>The ID of the run.</td></tr></tbody></table></div>
+<p>The answer is <code>200</code>, with a <a href="#run">Run</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, or it is not yours</td></tr><tr><td><code>409</code></td><td>It is not an app that is running</td></tr></tbody></table></div>
+<h2 id="output-files">Output files<a class="anchor" href="#output-files" aria-label="Link to this section">#</a></h2>
+<p>What a run left in its directory for outputs. They are there once <code>outputs.state</code> of the run is <code>ready</code>.</p>
+<h3 id="list-the-files-of-a-run">List the files of a run<a class="anchor" href="#list-the-files-of-a-run" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>runs/<wbr><i>{id}</i>/<wbr>outputs</code></p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{id}</code></td><td>The ID of the run.</td></tr></tbody></table></div>
+<p>The answer is <code>200</code>, with an <a href="#outputlist">OutputList</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, it is not yours, or it left no files</td></tr><tr><td><code>409</code></td><td>The files are not ready yet</td></tr><tr><td><code>410</code></td><td>The files were deleted because of their age</td></tr></tbody></table></div>
+<h3 id="download-all-files-of-a-run">Download all files of a run<a class="anchor" href="#download-all-files-of-a-run" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>runs/<wbr><i>{id}</i>/<wbr>outputs.tar</code></p>
+<p>As one tar archive. Parts of it can be asked for with a <code>Range</code> header, for example to go on with a download that broke off.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{id}</code></td><td>The ID of the run.</td></tr></tbody></table></div>
+<p>The answer is <code>200</code>, with the content.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, it is not yours, or it left no files</td></tr><tr><td><code>409</code></td><td>The files are not ready yet</td></tr><tr><td><code>410</code></td><td>The files were deleted because of their age</td></tr></tbody></table></div>
+<h3 id="download-one-file">Download one file<a class="anchor" href="#download-one-file" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>runs/<wbr><i>{id}</i>/<wbr>outputs/<wbr><i>{path}</i></code></p>
+<p>A <code>Range</code> header works here too.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{id}</code></td><td>The ID of the run.</td></tr><tr><td><code>{path}</code></td><td>The path of the file, as in the list. A slash in it may be written as it is or as %2F.</td></tr></tbody></table></div>
+<p>The answer is <code>200</code>, with the content.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, it is not yours, or it has no such file</td></tr><tr><td><code>409</code></td><td>The files are not ready yet</td></tr><tr><td><code>410</code></td><td>The files were deleted because of their age</td></tr></tbody></table></div>
+<h2 id="catalog">Catalog<a class="anchor" href="#catalog" aria-label="Link to this section">#</a></h2>
+<p>The apps that people can launch. Each change makes a new version, and apps that are running keep theirs.</p>
+<h3 id="list-the-catalog">List the catalog<a class="anchor" href="#list-the-catalog" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>templates</code></p>
+<p>The latest version of each app.</p>
+<p>The answer is <code>200</code>, with a list of <a href="#template">Template</a>.</p>
+<h3 id="show-all-versions-of-an-app">Show all versions of an app<a class="anchor" href="#show-all-versions-of-an-app" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>templates/<wbr><i>{name}</i></code></p>
+<p>The latest first. Apps that were removed from the catalog are still here.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{name}</code></td><td>The name of the app in the catalog.</td></tr></tbody></table></div>
+<p>The answer is <code>200</code>, with a list of <a href="#template">Template</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There never was such an app</td></tr></tbody></table></div>
+<h3 id="add-or-change-an-app">Add or change an app<a class="anchor" href="#add-or-change-an-app" aria-label="Link to this section">#</a></h3>
+<p class="request put"><b>PUT</b> <code>/<wbr>api/<wbr>v1/<wbr>templates/<wbr><i>{name}</i></code></p>
+<p><strong>Only for administrators.</strong> Makes a new version, unless nothing has changed. A name consists of 1 to 63 lowercase letters,
+digits, or . _ @ -, and begins with a letter or digit.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{name}</code></td><td>The name of the app in the catalog.</td></tr></tbody></table></div>
+<p>Send a <a href="#newtemplate">NewTemplate</a>, such as:</p>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;name&quot;: &quot;files&quot;,
+  &quot;title&quot;: &quot;File list&quot;,
+  &quot;description&quot;: &quot;Shows the files in a workspace, to look at or download.&quot;,
+  &quot;image&quot;: &quot;docker.io/library/python:3.12-slim-bookworm&quot;,
+  &quot;command&quot;: [&quot;python&quot;, &quot;-m&quot;, &quot;http.server&quot;, &quot;8000&quot;, &quot;--bind&quot;, &quot;127.0.0.1&quot;, &quot;--directory&quot;, &quot;/workspace&quot;],
+  &quot;cpus&quot;: 0.5,
+  &quot;memory&quot;: &quot;256MiB&quot;,
+  &quot;port&quot;: 8000,
+  &quot;workspace&quot;: &quot;/workspace&quot;,
+  &quot;idle_after&quot;: &quot;1h&quot;
+}</code></pre></div>
+<p>The answer is <code>200</code>, with a <a href="#template">Template</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>Something in the request is wrong. <code>field</code> says what</td></tr></tbody></table></div>
+<h3 id="remove-an-app">Remove an app<a class="anchor" href="#remove-an-app" aria-label="Link to this section">#</a></h3>
+<p class="request delete"><b>DELETE</b> <code>/<wbr>api/<wbr>v1/<wbr>templates/<wbr><i>{name}</i></code></p>
+<p><strong>Only for administrators.</strong> Nobody can launch it any more. Those that are running go on.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{name}</code></td><td>The name of the app in the catalog.</td></tr></tbody></table></div>
+<p>The answer is <code>204</code>, and nothing else.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such app</td></tr></tbody></table></div>
+<h2 id="workspaces">Workspaces<a class="anchor" href="#workspaces" aria-label="Link to this section">#</a></h2>
+<p>Places for files that outlive runs.</p>
+<h3 id="list-workspaces">List workspaces<a class="anchor" href="#list-workspaces" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>workspaces</code></p>
+<p>Your own, then the shared storage that machines have.</p>
+<p>The answer is <code>200</code>, with a list of <a href="#workspace">Workspace</a>.</p>
+<h3 id="make-a-workspace">Make a workspace<a class="anchor" href="#make-a-workspace" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>workspaces</code></p>
+<p>The first run that uses it decides on which machine it lives. The workspace &quot;main&quot; is made by itself.</p>
+<p>Send a <a href="#newworkspace">NewWorkspace</a>, such as:</p>
+<div class="code"><pre tabindex="0"><code>{&quot;name&quot;: &quot;thesis&quot;}</code></pre></div>
+<p>The answer is <code>201</code>, with a <a href="#workspace">Workspace</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>Something in the request is wrong. <code>field</code> says what</td></tr><tr><td><code>409</code></td><td>You have one by this name</td></tr></tbody></table></div>
+<h3 id="delete-a-workspace">Delete a workspace<a class="anchor" href="#delete-a-workspace" aria-label="Link to this section">#</a></h3>
+<p class="request delete"><b>DELETE</b> <code>/<wbr>api/<wbr>v1/<wbr>workspaces/<wbr><i>{name}</i></code></p>
+<p>Its files are deleted for good.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{name}</code></td><td>The name of the workspace.</td></tr></tbody></table></div>
+<p>The answer is <code>204</code>, and nothing else.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>You have none by this name</td></tr><tr><td><code>409</code></td><td>A run still uses it</td></tr></tbody></table></div>
+<h2 id="the-pool">The pool<a class="anchor" href="#the-pool" aria-label="Link to this section">#</a></h2>
+<p>The machines, and how they are used. Everyone may see this, but not whose runs they are.</p>
+<h3 id="show-what-is-free">Show what is free<a class="anchor" href="#show-what-is-free" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>pool</code></p>
+<p>The answer is <code>200</code>, with a <a href="#pool">Pool</a>.</p>
+<h3 id="list-machines">List machines<a class="anchor" href="#list-machines" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>nodes</code></p>
+<p>With what each run there holds and uses.</p>
+<p>The answer is <code>200</code>, with a list of <a href="#node">Node</a>.</p>
+<h3 id="show-the-load">Show the load<a class="anchor" href="#show-the-load" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>load</code></p>
+<p>What was reserved and what was really used, now and over the last 24 hours.</p>
+<p>The answer is <code>200</code>, with a <a href="#loadhistory">LoadHistory</a>.</p>
+<h3 id="list-what-happened">List what happened<a class="anchor" href="#list-what-happened" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>events</code></p>
+<p>The last 20 things that happened to machines and to your runs in the last 24 hours, the newest first.</p>
+<p>The answer is <code>200</code>, with a list of <a href="#event">Event</a>.</p>
+<h3 id="let-a-machine-join">Let a machine join<a class="anchor" href="#let-a-machine-join" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>join-tokens</code></p>
+<p><strong>Only for administrators.</strong> Makes a token that lets one machine join within an hour.</p>
+<p>The answer is <code>201</code>, with a <a href="#jointoken">JoinToken</a>.</p>
+<h3 id="empty-a-machine">Empty a machine<a class="anchor" href="#empty-a-machine" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>nodes/<wbr><i>{node}</i>/<wbr>drain</code></p>
+<p><strong>Only for administrators.</strong> It takes no new work. What runs there goes on.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{node}</code></td><td>The name of the machine, or its ID.</td></tr></tbody></table></div>
+<p>The answer is <code>204</code>, and nothing else.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such machine</td></tr></tbody></table></div>
+<h3 id="use-a-machine-again">Use a machine again<a class="anchor" href="#use-a-machine-again" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>nodes/<wbr><i>{node}</i>/<wbr>resume</code></p>
+<p><strong>Only for administrators.</strong></p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{node}</code></td><td>The name of the machine, or its ID.</td></tr></tbody></table></div>
+<p>The answer is <code>204</code>, and nothing else.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such machine</td></tr></tbody></table></div>
+<h3 id="remove-a-machine">Remove a machine<a class="anchor" href="#remove-a-machine" aria-label="Link to this section">#</a></h3>
+<p class="request delete"><b>DELETE</b> <code>/<wbr>api/<wbr>v1/<wbr>nodes/<wbr><i>{node}</i></code></p>
+<p><strong>Only for administrators.</strong></p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{node}</code></td><td>The name of the machine, or its ID.</td></tr><tr><td><code>?force=1</code></td><td>Remove it even if it has unfinished runs or workspaces. Those are given up. Runs that allow it start again elsewhere.</td></tr></tbody></table></div>
+<p>The answer is <code>204</code>, and nothing else.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such machine</td></tr><tr><td><code>409</code></td><td>It still has unfinished runs or workspaces</td></tr></tbody></table></div>
+<h2 id="your-account">Your account<a class="anchor" href="#your-account" aria-label="Link to this section">#</a></h2>
+<h3 id="see-who-you-are">See who you are<a class="anchor" href="#see-who-you-are" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>whoami</code></p>
+<p>The answer is <code>200</code>, with a <a href="#me">Me</a>.</p>
+<h3 id="sign-in">Sign in<a class="anchor" href="#sign-in" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>sign-in</code></p>
+<p>With <code>token_name</code>, this makes a token for the API. That is how a program gets its first one from a name and a password. Without
+it, the answer sets a cookie for a browser. This needs no token.</p>
+<p>Send a <a href="#signin">SignIn</a>, such as:</p>
+<div class="code"><pre tabindex="0"><code>{&quot;user&quot;: &quot;ann&quot;, &quot;password&quot;: &quot;correct horse battery&quot;, &quot;token_name&quot;: &quot;nightly report&quot;}</code></pre></div>
+<p>The answer is <code>201</code>, with a <a href="#token">Token</a>.</p>
+<p>Or it is <code>200</code>, with a <a href="#me">Me</a>: there was no <code>token_name</code>. The cookie works for 7 days.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>Something in the request is wrong. <code>field</code> says what</td></tr><tr><td><code>401</code></td><td>The name, the password or the code is wrong</td></tr><tr><td><code>429</code></td><td>Too many attempts have failed. Try again in 15 minutes</td></tr></tbody></table></div>
+<h3 id="show-how-people-can-sign-in">Show how people can sign in<a class="anchor" href="#show-how-people-can-sign-in" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>sign-in</code></p>
+<p>The name of the sign-in provider, if the server has one. This needs no token.</p>
+<p>The answer is <code>200</code>, with a <a href="#signinoptions">SignInOptions</a>.</p>
+<h3 id="list-your-tokens">List your tokens<a class="anchor" href="#list-your-tokens" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>me/<wbr>tokens</code></p>
+<p>Without the tokens themselves, which cannot be shown again.</p>
+<p>The answer is <code>200</code>, with a list of <a href="#token">Token</a>.</p>
+<h3 id="make-a-token">Make a token<a class="anchor" href="#make-a-token" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>me/<wbr>tokens</code></p>
+<p>It works for 90 days, also after you change your password.</p>
+<p>Send a <a href="#newtoken">NewToken</a>, such as:</p>
+<div class="code"><pre tabindex="0"><code>{&quot;name&quot;: &quot;nightly report&quot;}</code></pre></div>
+<p>The answer is <code>201</code>, with a <a href="#token">Token</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>Something in the request is wrong. <code>field</code> says what</td></tr></tbody></table></div>
+<h3 id="revoke-a-token">Revoke a token<a class="anchor" href="#revoke-a-token" aria-label="Link to this section">#</a></h3>
+<p class="request delete"><b>DELETE</b> <code>/<wbr>api/<wbr>v1/<wbr>me/<wbr>tokens/<wbr><i>{id}</i></code></p>
+<p>It stops working at once.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{id}</code></td><td>The ID of the token, not the token itself.</td></tr></tbody></table></div>
+<p>The answer is <code>204</code>, and nothing else.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>You have no such token</td></tr></tbody></table></div>
+<h3 id="change-your-password">Change your password<a class="anchor" href="#change-your-password" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>me/<wbr>password</code></p>
+<p>This ends your sessions in other browsers, but not your tokens.</p>
+<p>Send a <a href="#passwordchange">PasswordChange</a>, such as:</p>
+<div class="code"><pre tabindex="0"><code>{&quot;current&quot;: &quot;correct horse battery&quot;, &quot;new&quot;: &quot;staple gun and tape&quot;}</code></pre></div>
+<p>The answer is <code>204</code>, and nothing else.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>Something in the request is wrong. <code>field</code> says what</td></tr><tr><td><code>429</code></td><td>Too many attempts have failed. Try again in 15 minutes</td></tr></tbody></table></div>
+<h3 id="make-a-link-for-your-own-browser">Make a link for your own browser<a class="anchor" href="#make-a-link-for-your-own-browser" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>me/<wbr>code</code></p>
+<p>The code works once, within 5 minutes. The link is <code>https://SERVER/#code=CODE</code>.</p>
+<p>The answer is <code>201</code>, with a <a href="#signincode">SignInCode</a>.</p>
+<h2 id="people-and-projects">People and projects<a class="anchor" href="#people-and-projects" aria-label="Link to this section">#</a></h2>
+<p>Every run belongs to a project, and people can start runs only in theirs.</p>
+<h3 id="list-people">List people<a class="anchor" href="#list-people" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>users</code></p>
+<p><strong>Only for administrators.</strong></p>
+<p>The answer is <code>200</code>, with a list of <a href="#user">User</a>.</p>
+<h3 id="add-a-person">Add a person<a class="anchor" href="#add-a-person" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>users</code></p>
+<p><strong>Only for administrators.</strong> The answer has a code for a link that works once, within three days, and lets them choose a
+password: <code>https://SERVER/#code=CODE</code>.</p>
+<p>Send a <a href="#newuser">NewUser</a>, such as:</p>
+<div class="code"><pre tabindex="0"><code>{&quot;name&quot;: &quot;ann&quot;, &quot;role&quot;: &quot;member&quot;, &quot;projects&quot;: [&quot;default&quot;]}</code></pre></div>
+<p>The answer is <code>201</code>, with a <a href="#signincode">SignInCode</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>Something in the request is wrong. <code>field</code> says what</td></tr><tr><td><code>409</code></td><td>The name is taken</td></tr></tbody></table></div>
+<h3 id="change-a-person">Change a person<a class="anchor" href="#change-a-person" aria-label="Link to this section">#</a></h3>
+<p class="request patch"><b>PATCH</b> <code>/<wbr>api/<wbr>v1/<wbr>users/<wbr><i>{name}</i></code></p>
+<p><strong>Only for administrators.</strong> Locking someone out also revokes their tokens. They keep their files, and their runs go on. You
+cannot change your own role or lock yourself out.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{name}</code></td><td>The name of the person.</td></tr></tbody></table></div>
+<p>Send a <a href="#userchange">UserChange</a>, such as:</p>
+<div class="code"><pre tabindex="0"><code>{&quot;disabled&quot;: true}</code></pre></div>
+<p>The answer is <code>200</code>, with a <a href="#user">User</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>Something in the request is wrong. <code>field</code> says what</td></tr><tr><td><code>404</code></td><td>There is nobody by this name</td></tr></tbody></table></div>
+<h3 id="make-a-new-link-for-a-person">Make a new link for a person<a class="anchor" href="#make-a-new-link-for-a-person" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>users/<wbr><i>{name}</i>/<wbr>code</code></p>
+<p><strong>Only for administrators.</strong> For someone who has forgotten their password, or missed the first link.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{name}</code></td><td>The name of the person.</td></tr></tbody></table></div>
+<p>The answer is <code>201</code>, with a <a href="#signincode">SignInCode</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is nobody by this name, or they are locked out</td></tr></tbody></table></div>
+<h3 id="list-projects">List projects<a class="anchor" href="#list-projects" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>projects</code></p>
+<p>Those you are in. Administrators see all.</p>
+<p>The answer is <code>200</code>, with a list of <a href="#project">Project</a>.</p>
+<h3 id="add-a-project">Add a project<a class="anchor" href="#add-a-project" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>projects</code></p>
+<p><strong>Only for administrators.</strong></p>
+<p>Send a <a href="#newproject">NewProject</a>, such as:</p>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;name&quot;: &quot;imaging&quot;,
+  &quot;quota&quot;: {&quot;cpus&quot;: 32, &quot;memory&quot;: &quot;128GiB&quot;, &quot;gpus&quot;: 1, &quot;runs&quot;: 0}
+}</code></pre></div>
+<p>The answer is <code>201</code>, with a <a href="#project">Project</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>Something in the request is wrong. <code>field</code> says what</td></tr><tr><td><code>409</code></td><td>The name is taken</td></tr></tbody></table></div>
+<h3 id="limit-a-project">Limit a project<a class="anchor" href="#limit-a-project" aria-label="Link to this section">#</a></h3>
+<p class="request put"><b>PUT</b> <code>/<wbr>api/<wbr>v1/<wbr>projects/<wbr><i>{project}</i>/<wbr>quota</code></p>
+<p><strong>Only for administrators.</strong> This replaces all four limits. What already runs goes on.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{project}</code></td><td>The name of the project.</td></tr></tbody></table></div>
+<p>Send a <a href="#quota">Quota</a>, such as:</p>
+<div class="code"><pre tabindex="0"><code>{&quot;cpus&quot;: 32, &quot;memory&quot;: &quot;128GiB&quot;, &quot;gpus&quot;: 1, &quot;runs&quot;: 0}</code></pre></div>
+<p>The answer is <code>204</code>, and nothing else.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>Something in the request is wrong. <code>field</code> says what</td></tr><tr><td><code>404</code></td><td>There is no such project</td></tr></tbody></table></div>
+<h3 id="put-a-person-in-a-project">Put a person in a project<a class="anchor" href="#put-a-person-in-a-project" aria-label="Link to this section">#</a></h3>
+<p class="request put"><b>PUT</b> <code>/<wbr>api/<wbr>v1/<wbr>projects/<wbr><i>{project}</i>/<wbr>members/<wbr><i>{user}</i></code></p>
+<p><strong>Only for administrators.</strong></p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{project}</code></td><td>The name of the project.</td></tr><tr><td><code>{user}</code></td><td>The name of the person.</td></tr></tbody></table></div>
+<p>The answer is <code>204</code>, and nothing else.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such project or person</td></tr></tbody></table></div>
+<h3 id="take-a-person-out-of-a-project">Take a person out of a project<a class="anchor" href="#take-a-person-out-of-a-project" aria-label="Link to this section">#</a></h3>
+<p class="request delete"><b>DELETE</b> <code>/<wbr>api/<wbr>v1/<wbr>projects/<wbr><i>{project}</i>/<wbr>members/<wbr><i>{user}</i></code></p>
+<p><strong>Only for administrators.</strong> Their runs there go on.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{project}</code></td><td>The name of the project.</td></tr><tr><td><code>{user}</code></td><td>The name of the person.</td></tr></tbody></table></div>
+<p>The answer is <code>204</code>, and nothing else.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such project or person</td></tr></tbody></table></div>
+<h2 id="the-server">The server<a class="anchor" href="#the-server" aria-label="Link to this section">#</a></h2>
+<h3 id="show-the-server">Show the server<a class="anchor" href="#show-the-server" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>server</code></p>
+<p>Its version, and what is needed to set up the command line.</p>
+<p>The answer is <code>200</code>, with a <a href="#serverinfo">ServerInfo</a>.</p>
+<h3 id="get-the-openapi-document">Get the OpenAPI document<a class="anchor" href="#get-the-openapi-document" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>openapi.json</code></p>
+<p>It describes the API of exactly this server. This needs no token.</p>
+<p>The answer is <code>200</code>, with the document.</p>
+<h3 id="show-what-is-kept">Show what is kept<a class="anchor" href="#show-what-is-kept" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>storage</code></p>
+<p><strong>Only for administrators.</strong> How much room logs and outputs take on the server, and how long they are kept.</p>
+<p>The answer is <code>200</code>, with a <a href="#storage">Storage</a>.</p>
+<h3 id="change-how-long-things-are-kept">Change how long things are kept<a class="anchor" href="#change-how-long-things-are-kept" aria-label="Link to this section">#</a></h3>
+<p class="request put"><b>PUT</b> <code>/<wbr>api/<wbr>v1/<wbr>storage/<wbr>keep</code></p>
+<p><strong>Only for administrators.</strong></p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>?force=1</code></td><td>Do it even if something is deleted right away.</td></tr></tbody></table></div>
+<p>Send a <a href="#keep">Keep</a>, such as:</p>
+<div class="code"><pre tabindex="0"><code>{&quot;log_days&quot;: 365, &quot;output_days&quot;: 90}</code></pre></div>
+<p>The answer is <code>204</code>, and nothing else.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>Something in the request is wrong. <code>field</code> says what</td></tr><tr><td><code>409</code></td><td>This would delete something right away. The answer says what</td></tr></tbody></table></div>
+<h3 id="make-a-token-for-monitoring">Make a token for monitoring<a class="anchor" href="#make-a-token-for-monitoring" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>metrics/<wbr>token</code></p>
+<p><strong>Only for administrators.</strong> It can only read the numbers at <code>/metrics</code>, which is not below <code>/api/v1</code>. It replaces the last one.</p>
+<p>The answer is <code>201</code>, with a <a href="#metricstoken">MetricsToken</a>.</p>
+<h3 id="read-the-audit-log">Read the audit log<a class="anchor" href="#read-the-audit-log" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>audit</code></p>
+<p><strong>Only for administrators.</strong> Who did what, the newest first, at most 100 entries at a time.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>?before=</code></td><td>Only entries with a lower number. With that of the last one in a list, it gets the next 100.</td></tr></tbody></table></div>
+<p>The answer is <code>200</code>, with a list of <a href="#auditentry">AuditEntry</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>This is not a number</td></tr></tbody></table></div>
+<h2 id="types">Types<a class="anchor" href="#types" aria-label="Link to this section">#</a></h2>
+<p>What is sent, and what comes back. In what is sent, a field that is not listed is refused. Answers leave out optional fields
+that have nothing to say, and can get new ones with an update.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>size</code></td><td>Text such as <code>512MiB</code> or <code>1.5GiB</code>, in powers of 1024</td></tr><tr><td><code>span</code></td><td>A length of time, as text such as <code>90m</code> or <code>1h30m</code></td></tr><tr><td><code>time</code></td><td>A moment in UTC, as text such as <code>2026-03-02T09:15:02Z</code></td></tr></tbody></table></div>
+<h3 id="newrun">NewRun<a class="anchor" href="#newrun" aria-label="Link to this section">#</a></h3>
+<p>A job to run, and what it needs.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>image</code></td><td><code>string</code></td><td>The container image to use, such as docker.io/library/python:3.12-slim-bookworm.</td></tr><tr><td><code>name</code></td><td><code>string</code>, optional</td><td>What to call it, in at most 100 characters. Several runs can have the same name.</td></tr><tr><td><code>command</code></td><td>list of <code>string</code>, optional</td><td>The command and each of its arguments. Without it, the image runs its own.</td></tr><tr><td><code>env</code></td><td>object of <code>string</code>, optional</td><td>Variables for the program, by name.</td></tr><tr><td><code>cpus</code></td><td><code>number</code>, optional</td><td>How many CPU cores to reserve. Parts such as 0.5 are fine. Without it, 1.</td></tr><tr><td><code>memory</code></td><td><code>size</code>, optional</td><td>How much memory to reserve. A run that needs more is stopped. Without it, 1GiB.</td></tr><tr><td><code>disk</code></td><td><code>size</code>, optional</td><td>How much the run may write on its machine, together with what its workspace there holds. Without it, 5GiB.</td></tr><tr><td><code>gpus</code></td><td><code>integer</code>, optional</td><td>How many whole GPUs to reserve, up to 64.</td></tr><tr><td><code>gpu_model</code></td><td><code>string</code>, optional</td><td>The model that each GPU must be, such as &quot;A100&quot;. Whole words count, so &quot;L4&quot; does not mean an &quot;L40S&quot;.</td></tr><tr><td><code>gpu_memory</code></td><td><code>size</code>, optional</td><td>How much memory each GPU must have at least.</td></tr><tr><td><code>time_limit</code></td><td><code>span</code>, optional</td><td>Stop the run after this long. One with a limit can often start sooner.</td></tr><tr><td><code>on_node_loss</code></td><td><code>string</code>, optional</td><td>What to do if its machine disappears: wait for it to come back, or start again on another one, which may do the work twice. Without it, &quot;wait&quot;. One of <code>wait</code>, <code>rerun</code>.</td></tr><tr><td><code>outputs</code></td><td><code>string</code>, optional</td><td>The directory in the container whose files are kept when the run ends. Without it, /outputs.</td></tr><tr><td><code>workspace</code></td><td><code>string</code>, optional</td><td>The name of a workspace with files that outlive the run, or a shared storage such as &quot;shared/lab&quot;.</td></tr><tr><td><code>workspace_path</code></td><td><code>string</code>, optional</td><td>Where the container finds the workspace. Without it, /workspace.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;name&quot;: &quot;train&quot;,
+  &quot;image&quot;: &quot;docker.io/library/python:3.12-slim-bookworm&quot;,
+  &quot;command&quot;: [&quot;python&quot;, &quot;/workspace/train.py&quot;],
+  &quot;env&quot;: {&quot;EPOCHS&quot;: &quot;20&quot;},
+  &quot;cpus&quot;: 4,
+  &quot;memory&quot;: &quot;16GiB&quot;,
+  &quot;gpus&quot;: 1,
+  &quot;time_limit&quot;: &quot;8h&quot;,
+  &quot;workspace&quot;: &quot;main&quot;
+}</code></pre></div>
+<h3 id="launch">Launch<a class="anchor" href="#launch" aria-label="Link to this section">#</a></h3>
+<p>An app to start. What is left out comes from its template.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>template</code></td><td><code>string</code></td><td>The name of the app in the catalog.</td></tr><tr><td><code>name</code></td><td><code>string</code>, optional</td><td>What to call it.</td></tr><tr><td><code>cpus</code></td><td><code>number</code>, optional</td><td>How many CPU cores to reserve.</td></tr><tr><td><code>memory</code></td><td><code>size</code>, optional</td><td>How much memory to reserve.</td></tr><tr><td><code>disk</code></td><td><code>size</code>, optional</td><td>How much it may write on its machine, together with what its workspace there holds.</td></tr><tr><td><code>gpus</code></td><td><code>integer</code>, optional</td><td>How many whole GPUs to reserve. 0 means none, even if the template has some.</td></tr><tr><td><code>gpu_model</code></td><td><code>string</code>, optional</td><td>The model that each GPU must be. Empty means any.</td></tr><tr><td><code>gpu_memory</code></td><td><code>size</code>, optional</td><td>How much memory each GPU must have at least.</td></tr><tr><td><code>time_limit</code></td><td><code>span</code>, optional</td><td>Stop the app after this long, even if someone is using it.</td></tr><tr><td><code>idle_after</code></td><td><code>span</code>, optional</td><td>Stop the app after this long without use. &quot;0s&quot; means never.</td></tr><tr><td><code>workspace</code></td><td><code>string</code>, optional</td><td>The name of a workspace, a shared storage such as &quot;shared/lab&quot;, or &quot;none&quot;. Without it, the workspace &quot;main&quot;, which is made if there is none yet.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;template&quot;: &quot;jupyterlab&quot;, &quot;cpus&quot;: 2, &quot;memory&quot;: &quot;4GiB&quot;, &quot;workspace&quot;: &quot;main&quot;}</code></pre></div>
+<h3 id="run">Run<a class="anchor" href="#run" aria-label="Link to this section">#</a></h3>
+<p>A job or an app, from the moment it was submitted.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>id</code></td><td><code>string</code></td><td>Its ID.</td></tr><tr><td><code>project</code></td><td><code>string</code></td><td>The project it belongs to.</td></tr><tr><td><code>user</code></td><td><code>string</code></td><td>Who started it.</td></tr><tr><td><code>spec</code></td><td><a href="#runspec">RunSpec</a></td><td>What was asked for, with everything that was left out filled in.</td></tr><tr><td><code>state</code></td><td><a href="#runstate">RunState</a></td><td>Where it is in its life.</td></tr><tr><td><code>reason</code></td><td><code>string</code>, optional</td><td>Why it is in this state, in words, if there is more to say.</td></tr><tr><td><code>waiting</code></td><td><a href="#waiting">Waiting</a>, optional</td><td>Why it has not started, while it is queued.</td></tr><tr><td><code>node</code></td><td><code>string</code>, optional</td><td>The machine it is on, or was on.</td></tr><tr><td><code>attempt</code></td><td><code>integer</code>, optional</td><td>How often it was given to a machine. It is more than 1 if a machine was lost.</td></tr><tr><td><code>gpus</code></td><td>list of <a href="#gpu">GPU</a>, optional</td><td>The GPUs it holds, or held at its end.</td></tr><tr><td><code>gpu_use</code></td><td><a href="#gpuuse">GPUUse</a>, optional</td><td>What it does with its GPUs, once that is known.</td></tr><tr><td><code>use</code></td><td><a href="#use">Use</a>, optional</td><td>What it uses right now, while it runs.</td></tr><tr><td><code>outputs</code></td><td><a href="#outputs">Outputs</a>, optional</td><td>The files it left, once it has ended.</td></tr><tr><td><code>app</code></td><td><a href="#appstatus">AppStatus</a>, optional</td><td>The state of an app, while it runs.</td></tr><tr><td><code>locked_by</code></td><td><code>string</code>, optional</td><td>Who locked it, so that nobody stops it by mistake.</td></tr><tr><td><code>exit_code</code></td><td><code>integer</code>, optional</td><td>How its program ended. 0 means that all went well.</td></tr><tr><td><code>created_at</code></td><td><code>time</code></td><td>When it was submitted.</td></tr><tr><td><code>assigned_at</code></td><td><code>time</code>, optional</td><td>When it was given to its machine.</td></tr><tr><td><code>started_at</code></td><td><code>time</code>, optional</td><td>When its program started.</td></tr><tr><td><code>finished_at</code></td><td><code>time</code>, optional</td><td>When it ended.</td></tr><tr><td><code>log_until</code></td><td><code>time</code>, optional</td><td>When its log will be deleted, if ever.</td></tr><tr><td><code>log_deleted_at</code></td><td><code>time</code>, optional</td><td>When its log was deleted.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;id&quot;: &quot;k3v7q2m5x4&quot;,
+  &quot;project&quot;: &quot;default&quot;,
+  &quot;user&quot;: &quot;ann&quot;,
+  &quot;spec&quot;: {
+    &quot;name&quot;: &quot;train&quot;,
+    &quot;image&quot;: &quot;docker.io/library/python:3.12-slim-bookworm&quot;,
+    &quot;command&quot;: [&quot;python&quot;, &quot;/workspace/train.py&quot;],
+    &quot;env&quot;: {&quot;EPOCHS&quot;: &quot;20&quot;},
+    &quot;cpus&quot;: 4,
+    &quot;memory&quot;: &quot;16GiB&quot;,
+    &quot;disk&quot;: &quot;5GiB&quot;,
+    &quot;gpus&quot;: 1,
+    &quot;time_limit&quot;: &quot;8h&quot;,
+    &quot;on_node_loss&quot;: &quot;wait&quot;,
+    &quot;outputs&quot;: &quot;/outputs&quot;,
+    &quot;workspace&quot;: &quot;main&quot;,
+    &quot;workspace_path&quot;: &quot;/workspace&quot;
+  },
+  &quot;state&quot;: &quot;running&quot;,
+  &quot;node&quot;: &quot;lab-1&quot;,
+  &quot;attempt&quot;: 1,
+  &quot;gpus&quot;: [
+    {
+      &quot;id&quot;: &quot;GPU-0b6f3c52-8f0e-4b7a-9d53-2f6a1c7e9a10&quot;,
+      &quot;model&quot;: &quot;NVIDIA RTX A6000&quot;,
+      &quot;memory&quot;: &quot;48GiB&quot;
+    }
+  ],
+  &quot;gpu_use&quot;: {&quot;percent&quot;: 94, &quot;average&quot;: 91, &quot;memory&quot;: &quot;31GiB&quot;, &quot;most_memory&quot;: &quot;33GiB&quot;},
+  &quot;use&quot;: {&quot;cpus&quot;: 3.6, &quot;memory&quot;: &quot;9GiB&quot;},
+  &quot;created_at&quot;: &quot;2026-03-02T09:15:02Z&quot;,
+  &quot;assigned_at&quot;: &quot;2026-03-02T09:15:02Z&quot;,
+  &quot;started_at&quot;: &quot;2026-03-02T09:15:09Z&quot;
+}</code></pre></div>
+<h3 id="runspec">RunSpec<a class="anchor" href="#runspec" aria-label="Link to this section">#</a></h3>
+<p>What a run asked for.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code>, optional</td><td>What it is called.</td></tr><tr><td><code>image</code></td><td><code>string</code></td><td>The container image.</td></tr><tr><td><code>command</code></td><td>list of <code>string</code>, optional</td><td>The command and each of its arguments. Without it, the image runs its own.</td></tr><tr><td><code>env</code></td><td>object of <code>string</code>, optional</td><td>Variables for the program, by name.</td></tr><tr><td><code>cpus</code></td><td><code>number</code>, optional</td><td>How many CPU cores are reserved.</td></tr><tr><td><code>memory</code></td><td><code>size</code>, optional</td><td>How much memory is reserved.</td></tr><tr><td><code>disk</code></td><td><code>size</code>, optional</td><td>How much it may write on its machine, together with what its workspace there holds.</td></tr><tr><td><code>gpus</code></td><td><code>integer</code>, optional</td><td>How many whole GPUs are reserved.</td></tr><tr><td><code>gpu_model</code></td><td><code>string</code>, optional</td><td>The model that each GPU must be.</td></tr><tr><td><code>gpu_memory</code></td><td><code>size</code>, optional</td><td>How much memory each GPU must have at least.</td></tr><tr><td><code>time_limit</code></td><td><code>span</code>, optional</td><td>It is stopped after this long.</td></tr><tr><td><code>on_node_loss</code></td><td><code>string</code>, optional</td><td>What happens if its machine disappears: wait for it to come back, or start again on another one. One of <code>wait</code>, <code>rerun</code>.</td></tr><tr><td><code>outputs</code></td><td><code>string</code>, optional</td><td>The directory in the container whose files are kept when it ends.</td></tr><tr><td><code>workspace</code></td><td><code>string</code>, optional</td><td>The workspace or shared storage with files that outlive it.</td></tr><tr><td><code>workspace_path</code></td><td><code>string</code>, optional</td><td>Where the container finds the workspace.</td></tr><tr><td><code>app</code></td><td><a href="#app">App</a>, optional</td><td>Only for apps: what the template says about them.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;name&quot;: &quot;train&quot;,
+  &quot;image&quot;: &quot;docker.io/library/python:3.12-slim-bookworm&quot;,
+  &quot;command&quot;: [&quot;python&quot;, &quot;/workspace/train.py&quot;],
+  &quot;env&quot;: {&quot;EPOCHS&quot;: &quot;20&quot;},
+  &quot;cpus&quot;: 4,
+  &quot;memory&quot;: &quot;16GiB&quot;,
+  &quot;disk&quot;: &quot;5GiB&quot;,
+  &quot;gpus&quot;: 1,
+  &quot;time_limit&quot;: &quot;8h&quot;,
+  &quot;on_node_loss&quot;: &quot;wait&quot;,
+  &quot;outputs&quot;: &quot;/outputs&quot;,
+  &quot;workspace&quot;: &quot;main&quot;,
+  &quot;workspace_path&quot;: &quot;/workspace&quot;
+}</code></pre></div>
+<h3 id="app">App<a class="anchor" href="#app" aria-label="Link to this section">#</a></h3>
+<p>How an app is served. It comes from the template.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>template</code></td><td><code>string</code></td><td>The name of the app in the catalog.</td></tr><tr><td><code>version</code></td><td><code>integer</code></td><td>The version of its template.</td></tr><tr><td><code>port</code></td><td><code>integer</code></td><td>The port where it listens, inside its container.</td></tr><tr><td><code>ready</code></td><td><code>string</code></td><td>A path that answers once the app can be used.</td></tr><tr><td><code>open</code></td><td><code>string</code></td><td>The path to show first.</td></tr><tr><td><code>idle_after</code></td><td><code>span</code>, optional</td><td>It is stopped after this long without use. Without it, never.</td></tr><tr><td><code>background</code></td><td>list of <code>string</code>, optional</td><td>Paths that the app's page uses by itself, even with nobody there. They do not count as use.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;template&quot;: &quot;jupyterlab&quot;,
+  &quot;version&quot;: 1,
+  &quot;port&quot;: 8888,
+  &quot;ready&quot;: &quot;/api&quot;,
+  &quot;open&quot;: &quot;/lab&quot;,
+  &quot;idle_after&quot;: &quot;2h&quot;,
+  &quot;background&quot;: [&quot;/lab/api/workspaces&quot;]
+}</code></pre></div>
+<h3 id="appstatus">AppStatus<a class="anchor" href="#appstatus" aria-label="Link to this section">#</a></h3>
+<p>The state of an app that is running.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>ready</code></td><td><code>boolean</code></td><td>Whether it can be used yet.</td></tr><tr><td><code>ready_at</code></td><td><code>time</code>, optional</td><td>Since when it can be used.</td></tr><tr><td><code>stops_at</code></td><td><code>time</code>, optional</td><td>When it will be stopped unless someone uses it. This is there only shortly before.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;ready&quot;: true, &quot;ready_at&quot;: &quot;2026-03-02T09:31:20Z&quot;}</code></pre></div>
+<h3 id="waiting">Waiting<a class="anchor" href="#waiting" aria-label="Link to this section">#</a></h3>
+<p>Why a run has not started.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>summary</code></td><td><code>string</code></td><td>The reason, in a sentence.</td></tr><tr><td><code>position</code></td><td><code>integer</code></td><td>Its place in line. 1 is the first, and 0 means that it has none yet.</td></tr><tr><td><code>node</code></td><td><code>string</code>, optional</td><td>The machine that is being kept free for it.</td></tr><tr><td><code>starts_by</code></td><td><code>time</code>, optional</td><td>When it starts at the latest, if the time limits of other runs promise that.</td></tr><tr><td><code>nodes</code></td><td>list of <a href="#verdict">Verdict</a>, optional</td><td>Why it is not on each machine. This is there only when asking for one run.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;summary&quot;: &quot;first in line for a GPU: lab-1 is being kept for this run, and both of its GPUs are in use&quot;,
+  &quot;position&quot;: 1,
+  &quot;node&quot;: &quot;lab-1&quot;,
+  &quot;starts_by&quot;: &quot;2026-03-02T17:15:24Z&quot;,
+  &quot;nodes&quot;: [{&quot;node&quot;: &quot;lab-2&quot;, &quot;why&quot;: &quot;has no GPU&quot;}]
+}</code></pre></div>
+<h3 id="verdict">Verdict<a class="anchor" href="#verdict" aria-label="Link to this section">#</a></h3>
+<p>Why a run is not on one machine.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>node</code></td><td><code>string</code></td><td>The name of the machine.</td></tr><tr><td><code>why</code></td><td><code>string</code></td><td>The reason, in a sentence.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;node&quot;: &quot;lab-2&quot;, &quot;why&quot;: &quot;has no GPU&quot;}</code></pre></div>
+<h3 id="use">Use<a class="anchor" href="#use" aria-label="Link to this section">#</a></h3>
+<p>What a run uses right now.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>cpus</code></td><td><code>number</code></td><td>How many CPU cores it keeps busy.</td></tr><tr><td><code>memory</code></td><td><code>size</code></td><td>How much memory it holds.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;cpus&quot;: 3.6, &quot;memory&quot;: &quot;9GiB&quot;}</code></pre></div>
+<h3 id="gpuuse">GPUUse<a class="anchor" href="#gpuuse" aria-label="Link to this section">#</a></h3>
+<p>What a run does with all of its GPUs together.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>percent</code></td><td><code>integer</code></td><td>How busy they were in the last minute, from 0 to 100.</td></tr><tr><td><code>average</code></td><td><code>integer</code></td><td>How busy they were on average so far.</td></tr><tr><td><code>memory</code></td><td><code>size</code></td><td>How much of their memory it holds now.</td></tr><tr><td><code>most_memory</code></td><td><code>size</code></td><td>The most it has held so far.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;percent&quot;: 94, &quot;average&quot;: 91, &quot;memory&quot;: &quot;31GiB&quot;, &quot;most_memory&quot;: &quot;33GiB&quot;}</code></pre></div>
+<h3 id="outputs">Outputs<a class="anchor" href="#outputs" aria-label="Link to this section">#</a></h3>
+<p>The files that a run left.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>state</code></td><td><code>string</code></td><td>They are pending until the server has copied them, and deleted when they were too old to keep. One of <code>pending</code>, <code>ready</code>, <code>deleted</code>.</td></tr><tr><td><code>files</code></td><td><code>integer</code></td><td>How many there are.</td></tr><tr><td><code>size</code></td><td><code>size</code></td><td>How large they are together.</td></tr><tr><td><code>note</code></td><td><code>string</code>, optional</td><td>What is worth knowing, such as files that were left out.</td></tr><tr><td><code>until</code></td><td><code>time</code>, optional</td><td>When they will be deleted, if ever.</td></tr><tr><td><code>deleted_at</code></td><td><code>time</code>, optional</td><td>When they were deleted.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;state&quot;: &quot;ready&quot;, &quot;files&quot;: 2, &quot;size&quot;: &quot;96MiB&quot;, &quot;until&quot;: &quot;2026-05-31T11:42:39Z&quot;}</code></pre></div>
+<h3 id="outputlist">OutputList<a class="anchor" href="#outputlist" aria-label="Link to this section">#</a></h3>
+<p>All files of a run, or the first 5000 of them.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>files</code></td><td>list of <a href="#outputfile">OutputFile</a></td><td>The files.</td></tr><tr><td><code>truncated</code></td><td><code>boolean</code>, optional</td><td>Whether there are more. The archive has all of them.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;files&quot;: [
+    {&quot;path&quot;: &quot;model/weights.bin&quot;, &quot;size&quot;: 100597760, &quot;modified&quot;: &quot;2026-03-02T11:42:31Z&quot;},
+    {&quot;path&quot;: &quot;scores.csv&quot;, &quot;size&quot;: 65536, &quot;modified&quot;: &quot;2026-03-02T11:42:35Z&quot;}
+  ]
+}</code></pre></div>
+<h3 id="outputfile">OutputFile<a class="anchor" href="#outputfile" aria-label="Link to this section">#</a></h3>
+<p>One file that a run left.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>path</code></td><td><code>string</code></td><td>Its path, below the directory for outputs.</td></tr><tr><td><code>size</code></td><td><code>integer</code></td><td>Its size in bytes.</td></tr><tr><td><code>modified</code></td><td><code>time</code></td><td>When it was last changed.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;path&quot;: &quot;model/weights.bin&quot;, &quot;size&quot;: 100597760, &quot;modified&quot;: &quot;2026-03-02T11:42:31Z&quot;}</code></pre></div>
+<h3 id="template">Template<a class="anchor" href="#template" aria-label="Link to this section">#</a></h3>
+<p>One version of an app in the catalog.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code></td><td>Its name, which never changes.</td></tr><tr><td><code>version</code></td><td><code>integer</code>, optional</td><td>The version, counted from 1.</td></tr><tr><td><code>title</code></td><td><code>string</code></td><td>Its name for people.</td></tr><tr><td><code>description</code></td><td><code>string</code>, optional</td><td>What it is, in a sentence or two.</td></tr><tr><td><code>image</code></td><td><code>string</code></td><td>The container image.</td></tr><tr><td><code>command</code></td><td>list of <code>string</code>, optional</td><td>The command and each of its arguments. Without it, the image runs its own.</td></tr><tr><td><code>env</code></td><td>object of <code>string</code>, optional</td><td>Variables for the program, by name.</td></tr><tr><td><code>cpus</code></td><td><code>number</code>, optional</td><td>How many CPU cores it gets, unless the person who starts it says otherwise. The same goes for the next five.</td></tr><tr><td><code>memory</code></td><td><code>size</code>, optional</td><td>How much memory it gets.</td></tr><tr><td><code>disk</code></td><td><code>size</code>, optional</td><td>How much it may write on its machine, together with what its workspace there holds.</td></tr><tr><td><code>gpus</code></td><td><code>integer</code>, optional</td><td>How many whole GPUs it gets.</td></tr><tr><td><code>gpu_model</code></td><td><code>string</code>, optional</td><td>The model that each GPU must be.</td></tr><tr><td><code>gpu_memory</code></td><td><code>size</code>, optional</td><td>How much memory each GPU must have at least.</td></tr><tr><td><code>port</code></td><td><code>integer</code></td><td>The port where it listens, inside its container.</td></tr><tr><td><code>ready</code></td><td><code>string</code>, optional</td><td>A path that answers once the app can be used.</td></tr><tr><td><code>open</code></td><td><code>string</code>, optional</td><td>The path to show first.</td></tr><tr><td><code>workspace</code></td><td><code>string</code>, optional</td><td>The directory where it keeps the files of its user. Without it, the app keeps none.</td></tr><tr><td><code>idle_after</code></td><td><code>span</code>, optional</td><td>It is stopped after this long without use. Without it, never.</td></tr><tr><td><code>background</code></td><td>list of <code>string</code>, optional</td><td>Paths that the app's page uses by itself, even with nobody there. They do not count as use.</td></tr><tr><td><code>created_by</code></td><td><code>string</code>, optional</td><td>Who saved this version. Without it, the version came with CompuFab.</td></tr><tr><td><code>created_at</code></td><td><code>time</code>, optional</td><td>When it was saved.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;name&quot;: &quot;files&quot;,
+  &quot;version&quot;: 1,
+  &quot;title&quot;: &quot;File list&quot;,
+  &quot;description&quot;: &quot;Shows the files in a workspace, to look at or download.&quot;,
+  &quot;image&quot;: &quot;docker.io/library/python:3.12-slim-bookworm&quot;,
+  &quot;command&quot;: [&quot;python&quot;, &quot;-m&quot;, &quot;http.server&quot;, &quot;8000&quot;, &quot;--bind&quot;, &quot;127.0.0.1&quot;, &quot;--directory&quot;, &quot;/workspace&quot;],
+  &quot;cpus&quot;: 0.5,
+  &quot;memory&quot;: &quot;256MiB&quot;,
+  &quot;disk&quot;: &quot;5GiB&quot;,
+  &quot;port&quot;: 8000,
+  &quot;ready&quot;: &quot;/&quot;,
+  &quot;open&quot;: &quot;/&quot;,
+  &quot;workspace&quot;: &quot;/workspace&quot;,
+  &quot;idle_after&quot;: &quot;1h&quot;,
+  &quot;created_by&quot;: &quot;root&quot;,
+  &quot;created_at&quot;: &quot;2026-03-02T08:02:44Z&quot;
+}</code></pre></div>
+<h3 id="newtemplate">NewTemplate<a class="anchor" href="#newtemplate" aria-label="Link to this section">#</a></h3>
+<p>An app for the catalog, or a new version of one.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>image</code></td><td><code>string</code></td><td>The container image. Name an exact version of it.</td></tr><tr><td><code>port</code></td><td><code>integer</code></td><td>The port where the app listens, inside its container.</td></tr><tr><td><code>name</code></td><td><code>string</code>, optional</td><td>If it is there, it must be the name in the address.</td></tr><tr><td><code>title</code></td><td><code>string</code>, optional</td><td>Its name for people. Without it, the name in the address.</td></tr><tr><td><code>description</code></td><td><code>string</code>, optional</td><td>What it is, in at most 500 characters.</td></tr><tr><td><code>command</code></td><td>list of <code>string</code>, optional</td><td>The command and each of its arguments. Without it, the image runs its own.</td></tr><tr><td><code>env</code></td><td>object of <code>string</code>, optional</td><td>Variables for the program, by name.</td></tr><tr><td><code>cpus</code></td><td><code>number</code>, optional</td><td>How many CPU cores it gets, unless the person who starts it says otherwise. The same goes for the next five. Without it, 1.</td></tr><tr><td><code>memory</code></td><td><code>size</code>, optional</td><td>How much memory it gets. Without it, 1GiB.</td></tr><tr><td><code>disk</code></td><td><code>size</code>, optional</td><td>How much it may write on its machine, together with what its workspace there holds. Without it, 5GiB.</td></tr><tr><td><code>gpus</code></td><td><code>integer</code>, optional</td><td>How many whole GPUs it gets.</td></tr><tr><td><code>gpu_model</code></td><td><code>string</code>, optional</td><td>The model that each GPU must be.</td></tr><tr><td><code>gpu_memory</code></td><td><code>size</code>, optional</td><td>How much memory each GPU must have at least.</td></tr><tr><td><code>ready</code></td><td><code>string</code>, optional</td><td>A path that answers once the app can be used. Without it, /.</td></tr><tr><td><code>open</code></td><td><code>string</code>, optional</td><td>The path to show first. Without it, /.</td></tr><tr><td><code>workspace</code></td><td><code>string</code>, optional</td><td>The directory where it keeps the files of its user, such as /workspace. Without it, the app keeps none.</td></tr><tr><td><code>idle_after</code></td><td><code>span</code>, optional</td><td>Stop it after this long without use. Without it, never.</td></tr><tr><td><code>background</code></td><td>list of <code>string</code>, optional</td><td>Up to 20 paths that the app's page uses by itself, even with nobody there. They do not count as use.</td></tr><tr><td><code>version</code></td><td><code>integer</code>, optional</td><td>Ignored, as are the next two. So you can get a template, change it and send it back.</td></tr><tr><td><code>created_by</code></td><td><code>string</code>, optional</td><td>Ignored.</td></tr><tr><td><code>created_at</code></td><td><code>time</code>, optional</td><td>Ignored.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;name&quot;: &quot;files&quot;,
+  &quot;title&quot;: &quot;File list&quot;,
+  &quot;description&quot;: &quot;Shows the files in a workspace, to look at or download.&quot;,
+  &quot;image&quot;: &quot;docker.io/library/python:3.12-slim-bookworm&quot;,
+  &quot;command&quot;: [&quot;python&quot;, &quot;-m&quot;, &quot;http.server&quot;, &quot;8000&quot;, &quot;--bind&quot;, &quot;127.0.0.1&quot;, &quot;--directory&quot;, &quot;/workspace&quot;],
+  &quot;cpus&quot;: 0.5,
+  &quot;memory&quot;: &quot;256MiB&quot;,
+  &quot;port&quot;: 8000,
+  &quot;workspace&quot;: &quot;/workspace&quot;,
+  &quot;idle_after&quot;: &quot;1h&quot;
+}</code></pre></div>
+<h3 id="workspace">Workspace<a class="anchor" href="#workspace" aria-label="Link to this section">#</a></h3>
+<p>A place for files that outlive a run.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code></td><td>Its name. That of a shared storage begins with &quot;shared/&quot;.</td></tr><tr><td><code>shared</code></td><td><code>boolean</code>, optional</td><td>Whether it is shared storage, which can be on several machines.</td></tr><tr><td><code>nodes</code></td><td>list of <code>string</code></td><td>The machines that have it. A new workspace has none until its first use.</td></tr><tr><td><code>runs</code></td><td>list of <code>string</code>, optional</td><td>The IDs of unfinished runs that use it.</td></tr><tr><td><code>size</code></td><td><code>size</code>, optional</td><td>How much it holds, if known.</td></tr><tr><td><code>note</code></td><td><code>string</code>, optional</td><td>Why it cannot be used, if so.</td></tr><tr><td><code>created_at</code></td><td><code>time</code>, optional</td><td>When it was made.</td></tr><tr><td><code>last_used_at</code></td><td><code>time</code>, optional</td><td>When a run last used it.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;name&quot;: &quot;main&quot;,
+  &quot;nodes&quot;: [&quot;lab-1&quot;],
+  &quot;runs&quot;: [&quot;k3v7q2m5x4&quot;],
+  &quot;size&quot;: &quot;12GiB&quot;,
+  &quot;created_at&quot;: &quot;2026-03-02T08:47:30Z&quot;,
+  &quot;last_used_at&quot;: &quot;2026-03-02T09:15:02Z&quot;
+}</code></pre></div>
+<h3 id="newworkspace">NewWorkspace<a class="anchor" href="#newworkspace" aria-label="Link to this section">#</a></h3>
+<p>A workspace to make.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code></td><td>Its name: 1 to 63 lowercase letters, digits, or . _ @ -, beginning with a letter or digit.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;name&quot;: &quot;thesis&quot;}</code></pre></div>
+<h3 id="pool">Pool<a class="anchor" href="#pool" aria-label="Link to this section">#</a></h3>
+<p>All machines that take new work, as if they were one.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>nodes</code></td><td><code>integer</code></td><td>How many machines there are.</td></tr><tr><td><code>ready</code></td><td><code>integer</code></td><td>How many of them take new work. The rest of this counts only those.</td></tr><tr><td><code>offered</code></td><td><a href="#amount">Amount</a></td><td>What their owners let the pool use.</td></tr><tr><td><code>reserved</code></td><td><a href="#amount">Amount</a></td><td>What runs hold of that.</td></tr><tr><td><code>free</code></td><td><a href="#amount">Amount</a></td><td>What is left.</td></tr><tr><td><code>largest</code></td><td><a href="#amount">Amount</a></td><td>The most that one run could get right now, since a run has to fit on one machine.</td></tr><tr><td><code>largest_node</code></td><td><code>string</code>, optional</td><td>The machine that has that much.</td></tr><tr><td><code>queued</code></td><td><code>integer</code></td><td>How many runs wait.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;nodes&quot;: 3,
+  &quot;ready&quot;: 2,
+  &quot;offered&quot;: {&quot;cpus&quot;: 48, &quot;memory&quot;: &quot;192GiB&quot;, &quot;disk&quot;: &quot;800GiB&quot;, &quot;gpus&quot;: 2},
+  &quot;reserved&quot;: {&quot;cpus&quot;: 6, &quot;memory&quot;: &quot;20GiB&quot;, &quot;disk&quot;: &quot;22GiB&quot;, &quot;gpus&quot;: 1},
+  &quot;free&quot;: {&quot;cpus&quot;: 42, &quot;memory&quot;: &quot;172GiB&quot;, &quot;disk&quot;: &quot;778GiB&quot;, &quot;gpus&quot;: 1},
+  &quot;largest&quot;: {&quot;cpus&quot;: 28, &quot;memory&quot;: &quot;112GiB&quot;, &quot;disk&quot;: &quot;583GiB&quot;, &quot;gpus&quot;: 1},
+  &quot;largest_node&quot;: &quot;lab-1&quot;,
+  &quot;queued&quot;: 0
+}</code></pre></div>
+<h3 id="amount">Amount<a class="anchor" href="#amount" aria-label="Link to this section">#</a></h3>
+<p>An amount of what machines have.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>cpus</code></td><td><code>number</code></td><td>CPU cores.</td></tr><tr><td><code>memory</code></td><td><code>size</code></td><td>Memory.</td></tr><tr><td><code>disk</code></td><td><code>size</code>, optional</td><td>Disk space. In what a machine offers, it is left out if there is no limit.</td></tr><tr><td><code>gpus</code></td><td><code>integer</code>, optional</td><td>Whole GPUs.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;cpus&quot;: 48, &quot;memory&quot;: &quot;192GiB&quot;, &quot;disk&quot;: &quot;800GiB&quot;, &quot;gpus&quot;: 2}</code></pre></div>
+<h3 id="node">Node<a class="anchor" href="#node" aria-label="Link to this section">#</a></h3>
+<p>A machine of the pool, and what is reserved on it.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>id</code></td><td><code>string</code></td><td>Its ID.</td></tr><tr><td><code>name</code></td><td><code>string</code></td><td>Its name.</td></tr><tr><td><code>state</code></td><td><a href="#nodestate">NodeState</a></td><td>Whether it takes new work.</td></tr><tr><td><code>reason</code></td><td><code>string</code>, optional</td><td>Why it does not, if so.</td></tr><tr><td><code>draining</code></td><td><code>boolean</code></td><td>Whether an administrator is emptying it, whatever its state.</td></tr><tr><td><code>info</code></td><td><a href="#nodeinfo">NodeInfo</a></td><td>What its agent says about it.</td></tr><tr><td><code>reserved</code></td><td><a href="#amount">Amount</a></td><td>What runs and workspaces hold on it.</td></tr><tr><td><code>holds</code></td><td>list of <a href="#hold">Hold</a>, optional</td><td>The runs that hold something, oldest first.</td></tr><tr><td><code>active_runs</code></td><td><code>integer</code></td><td>How many runs are on it.</td></tr><tr><td><code>workspaces</code></td><td><code>integer</code></td><td>How many workspaces live there.</td></tr><tr><td><code>workspace_disk</code></td><td><code>size</code>, optional</td><td>What those hold, if known. It is part of what is reserved.</td></tr><tr><td><code>last_seen_at</code></td><td><code>time</code>, optional</td><td>When it was last connected.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;id&quot;: &quot;n4x7c2v3b5&quot;,
+  &quot;name&quot;: &quot;lab-1&quot;,
+  &quot;state&quot;: &quot;ready&quot;,
+  &quot;draining&quot;: false,
+  &quot;info&quot;: {
+    &quot;cpus&quot;: 64,
+    &quot;memory&quot;: &quot;256GiB&quot;,
+    &quot;os&quot;: &quot;linux&quot;,
+    &quot;arch&quot;: &quot;amd64&quot;,
+    &quot;runtime&quot;: &quot;Ubuntu 24.04.3 LTS / 28.3.2&quot;,
+    &quot;agent&quot;: &quot;0.4.0&quot;,
+    &quot;offer&quot;: {&quot;cpus&quot;: 32, &quot;memory&quot;: &quot;128GiB&quot;, &quot;disk&quot;: &quot;600GiB&quot;, &quot;gpus&quot;: 2, &quot;shares&quot;: [&quot;lab&quot;]},
+    &quot;gpus&quot;: [
+      {
+        &quot;id&quot;: &quot;GPU-0b6f3c52-8f0e-4b7a-9d53-2f6a1c7e9a10&quot;,
+        &quot;model&quot;: &quot;NVIDIA RTX A6000&quot;,
+        &quot;memory&quot;: &quot;48GiB&quot;,
+        &quot;in_use&quot;: true
+      },
+      {
+        &quot;id&quot;: &quot;GPU-7d21e9b4-35c6-4e1f-8a92-c4b05d6f3e21&quot;,
+        &quot;model&quot;: &quot;NVIDIA RTX A6000&quot;,
+        &quot;memory&quot;: &quot;48GiB&quot;
+      }
+    ],
+    &quot;level&quot;: 1
+  },
+  &quot;reserved&quot;: {&quot;cpus&quot;: 4, &quot;memory&quot;: &quot;16GiB&quot;, &quot;disk&quot;: &quot;17GiB&quot;, &quot;gpus&quot;: 1},
+  &quot;holds&quot;: [
+    {
+      &quot;run&quot;: &quot;k3v7q2m5x4&quot;,
+      &quot;name&quot;: &quot;train&quot;,
+      &quot;user&quot;: &quot;ann&quot;,
+      &quot;mine&quot;: true,
+      &quot;state&quot;: &quot;running&quot;,
+      &quot;cpus&quot;: 4,
+      &quot;memory&quot;: &quot;16GiB&quot;,
+      &quot;disk&quot;: &quot;5GiB&quot;,
+      &quot;gpus&quot;: 1,
+      &quot;devices&quot;: [&quot;GPU-0b6f3c52-8f0e-4b7a-9d53-2f6a1c7e9a10&quot;],
+      &quot;use&quot;: {&quot;cpus&quot;: 3.6, &quot;memory&quot;: &quot;9GiB&quot;},
+      &quot;gpu_percent&quot;: 94
+    }
+  ],
+  &quot;active_runs&quot;: 1,
+  &quot;workspaces&quot;: 1,
+  &quot;workspace_disk&quot;: &quot;12GiB&quot;,
+  &quot;last_seen_at&quot;: &quot;2026-03-02T10:20:00Z&quot;
+}</code></pre></div>
+<h3 id="nodeinfo">NodeInfo<a class="anchor" href="#nodeinfo" aria-label="Link to this section">#</a></h3>
+<p>What an agent says about its machine.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>cpus</code></td><td><code>integer</code></td><td>How many CPU cores it has.</td></tr><tr><td><code>memory</code></td><td><code>size</code></td><td>How much memory it has.</td></tr><tr><td><code>os</code></td><td><code>string</code></td><td>Its operating system.</td></tr><tr><td><code>arch</code></td><td><code>string</code></td><td>Its kind of processor, such as amd64 or arm64.</td></tr><tr><td><code>runtime</code></td><td><code>string</code></td><td>What runs its containers.</td></tr><tr><td><code>agent</code></td><td><code>string</code></td><td>The version of its agent.</td></tr><tr><td><code>offer</code></td><td><a href="#offer">Offer</a></td><td>What its owner lets the pool use.</td></tr><tr><td><code>problem</code></td><td><code>string</code>, optional</td><td>Why it cannot take work, if so.</td></tr><tr><td><code>gpus</code></td><td>list of <a href="#gpu">GPU</a>, optional</td><td>All its GPUs, also those that runs cannot get.</td></tr><tr><td><code>no_gpus</code></td><td><code>string</code>, optional</td><td>Why it cannot offer the GPUs it has, if so.</td></tr><tr><td><code>level</code></td><td><code>integer</code>, optional</td><td>What its agent knows how to do. Newer agents have a higher number.</td></tr><tr><td><code>no_apps</code></td><td><code>string</code>, optional</td><td>Why it can run jobs but not apps, if so.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;cpus&quot;: 64,
+  &quot;memory&quot;: &quot;256GiB&quot;,
+  &quot;os&quot;: &quot;linux&quot;,
+  &quot;arch&quot;: &quot;amd64&quot;,
+  &quot;runtime&quot;: &quot;Ubuntu 24.04.3 LTS / 28.3.2&quot;,
+  &quot;agent&quot;: &quot;0.4.0&quot;,
+  &quot;offer&quot;: {&quot;cpus&quot;: 32, &quot;memory&quot;: &quot;128GiB&quot;, &quot;disk&quot;: &quot;600GiB&quot;, &quot;gpus&quot;: 2, &quot;shares&quot;: [&quot;lab&quot;]},
+  &quot;gpus&quot;: [
+    {
+      &quot;id&quot;: &quot;GPU-0b6f3c52-8f0e-4b7a-9d53-2f6a1c7e9a10&quot;,
+      &quot;model&quot;: &quot;NVIDIA RTX A6000&quot;,
+      &quot;memory&quot;: &quot;48GiB&quot;,
+      &quot;in_use&quot;: true
+    },
+    {
+      &quot;id&quot;: &quot;GPU-7d21e9b4-35c6-4e1f-8a92-c4b05d6f3e21&quot;,
+      &quot;model&quot;: &quot;NVIDIA RTX A6000&quot;,
+      &quot;memory&quot;: &quot;48GiB&quot;
+    }
+  ],
+  &quot;level&quot;: 1
+}</code></pre></div>
+<h3 id="offer">Offer<a class="anchor" href="#offer" aria-label="Link to this section">#</a></h3>
+<p>What the owner of a machine lets the pool use.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>cpus</code></td><td><code>number</code></td><td>CPU cores.</td></tr><tr><td><code>memory</code></td><td><code>size</code></td><td>Memory.</td></tr><tr><td><code>disk</code></td><td><code>size</code>, optional</td><td>Disk space. Without it, there is no limit.</td></tr><tr><td><code>gpus</code></td><td><code>integer</code>, optional</td><td>Whole GPUs.</td></tr><tr><td><code>allow_images</code></td><td>list of <code>string</code>, optional</td><td>Patterns for the images that may run there. Without them, any may.</td></tr><tr><td><code>shares</code></td><td>list of <code>string</code>, optional</td><td>The names of the shared storages it has.</td></tr><tr><td><code>paused</code></td><td><code>boolean</code>, optional</td><td>Whether the owner wants it back for now.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;cpus&quot;: 32, &quot;memory&quot;: &quot;128GiB&quot;, &quot;disk&quot;: &quot;600GiB&quot;, &quot;gpus&quot;: 2, &quot;shares&quot;: [&quot;lab&quot;]}</code></pre></div>
+<h3 id="gpu">GPU<a class="anchor" href="#gpu" aria-label="Link to this section">#</a></h3>
+<p>A GPU of a machine.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>id</code></td><td><code>string</code></td><td>What its driver calls it.</td></tr><tr><td><code>model</code></td><td><code>string</code></td><td>Its model.</td></tr><tr><td><code>memory</code></td><td><code>size</code>, optional</td><td>Its own memory. Without it, the GPU has none of its own.</td></tr><tr><td><code>shares_memory</code></td><td><code>boolean</code>, optional</td><td>Whether it works in the machine's memory instead.</td></tr><tr><td><code>kept</code></td><td><code>boolean</code>, optional</td><td>Whether the owner of the machine keeps it.</td></tr><tr><td><code>problem</code></td><td><code>string</code>, optional</td><td>Why it cannot be used, if so.</td></tr><tr><td><code>in_use</code></td><td><code>boolean</code>, optional</td><td>Whether a run holds it.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;id&quot;: &quot;GPU-0b6f3c52-8f0e-4b7a-9d53-2f6a1c7e9a10&quot;,
+  &quot;model&quot;: &quot;NVIDIA RTX A6000&quot;,
+  &quot;memory&quot;: &quot;48GiB&quot;,
+  &quot;in_use&quot;: true
+}</code></pre></div>
+<h3 id="hold">Hold<a class="anchor" href="#hold" aria-label="Link to this section">#</a></h3>
+<p>What one run holds on a machine. Whose it is, and which, is left out unless you may see the run.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>run</code></td><td><code>string</code>, optional</td><td>Its ID.</td></tr><tr><td><code>name</code></td><td><code>string</code>, optional</td><td>What it is called.</td></tr><tr><td><code>user</code></td><td><code>string</code>, optional</td><td>Who started it.</td></tr><tr><td><code>mine</code></td><td><code>boolean</code>, optional</td><td>Whether it is yours.</td></tr><tr><td><code>state</code></td><td><a href="#runstate">RunState</a></td><td>Where it is in its life.</td></tr><tr><td><code>cpus</code></td><td><code>number</code></td><td>CPU cores.</td></tr><tr><td><code>memory</code></td><td><code>size</code></td><td>Memory.</td></tr><tr><td><code>disk</code></td><td><code>size</code>, optional</td><td>Disk space that it may use.</td></tr><tr><td><code>gpus</code></td><td><code>integer</code>, optional</td><td>Whole GPUs.</td></tr><tr><td><code>devices</code></td><td>list of <code>string</code>, optional</td><td>The IDs of its GPUs.</td></tr><tr><td><code>use</code></td><td><a href="#use">Use</a>, optional</td><td>What it uses of that right now.</td></tr><tr><td><code>gpu_percent</code></td><td><code>integer</code>, optional</td><td>How busy its GPUs are, on average over all of them.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;run&quot;: &quot;k3v7q2m5x4&quot;,
+  &quot;name&quot;: &quot;train&quot;,
+  &quot;user&quot;: &quot;ann&quot;,
+  &quot;mine&quot;: true,
+  &quot;state&quot;: &quot;running&quot;,
+  &quot;cpus&quot;: 4,
+  &quot;memory&quot;: &quot;16GiB&quot;,
+  &quot;disk&quot;: &quot;5GiB&quot;,
+  &quot;gpus&quot;: 1,
+  &quot;devices&quot;: [&quot;GPU-0b6f3c52-8f0e-4b7a-9d53-2f6a1c7e9a10&quot;],
+  &quot;use&quot;: {&quot;cpus&quot;: 3.6, &quot;memory&quot;: &quot;9GiB&quot;},
+  &quot;gpu_percent&quot;: 94
+}</code></pre></div>
+<h3 id="loadhistory">LoadHistory<a class="anchor" href="#loadhistory" aria-label="Link to this section">#</a></h3>
+<p>How the pool was used in the last 24 hours.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>now</code></td><td><a href="#load">Load</a></td><td>This moment.</td></tr><tr><td><code>every</code></td><td><code>span</code></td><td>How long each stretch is.</td></tr><tr><td><code>points</code></td><td>list of <a href="#load">Load</a></td><td>One for each stretch, oldest first. A stretch is missing if the server did not run then.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;now&quot;: {
+    &quot;at&quot;: &quot;2026-03-02T10:20:00Z&quot;,
+    &quot;offered&quot;: {&quot;cpus&quot;: 48, &quot;memory&quot;: &quot;192GiB&quot;, &quot;gpus&quot;: 2},
+    &quot;reserved&quot;: {&quot;cpus&quot;: 6, &quot;memory&quot;: &quot;20GiB&quot;, &quot;gpus&quot;: 1},
+    &quot;used&quot;: {&quot;cpus&quot;: 3.8, &quot;memory&quot;: &quot;9728MiB&quot;, &quot;gpus&quot;: 0.94}
+  },
+  &quot;every&quot;: &quot;10m&quot;,
+  &quot;points&quot;: [
+    {
+      &quot;at&quot;: &quot;2026-03-02T09:50:00Z&quot;,
+      &quot;offered&quot;: {&quot;cpus&quot;: 48, &quot;memory&quot;: &quot;192GiB&quot;, &quot;gpus&quot;: 2},
+      &quot;reserved&quot;: {&quot;cpus&quot;: 6, &quot;memory&quot;: &quot;20GiB&quot;, &quot;gpus&quot;: 1},
+      &quot;used&quot;: {&quot;cpus&quot;: 3.7, &quot;memory&quot;: &quot;9GiB&quot;, &quot;gpus&quot;: 0.91}
+    },
+    {
+      &quot;at&quot;: &quot;2026-03-02T10:00:00Z&quot;,
+      &quot;offered&quot;: {&quot;cpus&quot;: 48, &quot;memory&quot;: &quot;192GiB&quot;, &quot;gpus&quot;: 2},
+      &quot;reserved&quot;: {&quot;cpus&quot;: 6, &quot;memory&quot;: &quot;20GiB&quot;, &quot;gpus&quot;: 1},
+      &quot;used&quot;: {&quot;cpus&quot;: 3.8, &quot;memory&quot;: &quot;9GiB&quot;, &quot;gpus&quot;: 0.93}
+    }
+  ]
+}</code></pre></div>
+<h3 id="load">Load<a class="anchor" href="#load" aria-label="Link to this section">#</a></h3>
+<p>What machines offered, what was reserved, and what was used.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>at</code></td><td><code>time</code></td><td>The moment, or when the stretch began.</td></tr><tr><td><code>offered</code></td><td><a href="#share">Share</a></td><td>What the machines offered.</td></tr><tr><td><code>reserved</code></td><td><a href="#share">Share</a></td><td>What runs held of that.</td></tr><tr><td><code>used</code></td><td><a href="#share">Share</a></td><td>What runs really used.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;at&quot;: &quot;2026-03-02T10:20:00Z&quot;,
+  &quot;offered&quot;: {&quot;cpus&quot;: 48, &quot;memory&quot;: &quot;192GiB&quot;, &quot;gpus&quot;: 2},
+  &quot;reserved&quot;: {&quot;cpus&quot;: 6, &quot;memory&quot;: &quot;20GiB&quot;, &quot;gpus&quot;: 1},
+  &quot;used&quot;: {&quot;cpus&quot;: 3.8, &quot;memory&quot;: &quot;9728MiB&quot;, &quot;gpus&quot;: 0.94}
+}</code></pre></div>
+<h3 id="share">Share<a class="anchor" href="#share" aria-label="Link to this section">#</a></h3>
+<p>An amount, on average over a stretch of time.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>cpus</code></td><td><code>number</code></td><td>CPU cores.</td></tr><tr><td><code>memory</code></td><td><code>size</code></td><td>Memory.</td></tr><tr><td><code>gpus</code></td><td><code>number</code></td><td>GPUs.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;cpus&quot;: 48, &quot;memory&quot;: &quot;192GiB&quot;, &quot;gpus&quot;: 2}</code></pre></div>
+<h3 id="event">Event<a class="anchor" href="#event" aria-label="Link to this section">#</a></h3>
+<p>Something that happened to a run or a machine.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>at</code></td><td><code>time</code></td><td>When.</td></tr><tr><td><code>what</code></td><td><code>string</code></td><td>What happened. The first four are about runs, the others about machines. One of <code>started</code>, <code>succeeded</code>, <code>failed</code>, <code>cancelled</code>, <code>joined</code>, <code>drained</code>, <code>resumed</code>, <code>removed</code>, <code>lost</code>.</td></tr><tr><td><code>node</code></td><td><code>string</code>, optional</td><td>The machine.</td></tr><tr><td><code>run</code></td><td><code>string</code>, optional</td><td>The ID of the run.</td></tr><tr><td><code>name</code></td><td><code>string</code>, optional</td><td>What the run is called.</td></tr><tr><td><code>user</code></td><td><code>string</code>, optional</td><td>Who started the run.</td></tr><tr><td><code>started_at</code></td><td><code>time</code>, optional</td><td>When the run started, if this is about its end.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;at&quot;: &quot;2026-03-02T09:15:09Z&quot;,
+  &quot;what&quot;: &quot;started&quot;,
+  &quot;node&quot;: &quot;lab-1&quot;,
+  &quot;run&quot;: &quot;k3v7q2m5x4&quot;,
+  &quot;name&quot;: &quot;train&quot;,
+  &quot;user&quot;: &quot;ann&quot;
+}</code></pre></div>
+<h3 id="me">Me<a class="anchor" href="#me" aria-label="Link to this section">#</a></h3>
+<p>You.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code></td><td>Your name.</td></tr><tr><td><code>role</code></td><td><code>string</code></td><td>Whether you are an administrator. One of <code>admin</code>, <code>member</code>.</td></tr><tr><td><code>disabled</code></td><td><code>boolean</code>, optional</td><td>Whether you are locked out.</td></tr><tr><td><code>password</code></td><td><code>boolean</code></td><td>Whether you have a password.</td></tr><tr><td><code>projects</code></td><td>list of <code>string</code></td><td>The projects you are in.</td></tr><tr><td><code>created_at</code></td><td><code>time</code>, optional</td><td>When you were added.</td></tr><tr><td><code>identity</code></td><td><a href="#identity">Identity</a>, optional</td><td>Your IDs on shared storage.</td></tr><tr><td><code>connected</code></td><td><code>string</code>, optional</td><td>What the sign-in provider calls you, if you connected your account there.</td></tr><tr><td><code>choose_password</code></td><td><code>boolean</code></td><td>Whether you may set a password without giving the current one.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;name&quot;: &quot;ann&quot;,
+  &quot;role&quot;: &quot;member&quot;,
+  &quot;password&quot;: true,
+  &quot;projects&quot;: [&quot;default&quot;, &quot;imaging&quot;],
+  &quot;created_at&quot;: &quot;2026-03-02T08:40:12Z&quot;,
+  &quot;choose_password&quot;: false
+}</code></pre></div>
+<h3 id="user">User<a class="anchor" href="#user" aria-label="Link to this section">#</a></h3>
+<p>A person with an account.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code></td><td>Their name.</td></tr><tr><td><code>role</code></td><td><code>string</code></td><td>Whether they are an administrator. One of <code>admin</code>, <code>member</code>.</td></tr><tr><td><code>disabled</code></td><td><code>boolean</code>, optional</td><td>Whether they are locked out.</td></tr><tr><td><code>password</code></td><td><code>boolean</code></td><td>Whether they have a password.</td></tr><tr><td><code>projects</code></td><td>list of <code>string</code></td><td>The projects they are in.</td></tr><tr><td><code>created_at</code></td><td><code>time</code>, optional</td><td>When they were added.</td></tr><tr><td><code>identity</code></td><td><a href="#identity">Identity</a>, optional</td><td>Their IDs on shared storage.</td></tr><tr><td><code>connected</code></td><td><code>string</code>, optional</td><td>What the sign-in provider calls them, if they connected their account there.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;name&quot;: &quot;ann&quot;,
+  &quot;role&quot;: &quot;member&quot;,
+  &quot;password&quot;: true,
+  &quot;projects&quot;: [&quot;default&quot;, &quot;imaging&quot;],
+  &quot;created_at&quot;: &quot;2026-03-02T08:40:12Z&quot;
+}</code></pre></div>
+<h3 id="identity">Identity<a class="anchor" href="#identity" aria-label="Link to this section">#</a></h3>
+<p>Someone's IDs on shared storage. Runs that use it run under them, so the permissions there apply.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>uid</code></td><td><code>integer</code></td><td>The number of the user.</td></tr><tr><td><code>gid</code></td><td><code>integer</code></td><td>The number of the main group.</td></tr><tr><td><code>groups</code></td><td>list of <code>integer</code>, optional</td><td>The numbers of other groups.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;uid&quot;: 5012, &quot;gid&quot;: 5000, &quot;groups&quot;: [5100]}</code></pre></div>
+<h3 id="newuser">NewUser<a class="anchor" href="#newuser" aria-label="Link to this section">#</a></h3>
+<p>A person to add.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code></td><td>Their name: 1 to 63 lowercase letters, digits, or . _ @ -, beginning with a letter or digit.</td></tr><tr><td><code>role</code></td><td><code>string</code>, optional</td><td>Whether they become an administrator. Without it, &quot;member&quot;. One of <code>admin</code>, <code>member</code>.</td></tr><tr><td><code>projects</code></td><td>list of <code>string</code>, optional</td><td>The projects to put them in. Without it, none, and they cannot start anything.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;name&quot;: &quot;ann&quot;, &quot;role&quot;: &quot;member&quot;, &quot;projects&quot;: [&quot;default&quot;]}</code></pre></div>
+<h3 id="userchange">UserChange<a class="anchor" href="#userchange" aria-label="Link to this section">#</a></h3>
+<p>What to change about a person. The rest stays as it is.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>role</code></td><td><code>string</code>, optional</td><td>Whether they are an administrator. One of <code>admin</code>, <code>member</code>.</td></tr><tr><td><code>disabled</code></td><td><code>boolean</code>, optional</td><td>Whether they are locked out, on every device at once.</td></tr><tr><td><code>identity</code></td><td><a href="#identity">Identity</a>, optional</td><td>Their IDs on shared storage. A uid of 0 takes them away.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;disabled&quot;: true}</code></pre></div>
+<h3 id="signincode">SignInCode<a class="anchor" href="#signincode" aria-label="Link to this section">#</a></h3>
+<p>A code to sign in with once. The portal at /#code=CODE uses it.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>user</code></td><td><code>string</code></td><td>Whom it is for.</td></tr><tr><td><code>code</code></td><td><code>string</code></td><td>The code.</td></tr><tr><td><code>expires_at</code></td><td><code>time</code></td><td>Until when it works.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;user&quot;: &quot;ann&quot;, &quot;code&quot;: &quot;EXAMPLE&quot;, &quot;expires_at&quot;: &quot;2026-03-05T08:40:12Z&quot;}</code></pre></div>
+<h3 id="signin">SignIn<a class="anchor" href="#signin" aria-label="Link to this section">#</a></h3>
+<p>How to sign in: with a name and a password, or with a code alone.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>user</code></td><td><code>string</code>, optional</td><td>Your name.</td></tr><tr><td><code>password</code></td><td><code>string</code>, optional</td><td>Your password.</td></tr><tr><td><code>code</code></td><td><code>string</code>, optional</td><td>A code from an administrator, instead of both.</td></tr><tr><td><code>token_name</code></td><td><code>string</code>, optional</td><td>What to call the new token. Without it, this signs in a browser instead, and the answer has a cookie.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;user&quot;: &quot;ann&quot;, &quot;password&quot;: &quot;correct horse battery&quot;, &quot;token_name&quot;: &quot;nightly report&quot;}</code></pre></div>
+<h3 id="signinoptions">SignInOptions<a class="anchor" href="#signinoptions" aria-label="Link to this section">#</a></h3>
+<p>Ways to sign in besides an account here.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>provider</code></td><td><code>string</code>, optional</td><td>The name of the sign-in provider, if there is one.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;provider&quot;: &quot;Example University&quot;}</code></pre></div>
+<h3 id="passwordchange">PasswordChange<a class="anchor" href="#passwordchange" aria-label="Link to this section">#</a></h3>
+<p>A new password.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>current</code></td><td><code>string</code>, optional</td><td>The password until now, if you have one.</td></tr><tr><td><code>new</code></td><td><code>string</code></td><td>The new one, with at least 10 characters.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;current&quot;: &quot;correct horse battery&quot;, &quot;new&quot;: &quot;staple gun and tape&quot;}</code></pre></div>
+<h3 id="token">Token<a class="anchor" href="#token" aria-label="Link to this section">#</a></h3>
+<p>A token for a program that uses the API.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>id</code></td><td><code>string</code></td><td>Its ID. This is not a secret.</td></tr><tr><td><code>name</code></td><td><code>string</code></td><td>What you called it.</td></tr><tr><td><code>token</code></td><td><code>string</code>, optional</td><td>The token itself. You see it only once, when it is made.</td></tr><tr><td><code>created_at</code></td><td><code>time</code></td><td>When it was made.</td></tr><tr><td><code>expires_at</code></td><td><code>time</code></td><td>Until when it works.</td></tr><tr><td><code>last_used_at</code></td><td><code>time</code>, optional</td><td>When it was last used.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;id&quot;: &quot;m2x4k5c7w3&quot;,
+  &quot;name&quot;: &quot;nightly report&quot;,
+  &quot;created_at&quot;: &quot;2026-03-02T08:50:00Z&quot;,
+  &quot;expires_at&quot;: &quot;2026-05-31T08:50:00Z&quot;,
+  &quot;last_used_at&quot;: &quot;2026-03-02T10:00:01Z&quot;
+}</code></pre></div>
+<h3 id="newtoken">NewToken<a class="anchor" href="#newtoken" aria-label="Link to this section">#</a></h3>
+<p>A token to make.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code></td><td>What to call it, in at most 100 characters.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;name&quot;: &quot;nightly report&quot;}</code></pre></div>
+<h3 id="project">Project<a class="anchor" href="#project" aria-label="Link to this section">#</a></h3>
+<p>A project, with its limits and what it uses.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code></td><td>Its name.</td></tr><tr><td><code>quota</code></td><td><a href="#quota">Quota</a></td><td>The most that its runs may hold at once.</td></tr><tr><td><code>used</code></td><td><a href="#quota">Quota</a></td><td>What they hold now.</td></tr><tr><td><code>queued</code></td><td><code>integer</code></td><td>How many of its runs wait.</td></tr><tr><td><code>members</code></td><td>list of <code>string</code></td><td>Who may start runs in it. Only administrators see others.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;name&quot;: &quot;imaging&quot;,
+  &quot;quota&quot;: {&quot;cpus&quot;: 32, &quot;memory&quot;: &quot;128GiB&quot;, &quot;gpus&quot;: 1, &quot;runs&quot;: 0},
+  &quot;used&quot;: {&quot;cpus&quot;: 8, &quot;memory&quot;: &quot;32GiB&quot;, &quot;gpus&quot;: 0, &quot;runs&quot;: 2},
+  &quot;queued&quot;: 1,
+  &quot;members&quot;: [&quot;ann&quot;, &quot;ben&quot;]
+}</code></pre></div>
+<h3 id="quota">Quota<a class="anchor" href="#quota" aria-label="Link to this section">#</a></h3>
+<p>Limits for a project, or what it uses. As a limit, 0 means that there is none.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>cpus</code></td><td><code>number</code></td><td>CPU cores.</td></tr><tr><td><code>memory</code></td><td><code>size</code></td><td>Memory.</td></tr><tr><td><code>gpus</code></td><td><code>integer</code></td><td>Whole GPUs.</td></tr><tr><td><code>runs</code></td><td><code>integer</code></td><td>Runs at the same time.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;cpus&quot;: 32, &quot;memory&quot;: &quot;128GiB&quot;, &quot;gpus&quot;: 1, &quot;runs&quot;: 0}</code></pre></div>
+<h3 id="newproject">NewProject<a class="anchor" href="#newproject" aria-label="Link to this section">#</a></h3>
+<p>A project to add.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code></td><td>Its name: 1 to 63 lowercase letters, digits, or . _ @ -, beginning with a letter or digit.</td></tr><tr><td><code>quota</code></td><td><a href="#quota">Quota</a>, optional</td><td>The most that its runs may hold at once. Without it, there are no limits.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;name&quot;: &quot;imaging&quot;,
+  &quot;quota&quot;: {&quot;cpus&quot;: 32, &quot;memory&quot;: &quot;128GiB&quot;, &quot;gpus&quot;: 1, &quot;runs&quot;: 0}
+}</code></pre></div>
+<h3 id="jointoken">JoinToken<a class="anchor" href="#jointoken" aria-label="Link to this section">#</a></h3>
+<p>What lets one machine join the pool. The command for it is: cfab agent join SERVER --token TOKEN</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>token</code></td><td><code>string</code></td><td>The token. It works once.</td></tr><tr><td><code>expires_at</code></td><td><code>time</code></td><td>Until when it works.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;token&quot;: &quot;cfj_EXAMPLE&quot;, &quot;expires_at&quot;: &quot;2026-03-02T11:20:00Z&quot;}</code></pre></div>
+<h3 id="serverinfo">ServerInfo<a class="anchor" href="#serverinfo" aria-label="Link to this section">#</a></h3>
+<p>The server itself.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>version</code></td><td><code>string</code></td><td>Its version.</td></tr><tr><td><code>fingerprint</code></td><td><code>string</code></td><td>What tells its built-in certificate from any other. The command cfab login needs it.</td></tr><tr><td><code>install</code></td><td><code>string</code>, optional</td><td>The command that installs the same version of the command line, if this is a release.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;version&quot;: &quot;0.4.0&quot;,
+  &quot;fingerprint&quot;: &quot;3f8a51c73f8a51c73f8a51c73f8a51c73f8a51c73f8a51c73f8a51c73f8a51c7&quot;,
+  &quot;install&quot;: &quot;curl -fsSL https://github.com/robert-mcdermott/compufab/releases/download/v0.4.0/install.sh | sudo sh&quot;
+}</code></pre></div>
+<h3 id="storage">Storage<a class="anchor" href="#storage" aria-label="Link to this section">#</a></h3>
+<p>What runs have left on the server.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>keep</code></td><td><a href="#keep">Keep</a></td><td>How long it is kept.</td></tr><tr><td><code>logs</code></td><td><code>size</code></td><td>How large all logs are.</td></tr><tr><td><code>outputs</code></td><td><code>size</code></td><td>How large all outputs are.</td></tr><tr><td><code>free</code></td><td><code>size</code>, optional</td><td>How much room is left on the same disk, if known.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;keep&quot;: {&quot;log_days&quot;: 365, &quot;output_days&quot;: 90},
+  &quot;logs&quot;: &quot;310MiB&quot;,
+  &quot;outputs&quot;: &quot;48GiB&quot;,
+  &quot;free&quot;: &quot;412GiB&quot;
+}</code></pre></div>
+<h3 id="keep">Keep<a class="anchor" href="#keep" aria-label="Link to this section">#</a></h3>
+<p>After how many days logs and outputs are deleted. 0 means never.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>log_days</code></td><td><code>integer</code></td><td>Days for logs.</td></tr><tr><td><code>output_days</code></td><td><code>integer</code></td><td>Days for outputs.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;log_days&quot;: 365, &quot;output_days&quot;: 90}</code></pre></div>
+<h3 id="metricstoken">MetricsToken<a class="anchor" href="#metricstoken" aria-label="Link to this section">#</a></h3>
+<p>What a monitoring system needs to read the metrics.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>token</code></td><td><code>string</code></td><td>The token. It can do nothing else.</td></tr><tr><td><code>ca</code></td><td><code>string</code></td><td>The certificate that the server's built-in one can be checked with.</td></tr><tr><td><code>server_name</code></td><td><code>string</code></td><td>The name in that certificate, whatever address leads to the server.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;token&quot;: &quot;cfab_metrics_EXAMPLE&quot;,
+  &quot;ca&quot;: &quot;-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----\n&quot;,
+  &quot;server_name&quot;: &quot;cfab-server.internal&quot;
+}</code></pre></div>
+<h3 id="auditentry">AuditEntry<a class="anchor" href="#auditentry" aria-label="Link to this section">#</a></h3>
+<p>Something that someone did.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>seq</code></td><td><code>integer</code></td><td>Its number. Newer entries have a higher one.</td></tr><tr><td><code>at</code></td><td><code>time</code></td><td>When.</td></tr><tr><td><code>user</code></td><td><code>string</code>, optional</td><td>Who. Without it, the server did it by itself.</td></tr><tr><td><code>action</code></td><td><code>string</code></td><td>What, such as run.submit or user.add.</td></tr><tr><td><code>target</code></td><td><code>string</code>, optional</td><td>To whom or what, such as the ID of a run.</td></tr><tr><td><code>detail</code></td><td><code>string</code>, optional</td><td>What else is known.</td></tr><tr><td><code>from</code></td><td><code>string</code>, optional</td><td>The network address of whoever did it.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;seq&quot;: 1204,
+  &quot;at&quot;: &quot;2026-03-02T09:15:02Z&quot;,
+  &quot;user&quot;: &quot;ann&quot;,
+  &quot;action&quot;: &quot;run.submit&quot;,
+  &quot;target&quot;: &quot;k3v7q2m5x4&quot;,
+  &quot;detail&quot;: &quot;docker.io/library/python:3.12-slim-bookworm in project default&quot;,
+  &quot;from&quot;: &quot;192.0.2.17&quot;
+}</code></pre></div>
+<h3 id="error">Error<a class="anchor" href="#error" aria-label="Link to this section">#</a></h3>
+<p>What went wrong.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>error</code></td><td><code>string</code></td><td>The problem, in words for people.</td></tr><tr><td><code>field</code></td><td><code>string</code>, optional</td><td>The part of the request that it is about, if any.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;error&quot;: &quot;must be a size such as \&quot;512MiB\&quot;&quot;, &quot;field&quot;: &quot;memory&quot;}</code></pre></div>
+<h3 id="runstate">RunState<a class="anchor" href="#runstate" aria-label="Link to this section">#</a></h3>
+<p>Where a run is in its life.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Value</th><th scope="col"></th></tr></thead><tbody><tr><td><code>queued</code></td><td>It waits for room</td></tr><tr><td><code>assigned</code></td><td>It has a machine, which does not know yet</td></tr><tr><td><code>preparing</code></td><td>Its image is being downloaded, or its container made</td></tr><tr><td><code>running</code></td><td>Its program runs</td></tr><tr><td><code>stopping</code></td><td>It was told to stop, and is about to end</td></tr><tr><td><code>unreachable</code></td><td>Its machine is not connected. It may still be going there</td></tr><tr><td><code>succeeded</code></td><td>It ended without an error</td></tr><tr><td><code>failed</code></td><td>It ended with an error, or something else went wrong</td></tr><tr><td><code>cancelled</code></td><td>It was stopped</td></tr></tbody></table></div>
+<h3 id="nodestate">NodeState<a class="anchor" href="#nodestate" aria-label="Link to this section">#</a></h3>
+<p>Whether a machine takes new work, and if not, why.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Value</th><th scope="col"></th></tr></thead><tbody><tr><td><code>ready</code></td><td>It takes new work</td></tr><tr><td><code>draining</code></td><td>An administrator is emptying it</td></tr><tr><td><code>paused</code></td><td>Its owner wants it back</td></tr><tr><td><code>problem</code></td><td>Something there has to be repaired</td></tr><tr><td><code>offline</code></td><td>It is not connected</td></tr></tbody></table></div>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="commands.html"><span>Previous</span>All commands</a><a class="next" href="security.html"><span>Next</span>Security</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/api-reference.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#runs">Runs</a></li><li class="level2"><a href="#output-files">Output files</a></li><li class="level2"><a href="#catalog">Catalog</a></li><li class="level2"><a href="#workspaces">Workspaces</a></li><li class="level2"><a href="#the-pool">The pool</a></li><li class="level2"><a href="#your-account">Your account</a></li><li class="level2"><a href="#people-and-projects">People and projects</a></li><li class="level2"><a href="#the-server">The server</a></li><li class="level2"><a href="#types">Types</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<div class="maps"><nav aria-label="Start"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul></nav><nav aria-label="Use a pool"><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li></ul></nav><nav aria-label="Run a pool"><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul></nav><nav aria-label="Reference"><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></div>
+<div class="last"><p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="Project"><a href="https://github.com/robert-mcdermott/compufab">Source code</a><a href="https://github.com/robert-mcdermott/compufab/releases">Releases</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav></div>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

@@ -18,8 +18,8 @@
 <meta property="og:image:alt" content="CompuFab: many machines, one computer">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?386313c7">
-<script src="site.js?386313c7" defer></script>
+<link rel="stylesheet" href="style.css?d2971cf8">
+<script src="site.js?d2971cf8" defer></script>
 
 </head>
 <body class="docs">
@@ -32,7 +32,7 @@
 </div></header>
 <main id="main" tabindex="-1">
 <div class="wrap guide">
-<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html" aria-current="page">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html" aria-current="page">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
 <article>
 <p class="where">Reference</p>
 <h1>Architecture</h1>
@@ -265,29 +265,14 @@ be opened from other people's runs there, without signing in.</p>
 <p>Access to Docker's control socket is equivalent to administrator rights on that machine, so an agent using it must be
 trusted like any other administrator service. Rootless Podman lowers that risk and is the preferred setup where it works.</p>
 <h2 id="api">API<a class="anchor" href="#api" aria-label="Link to this section">#</a></h2>
-<p>One JSON API under <code>/api/v1</code>. The portal and CLI use nothing else. An OpenAPI document for it is still to be written.</p>
-<div class="code"><pre tabindex="0"><code>POST   /api/v1/projects/{project}/runs     submit a job
-POST   /api/v1/projects/{project}/apps     launch an app from a template
-GET    /api/v1/runs                        newest first; by project, state, mine=1, apps=1
-GET    /api/v1/runs/{id}                   state, placement, waiting reason
-POST   /api/v1/runs/{id}/stop              and extend, lock, unlock
-GET    /api/v1/runs/{id}/logs              plain text; follow=1 continues until the run ends
-GET    /api/v1/runs/{id}/outputs           the list; add a path for one file
-GET    /api/v1/runs/{id}/outputs.tar       all of them
-GET    /api/v1/templates                   the catalog; add a name for all versions, or to PUT a new one
-GET    /api/v1/workspaces                  one's own, and shared storage
-GET    /api/v1/pool                        what is offered, reserved and free
-GET    /api/v1/nodes                       machines, and what each run there holds and uses
-GET    /api/v1/load                        what is reserved and used, now and over the last 24 hours
-GET    /api/v1/events                      what happened to runs and machines in that time
-POST   /api/v1/nodes/{name}/drain          and resume
-GET    /api/v1/projects                    limits, use and members
-GET    /api/v1/users
-GET    /api/v1/sign-in                     the name of the sign-in provider, if there is one; needs no sign-in
-GET    /api/v1/storage                     size of logs and outputs, and how long they are kept
-PUT    /api/v1/storage/keep                change that; force=1 if it deletes something right away
-POST   /api/v1/metrics/token               the only token that a monitoring system needs; replaces the last one
-GET    /api/v1/audit</code></pre></div>
+<p>One JSON API under <code>/api/v1</code>. The portal and CLI use nothing else. <a href="api.html">The API</a> shows how to use it from other programs,
+and the <a href="api-reference.html">reference</a> lists every request and type.</p>
+<p>Every server also describes it in the OpenAPI format, at <code>/api/v1/openapi.json</code>. A small program, <code>internal/apidoc</code>, writes that
+document and the reference. The fields come from the types that the server itself uses, and the words and examples from the
+program. The document has the form of OpenAPI 3.0, because more tools understand that than any later one.</p>
+<p>The server's tests keep it true. They compare every request they make, and every answer they get, with the document. They fail
+if there is a request, a status or a field that it does not have, or one that no test has ever seen. A few requests are left
+out, because only an agent or the portal has any use for them, such as joining the pool, or signing in through a provider.</p>
 <p>Unknown or misplaced fields are errors, never ignored. Submitting twice with the same idempotency key creates one run.
 <code>/metrics</code>, outside the API, has numbers in the text format of Prometheus. The server counts them in memory, from its
 start. Each agent says why a run failed with one word from a fixed list, so that failures can be counted. <code>/open/{id}</code>
@@ -312,7 +297,7 @@ the ordinary one.</li><li><strong>Whether a drained node should stop its runs af
 
 </main>
 <footer class="end"><div class="wrap">
-<div class="maps"><nav aria-label="Start"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul></nav><nav aria-label="Use a pool"><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul></nav><nav aria-label="Run a pool"><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul></nav><nav aria-label="Reference"><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></div>
+<div class="maps"><nav aria-label="Start"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul></nav><nav aria-label="Use a pool"><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li></ul></nav><nav aria-label="Run a pool"><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul></nav><nav aria-label="Reference"><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></div>
 <div class="last"><p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
 <nav aria-label="Project"><a href="https://github.com/robert-mcdermott/compufab">Source code</a><a href="https://github.com/robert-mcdermott/compufab/releases">Releases</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav></div>
 </div></footer>
