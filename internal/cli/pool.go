@@ -346,13 +346,20 @@ func (a *app) users(ctx context.Context, args []string) error {
 	if err := c.call(ctx, "GET", "/users", nil, &us); err != nil {
 		return err
 	}
-	return a.table("NAME\tROLE\tPROJECTS\tSTATE", func(row func(...any)) {
+	return a.table("NAME\tROLE\tPROJECTS\tSIGNS IN WITH\tSTATE", func(row func(...any)) {
 		for _, u := range us {
 			state := "active"
 			if u.Disabled {
 				state = "disabled"
 			}
-			row(u.Name, u.Role, strings.Join(u.Projects, ", "), state)
+			with := []string{}
+			if u.Password {
+				with = append(with, "password")
+			}
+			if u.Connected != "" {
+				with = append(with, u.Connected)
+			}
+			row(u.Name, u.Role, strings.Join(u.Projects, ", "), cmp.Or(strings.Join(with, ", "), "-"), state)
 		}
 	})
 }

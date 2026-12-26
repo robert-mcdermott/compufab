@@ -32,7 +32,8 @@ There is a package for Debian and Ubuntu, with services that start with the mach
 up](docs/install.md) explains how to make it and use it, and how to do without it where you have no administrator rights.
 
 Then there are two guides: [Using CompuFab](docs/using.md) for the people who run jobs and notebooks, and [Running a
-pool](docs/operating.md) for whoever takes care of the server, the machines and the people.
+pool](docs/operating.md) for whoever takes care of the server, the machines and the people. People can also
+[sign in with Microsoft Entra ID or another provider](docs/sign-in.md), if you have one.
 
 ## Try it
 

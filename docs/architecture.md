@@ -343,8 +343,10 @@ does not stop or delete them by itself, since that would destroy work, but an ad
 ## Access
 
 - **Sign-in:** local accounts, which need nothing else. An administrator adds someone and sends them a link that works once
-  and lets them choose a password. `cfab portal` makes such a link for oneself. Signing in through Microsoft Entra ID or
-  another OpenID Connect provider will be an option for places that have one, never a requirement.
+  and lets them choose a password. `cfab portal` makes such a link for oneself.
+- **Signing in elsewhere** is [an option](sign-in.md) for places that have Microsoft Entra ID or another OpenID Connect
+  provider, never a requirement. The provider proves only who someone is there. People connect that with their account here
+  themselves, while signed in to it. Names and email addresses are never used to match the two.
 - **Roles:** administrators manage nodes, templates, projects and people. Members submit runs in their projects.
 - **What members see:** their own runs, and all machines. Of other people's runs they see only how much each one holds
   and uses, not whose it is or what it is called. Administrators see everything.
@@ -398,13 +400,14 @@ GET    /api/v1/events                      what happened to runs and machines in
 POST   /api/v1/nodes/{name}/drain          and resume
 GET    /api/v1/projects                    limits, use and members
 GET    /api/v1/users
+GET    /api/v1/sign-in                     the name of the sign-in provider, if there is one; needs no sign-in
 GET    /api/v1/storage                     size of logs and outputs, and how long they are kept
 PUT    /api/v1/storage/keep                change that; force=1 if it deletes something right away
 GET    /api/v1/audit
 ```
 
 Unknown or misplaced fields are errors, never ignored. Submitting twice with the same idempotency key creates one run.
-`/open/{id}`, outside the API, sends a signed-in browser to its app.
+`/open/{id}`, outside the API, sends a signed-in browser to its app. `/sign-in/callback` is where a sign-in provider sends it back.
 
 ## Dependencies
 
@@ -413,10 +416,13 @@ Use the standard library unless a package saves significant, risky work.
 | Need | Package | Why not write it |
 |---|---|---|
 | Database | A pure-Go SQLite driver | Keeps the binary static and easy to cross-compile |
-| OpenID Connect, later and optional | One small client library | Token checking is easy to get wrong |
 
-Only the SQLite driver is in use. Passwords are hashed with PBKDF2 from Go's standard library. Files that people edit are
+That is the only one. Passwords are hashed with PBKDF2 from Go's standard library. Files that people edit are
 JSON, so there is no YAML parser.
+
+Signing in through OpenID Connect uses only the standard library too. CompuFab needs one narrow path through that standard: the
+server fetches the ID token itself over TLS, with a secret and PKCE, and also checks its signature, issuer, audience, times and
+nonce. Tests refuse every kind of bad token, and `scripts/sign-in.sh` runs it against a real Keycloak.
 
 The agent talks to Docker or Podman over plain HTTP on the local socket, which avoids a large client library. The
 portal is plain JavaScript modules with no build step, to be reconsidered if it outgrows that.

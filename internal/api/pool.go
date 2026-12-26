@@ -136,6 +136,9 @@ type User struct {
 	Projects []string   `json:"projects"`
 	Created  *time.Time `json:"created_at,omitempty"`
 	Identity *Identity  `json:"identity,omitempty"` // For shared storage.
+	// Connected is what the sign-in provider calls them, if they connected
+	// their account there with this one.
+	Connected string `json:"connected,omitempty"`
 }
 
 // Me is the signed-in user.
@@ -174,6 +177,22 @@ type SignIn struct {
 	Password  string `json:"password"`
 	Code      string `json:"code"`
 	TokenName string `json:"token_name"`
+}
+
+// SignInOptions says how people can sign in besides a password or a link.
+type SignInOptions struct {
+	Provider string `json:"provider,omitempty"` // Its name.
+}
+
+// SignInElsewhere begins to sign in through the provider. To is the portal's
+// page to show afterwards, such as "#/apps".
+type SignInElsewhere struct {
+	To string `json:"to"`
+}
+
+// SignInAddress is where the browser has to go.
+type SignInAddress struct {
+	Address string `json:"address"`
 }
 
 type PasswordChange struct {

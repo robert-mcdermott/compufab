@@ -56,6 +56,9 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("/", portal())
 	open("POST /api/v1/enroll", s.enroll)
 	open("POST /api/v1/sign-in", s.signIn)
+	open("GET /api/v1/sign-in", s.signInOptions)
+	open("POST /api/v1/sign-in/elsewhere", s.signInElsewhere)
+	mux.HandleFunc("GET "+callbackPath, s.comeBack)
 	handle("POST /api/v1/sign-out", s.signOut)
 	handle("GET /api/v1/server", func(w http.ResponseWriter, r *http.Request, u user) error {
 		return send(w, 200, api.ServerInfo{Version: s.Version, Fingerprint: s.ca.Fingerprint()})
@@ -69,6 +72,9 @@ func (s *Server) routes() http.Handler {
 		return send(w, 200, api.Me{User: x, ChoosePassword: u.mayReset || !x.Password})
 	})
 	handle("POST /api/v1/me/password", s.changePassword)
+	handle("POST /api/v1/me/connection", s.connect)
+	handle("PUT /api/v1/me/connection", s.finishConnecting)
+	handle("DELETE /api/v1/me/connection", s.disconnect)
 	handle("POST /api/v1/me/code", func(w http.ResponseWriter, r *http.Request, u user) error {
 		c, err := s.store.newCode(u.actor(), u.Name, false, portalLifetime)
 		if err != nil {

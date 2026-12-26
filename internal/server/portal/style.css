@@ -80,6 +80,10 @@ main:has(.hero) { padding-top: 0; }
 .narrow, .sign-in { width: 100%; max-width: 620px; display: grid; gap: 18px; }
 .narrow > form, .sign-in, .facts { padding: 24px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
 .sign-in { max-width: 420px; margin: 7vh auto 0; padding: 32px; }
+.sign-in .or { display: flex; align-items: center; gap: 12px; color: var(--soft); font-size: 13px; }
+.sign-in .or::before, .sign-in .or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.sign-in .other { width: 100%; }
+.sign-in .warning { padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: 8px; text-wrap: pretty; }
 .hero.first { padding: 10vh 0; }
 
 button, .button { font: inherit; font-size: 14px; font-weight: 600; line-height: 20px; color: var(--ink); background: var(--paper); border: 1px solid var(--track); border-radius: 8px; padding: 6px 13px; cursor: pointer; text-decoration: none; white-space: nowrap; }
@@ -93,6 +97,7 @@ button.plain, .button.plain { border-color: transparent; background: none; color
 button.plain { padding-inline: 0; }
 .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 td .buttons { justify-content: flex-end; flex-wrap: nowrap; }
+.people td .buttons { flex-wrap: wrap; }
 
 .scroll { overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
 table { width: 100%; border-collapse: collapse; }

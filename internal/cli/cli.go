@@ -418,6 +418,12 @@ func (a *app) server(ctx context.Context, args []string) error {
 	fs.DurationVar(&o.LostAfter, "lost-after", 5*time.Minute, "how long a node may be away before runs that allow it start again elsewhere")
 	appPorts := fs.String("app-ports", "8500-8599", "`ports` at which apps are opened, one for each; or \"none\"")
 	fs.StringVar(&o.AppDomain, "app-domain", "", "open apps at names below this `domain` instead, such as RUN.apps.example.org; needs a wildcard DNS record, and a wildcard certificate if --cert is used")
+	var with server.SignInProvider
+	fs.StringVar(&with.Issuer, "oidc-issuer", "", "let people also sign in through the OpenID Connect provider at this `address`, such as https://login.microsoftonline.com/TENANT-ID/v2.0")
+	fs.StringVar(&with.Client, "oidc-client", "", "the client `ID` that the provider gave to CompuFab")
+	fs.StringVar(&with.SecretFile, "oidc-secret", "", "`file` with the client secret that goes with it")
+	fs.StringVar(&with.Name, "oidc-name", "", "what people call the provider, for the button: \"Sign in with `NAME`\"")
+	fs.BoolVar(&with.NewAccounts, "oidc-new-accounts", false, "give whoever the provider lets in an account, as a member without a project (default: only connect accounts that exist)")
 	fs.Func("max-outputs", "largest `size` of the files kept for one run (default 10GiB)", func(s string) error {
 		b, err := api.ParseBytes(s)
 		o.MaxOutputs = int64(b)
@@ -428,6 +434,12 @@ func (a *app) server(ctx context.Context, args []string) error {
 	}
 	if (o.Cert == "") != (o.Key == "") {
 		return errors.New("--cert and --key go together")
+	}
+	if with != (server.SignInProvider{}) {
+		if with.Issuer == "" || with.Client == "" || with.SecretFile == "" {
+			return errors.New("--oidc-issuer, --oidc-client and --oidc-secret go together, and the other --oidc options need them")
+		}
+		o.SignIn = &with
 	}
 	if o.LostAfter < time.Second {
 		return errors.New("--lost-after must be at least 1s")

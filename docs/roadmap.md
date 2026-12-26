@@ -79,8 +79,9 @@ Still to be confirmed: a pool with more than a few machines, and what people who
 
 ## M5: Ready for a pilot (0.1)
 
-- Optional sign-in through Microsoft Entra ID or another OpenID Connect provider. Local accounts stay the standard, so
-  that a lab without an IT department needs nothing else
+- [Optional sign-in](sign-in.md) through Microsoft Entra ID or another OpenID Connect provider. Local accounts stay the
+  standard, so that a lab without an IT department needs nothing else (built and tested with Keycloak; still to be tried with
+  real Entra ID)
 - Rules for how long logs and outputs are kept (built)
 - An OpenAPI document
 - A Debian and Ubuntu package, service files, and tested upgrade, backup and restore (built, see [installing](install.md))

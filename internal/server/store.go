@@ -107,6 +107,10 @@ CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID
 ALTER TABLE runs ADD COLUMN saved_at INTEGER;
 ALTER TABLE runs ADD COLUMN log_deleted_at INTEGER;
 ALTER TABLE runs ADD COLUMN outputs_deleted_at INTEGER;
+`, `
+CREATE TABLE connections (
+	issuer TEXT NOT NULL, subject TEXT NOT NULL, user_id INTEGER NOT NULL UNIQUE REFERENCES users(id),
+	label TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (issuer, subject)) WITHOUT ROWID;
 `}
 
 // Runs that have not ended, and those that also hold capacity on a node. A
@@ -119,7 +123,10 @@ const (
 var errNotFound = errors.New("not found")
 
 // Store keeps all durable state except certificates and log files.
-type Store struct{ db *sql.DB }
+type Store struct {
+	db     *sql.DB
+	issuer string // The address of the sign-in provider, or empty.
+}
 
 func openDatabase(file string) (*sql.DB, error) {
 	db, err := sql.Open("sqlite", "file:"+file+
@@ -141,7 +148,7 @@ func openStoreAs(dir string, keepCopy bool) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db}
+	s := &Store{db: db}
 	if err := s.migrate(dir, keepCopy); err != nil {
 		db.Close()
 		return nil, err
