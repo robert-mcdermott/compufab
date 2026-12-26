@@ -18,8 +18,8 @@
 <meta property="og:image:alt" content="CompuFab: many machines, one computer">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?628a9a82">
-<script src="site.js?628a9a82" defer></script>
+<link rel="stylesheet" href="style.css?386313c7">
+<script src="site.js?386313c7" defer></script>
 
 </head>
 <body class="docs">
@@ -52,7 +52,7 @@ little setting up: see <a href="sign-in.html">Signing in with Entra ID or anothe
 <h2 id="projects-and-limits">Projects and limits<a class="anchor" href="#projects-and-limits" aria-label="Link to this section">#</a></h2>
 <p>Every run belongs to a project. There is one to begin with, <code>default</code>, and everyone you add is in it. More of them are useful if
 groups should share the pool fairly, or if one of them must not take all of it:</p>
-<div class="code shell"><pre tabindex="0"><code>cfab projects add imaging --cpus 32 --memory 128GiB --gpus 1</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>cfab projects add imaging <span>--cpus</span> 32 <span>--memory</span> 128GiB <span>--gpus</span> 1</code></pre></div>
 <div class="code shell"><pre tabindex="0"><code>cfab projects join imaging ann</code></pre></div>
 <p>When the pool is full, the project that uses the least goes first, and within it the person who uses the least. So you need no
 limits for fairness. They are for keeping something free at all times. <code>cfab projects limit imaging --gpus 2</code> changes one, and
@@ -65,8 +65,9 @@ limits for fairness. They are for keeping something free at all times. <code>cfa
 
 </main>
 <footer class="end"><div class="wrap">
-<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
-<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+<div class="maps"><nav aria-label="Start"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul></nav><nav aria-label="Use a pool"><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul></nav><nav aria-label="Run a pool"><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul></nav><nav aria-label="Reference"><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></div>
+<div class="last"><p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="Project"><a href="https://github.com/robert-mcdermott/compufab">Source code</a><a href="https://github.com/robert-mcdermott/compufab/releases">Releases</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav></div>
 </div></footer>
 <dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
 <dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>

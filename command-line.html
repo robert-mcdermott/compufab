@@ -18,8 +18,8 @@
 <meta property="og:image:alt" content="CompuFab: many machines, one computer">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?628a9a82">
-<script src="site.js?628a9a82" defer></script>
+<link rel="stylesheet" href="style.css?386313c7">
+<script src="site.js?386313c7" defer></script>
 
 </head>
 <body class="docs">
@@ -40,19 +40,19 @@
 <h2 id="install-it">Install it<a class="anchor" href="#install-it" aria-label="Link to this section">#</a></h2>
 <p>On a Mac or on Linux, this installs it for you alone, and needs no
 administrator rights:</p>
-<div class="code shell"><pre tabindex="0"><code>curl -fsSL https://github.com/robert-mcdermott/compufab/releases/latest/download/install.sh | sh</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>curl <span>-fsSL</span> <span>https://github.com/robert-mcdermott/compufab/releases/latest/download/install.sh</span> | sh</code></pre></div>
 <p>For Windows, there is a <code>zip</code> file with <code>cfab.exe</code> among the
 <a href="https://github.com/robert-mcdermott/compufab/releases">releases</a>. It has <strong>not been tested</strong> much. Later, <code>cfab update</code> gets
 the latest release, except on Windows.</p>
 <h2 id="log-in">Log in<a class="anchor" href="#log-in" aria-label="Link to this section">#</a></h2>
 <p>In the portal, choose your name at the top right and <strong>Make a token</strong>. That shows a command to run once:</p>
-<div class="code shell"><pre tabindex="0"><code>cfab login https://fab.example.org:8443 --fingerprint … --token …</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>cfab login https://fab.example.org:8443 <span>--fingerprint</span> … <span>--token</span> …</code></pre></div>
 <p>A token works for 90 days. Treat it like a password. You need this only once.</p>
 <h2 id="run-a-job">Run a job<a class="anchor" href="#run-a-job" aria-label="Link to this section">#</a></h2>
-<div class="code shell"><pre tabindex="0"><code>cfab run docker.io/library/python:3.12-slim-bookworm python -c 'print(6 * 7)'</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>cfab run <span>docker.io/library/python:3.12-slim-bookworm</span> python <span>-c</span> 'print(6 * 7)'</code></pre></div>
 <p>That prints what the job prints, and ends when it ends. Ctrl-C stops watching, but not the job. With more options:</p>
-<div class="code shell"><pre tabindex="0"><code>cfab run -d --name squares --cpus 2 --memory 2GiB --time-limit 2h --workspace main \
-  quay.io/jupyter/base-notebook:lab-4.7.0 python /workspace/squares.py</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>cfab run <span>-d</span> <span>--name</span> squares <span>--cpus</span> 2 <span>--memory</span> 2GiB <span>--time-limit</span> 2h <span>--workspace</span> main \
+  <span>quay.io/jupyter/base-notebook:lab-4.7.0</span> python /workspace/squares.py</code></pre></div>
 <p><code>-d</code> returns at once and prints the run's ID, which the other commands need:</p>
 <div class="table" tabindex="0" role="region" aria-label="Table"><table><tbody><tr><td><code>cfab runs</code></td><td>Your latest runs</td></tr><tr><td><code>cfab show ID</code></td><td>Everything about one, and why it is waiting</td></tr><tr><td><code>cfab logs -f ID</code></td><td>What it prints, until it ends</td></tr><tr><td><code>cfab outputs --to results ID</code></td><td>Download its files into the folder <code>results</code></td></tr><tr><td><code>cfab stop ID</code></td><td>Stop it</td></tr><tr><td><code>cfab lock ID</code></td><td>Keep yourself and others from stopping it by mistake</td></tr><tr><td><code>cfab launch jupyterlab</code></td><td>Start an app and print a link that opens it</td></tr><tr><td><code>cfab workspaces</code></td><td>Where your files are</td></tr><tr><td><code>cfab nodes</code></td><td>What is free</td></tr></tbody></table></div>
 <p><a href="commands.html">All commands</a> lists every one with its options, as does <code>cfab help</code>. Options go before the image. What
@@ -65,8 +65,9 @@ comes after it belongs to your command.</p>
 
 </main>
 <footer class="end"><div class="wrap">
-<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
-<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+<div class="maps"><nav aria-label="Start"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul></nav><nav aria-label="Use a pool"><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul></nav><nav aria-label="Run a pool"><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul></nav><nav aria-label="Reference"><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></div>
+<div class="last"><p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="Project"><a href="https://github.com/robert-mcdermott/compufab">Source code</a><a href="https://github.com/robert-mcdermott/compufab/releases">Releases</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav></div>
 </div></footer>
 <dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
 <dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>

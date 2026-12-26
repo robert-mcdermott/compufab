@@ -18,8 +18,8 @@
 <meta property="og:image:alt" content="CompuFab: many machines, one computer">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?628a9a82">
-<script src="site.js?628a9a82" defer></script>
+<link rel="stylesheet" href="style.css?386313c7">
+<script src="site.js?386313c7" defer></script>
 
 </head>
 <body class="docs">
@@ -40,14 +40,14 @@
 <h2 id="shared-storage">Shared storage<a class="anchor" href="#shared-storage" aria-label="Link to this section">#</a></h2>
 <p>If several machines have the same network filesystem mounted, people can use it from all of them, and their files are no longer
 tied to one machine. Docker or Podman must run as root there. On each such machine, name the directories:</p>
-<div class="code shell"><pre tabindex="0"><code>sudo cfab agent offer --share 'home=/mnt/home/{user}' --share lab=/mnt/lab</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab agent offer <span>--share</span> 'home=/mnt/home/{user}' <span>--share</span> lab=/mnt/lab</code></pre></div>
 <p><code>{user}</code> stands for the person's name in CompuFab. The same name on two machines has to mean the same storage.</p>
 <p><strong>The directory that holds everybody's directories,</strong> here <code>/mnt/home</code>, must belong to root, and nobody else may write there.
 Otherwise people could put a link in place of their own directory, and so reach the rest of the machine. Runs are refused
 then, and say why. For the same reason, <code>{user}</code> has to come last: <code>/mnt/home/{user}/data</code> does not work.</p>
 <p>Runs then use the storage as that person, with their numbers on it. Set these once for each person. On a machine that knows
 them, <code>id ann</code> shows them:</p>
-<div class="code shell"><pre tabindex="0"><code>cfab users identity ann --uid 5001 --gid 5001 --groups 6000</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>cfab users identity ann <span>--uid</span> 5001 <span>--gid</span> 5001 <span>--groups</span> 6000</code></pre></div>
 <p>From then on, <code>shared/home</code> and <code>shared/lab</code> are among Ann's workspaces.</p>
 <h2 id="keep-the-disk-from-filling-up">Keep the disk from filling up<a class="anchor" href="#keep-the-disk-from-filling-up" aria-label="Link to this section">#</a></h2>
 <p>The server keeps the log of every run and the files it leaves, for good unless you decide otherwise. An administrator sees what
@@ -55,7 +55,7 @@ that takes up, and what is free, under <strong>Storage</strong> in the portal or
 <div class="code shell"><pre tabindex="0"><code>cfab storage</code></pre></div>
 <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: What runs have left on the server"><picture><source media="(prefers-color-scheme: dark)" srcset="images/storage-dark.webp"><img src="images/storage.webp" alt="The Storage page with how long logs and outputs are kept and how much space they use" width="1960" height="1190" loading="lazy" decoding="async"></picture></button><figcaption>What runs have left on the server</figcaption></figure>
 <p>There you can also set after how many days they are deleted. This keeps logs for 90 days and outputs for 30:</p>
-<div class="code shell"><pre tabindex="0"><code>cfab storage keep --logs 90 --outputs 30</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>cfab storage keep <span>--logs</span> 90 <span>--outputs</span> 30</code></pre></div>
 <p>If that deletes something right away, it says what and does nothing, unless you add <code>--force</code>. From then on, every run shows
 until when its files are kept, so tell people to download what they need for longer. Workspaces are not affected, and backups
 still have what was deleted after they were made.</p>
@@ -66,8 +66,9 @@ still have what was deleted after they were made.</p>
 
 </main>
 <footer class="end"><div class="wrap">
-<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
-<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+<div class="maps"><nav aria-label="Start"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul></nav><nav aria-label="Use a pool"><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul></nav><nav aria-label="Run a pool"><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul></nav><nav aria-label="Reference"><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></div>
+<div class="last"><p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="Project"><a href="https://github.com/robert-mcdermott/compufab">Source code</a><a href="https://github.com/robert-mcdermott/compufab/releases">Releases</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav></div>
 </div></footer>
 <dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
 <dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>

@@ -18,8 +18,8 @@
 <meta property="og:image:alt" content="CompuFab: many machines, one computer">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?628a9a82">
-<script src="site.js?628a9a82" defer></script>
+<link rel="stylesheet" href="style.css?386313c7">
+<script src="site.js?386313c7" defer></script>
 
 </head>
 <body class="docs">
@@ -48,15 +48,15 @@ Nothing updates by itself.</p>
 <code>/var/lib/cfab/server</code>. It then changes the database completely or not at all.</p>
 <h3 id="going-back">Going back<a class="anchor" href="#going-back" aria-label="Link to this section">#</a></h3>
 <p>Name the release you want:</p>
-<div class="code shell"><pre tabindex="0"><code>sudo cfab update --version 0.1.0</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab update <span>--version</span> 0.1.0</code></pre></div>
 <p>If the database had changed, the older server does not start, and its log says so. Put the copy back:</p>
-<div class="code shell"><pre tabindex="0"><code>sudo systemctl stop cfab-server</code></pre></div>
-<div class="code shell"><pre tabindex="0"><code>sudo cfab server restore /var/lib/cfab/server/before-upgrade.db</code></pre></div>
-<div class="code shell"><pre tabindex="0"><code>sudo systemctl start cfab-server</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo systemctl stop <span>cfab-server</span></code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab server restore <span>/var/lib/cfab/server/before-upgrade.db</span></code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo systemctl start <span>cfab-server</span></code></pre></div>
 <p>What happened after the update is then forgotten, as described <a href="#what-a-restored-server-does-not-know">below</a>. The newer
 database is kept as <code>replaced.db</code>.</p>
 <h2 id="back-up">Back up<a class="anchor" href="#back-up" aria-label="Link to this section">#</a></h2>
-<div class="code shell"><pre tabindex="0"><code>sudo cfab server backup /srv/backup/cfab-monday.tar.gz</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab server backup <span>/srv/backup/cfab-monday.tar.gz</span></code></pre></div>
 <p>The server can stay on. The file holds its database, its identity, and the logs and outputs of all runs. <code>--no-outputs</code> leaves
 out the outputs, which may be most of it. An existing file is never overwritten, so put the date in the name if you do this
 every night. With <code>-</code> as the name it goes to another program, such as <code>ssh</code> to another machine.</p>
@@ -64,11 +64,11 @@ every night. With <code>-</code> as the name it goes to another program, such as
 <p>Not in it:</p>
 <ul><li><strong>People's workspaces.</strong> They are on the machines of the pool. Back those up separately, or use shared storage that is.</li><li><code>/etc/cfab</code>, with your options and certificate.</li><li>Anything about the other machines. If one is lost, install it again and let it join as a new one.</li></ul>
 <p>To try out a backup, restore it to some empty directory:</p>
-<div class="code shell"><pre tabindex="0"><code>sudo cfab server restore --data /tmp/try cfab-monday.tar.gz</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab server restore <span>--data</span> /tmp/try <span>cfab-monday.tar.gz</span></code></pre></div>
 <h2 id="restore">Restore<a class="anchor" href="#restore" aria-label="Link to this section">#</a></h2>
 <p>On a new machine, <a href="install.html#install">install CompuFab</a>, and instead of <code>cfab server init</code> run:</p>
-<div class="code shell"><pre tabindex="0"><code>sudo cfab server restore cfab-monday.tar.gz</code></pre></div>
-<div class="code shell"><pre tabindex="0"><code>sudo systemctl enable --now cfab-server</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo cfab server restore <span>cfab-monday.tar.gz</span></code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo systemctl enable <span>--now</span> <span>cfab-server</span></code></pre></div>
 <p>On the old one, stop the server and move <code>/var/lib/cfab/server</code> out of the way first. <strong>Never run the old and the new server
 at the same time.</strong></p>
 <p>The other machines look for the server at the address they joined with, and come back by themselves if that is still right. If
@@ -89,8 +89,9 @@ back, first run <code>cfab storage keep --logs 0 --outputs 0</code>.</li><li><st
 
 </main>
 <footer class="end"><div class="wrap">
-<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
-<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+<div class="maps"><nav aria-label="Start"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul></nav><nav aria-label="Use a pool"><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul></nav><nav aria-label="Run a pool"><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul></nav><nav aria-label="Reference"><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></div>
+<div class="last"><p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="Project"><a href="https://github.com/robert-mcdermott/compufab">Source code</a><a href="https://github.com/robert-mcdermott/compufab/releases">Releases</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav></div>
 </div></footer>
 <dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
 <dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>

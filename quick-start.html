@@ -18,8 +18,8 @@
 <meta property="og:image:alt" content="CompuFab: many machines, one computer">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?628a9a82">
-<script src="site.js?628a9a82" defer></script>
+<link rel="stylesheet" href="style.css?386313c7">
+<script src="site.js?386313c7" defer></script>
 
 </head>
 <body class="docs">
@@ -39,17 +39,17 @@
 <p>One Linux machine can play every part. At the end you have a server, a pool of one machine, and a notebook that runs in it. You
 need a machine with systemd and <a href="https://docs.docker.com/engine/install/">Docker</a>, and administrator rights.</p>
 <h2 id="1-install-it">1. Install it<a class="anchor" href="#1-install-it" aria-label="Link to this section">#</a></h2>
-<div class="code shell"><pre tabindex="0"><code>curl -fsSL https://github.com/robert-mcdermott/compufab/releases/latest/download/install.sh | sudo sh</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>curl <span>-fsSL</span> <span>https://github.com/robert-mcdermott/compufab/releases/latest/download/install.sh</span> | sudo sh</code></pre></div>
 <p>This adds the program <code>cfab</code> and two services. Neither runs yet.</p>
 <h2 id="2-start-the-server">2. Start the server<a class="anchor" href="#2-start-the-server" aria-label="Link to this section">#</a></h2>
 <div class="code shell"><pre tabindex="0"><code>sudo cfab server init</code></pre></div>
-<div class="code shell"><pre tabindex="0"><code>sudo systemctl enable --now cfab-server</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo systemctl enable <span>--now</span> <span>cfab-server</span></code></pre></div>
 <p>The first command also printed one that begins with <code>cfab login</code>. Run that as yourself, without <code>sudo</code>. It makes you the first
 administrator.</p>
 <h2 id="3-add-this-machine-to-the-pool">3. Add this machine to the pool<a class="anchor" href="#3-add-this-machine-to-the-pool" aria-label="Link to this section">#</a></h2>
 <div class="code shell"><pre tabindex="0"><code>cfab nodes token</code></pre></div>
 <p>This prints a command that begins with <code>sudo cfab agent join</code>. Run it, and then start the agent:</p>
-<div class="code shell"><pre tabindex="0"><code>sudo systemctl enable --now cfab-agent</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>sudo systemctl enable <span>--now</span> <span>cfab-agent</span></code></pre></div>
 <p>See whether it is there:</p>
 <div class="code shell"><pre tabindex="0"><code>cfab nodes</code></pre></div>
 <h2 id="4-run-a-job">4. Run a job<a class="anchor" href="#4-run-a-job" aria-label="Link to this section">#</a></h2>
@@ -72,8 +72,9 @@ port 8443.</li><li><strong>More people:</strong> <code>cfab users add ann</code>
 
 </main>
 <footer class="end"><div class="wrap">
-<p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
-<nav aria-label="More"><a href="quick-start.html">Quick start</a><a href="roadmap.html">Roadmap</a><a href="changes.html">Release notes</a><a href="security.html">Security</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav>
+<div class="maps"><nav aria-label="Start"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul></nav><nav aria-label="Use a pool"><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li></ul></nav><nav aria-label="Run a pool"><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul></nav><nav aria-label="Reference"><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></div>
+<div class="last"><p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="Project"><a href="https://github.com/robert-mcdermott/compufab">Source code</a><a href="https://github.com/robert-mcdermott/compufab/releases">Releases</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav></div>
 </div></footer>
 <dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
 <dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
