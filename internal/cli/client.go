@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -106,7 +107,7 @@ func (c *client) open(ctx context.Context, method, path string, header http.Head
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	resp, err := c.hc.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, api.NoAnswer(c.Server, err)
 	}
 	if resp.StatusCode < 300 {
 		return resp, nil
@@ -117,6 +118,19 @@ func (c *client) open(ctx context.Context, method, path string, header http.Head
 		e.Message = "the server answered " + resp.Status
 	}
 	return nil, e
+}
+
+// onlyHere warns that an address the server is known by here is of no use on
+// other machines.
+func (c *client) onlyHere() string {
+	u, err := url.Parse(c.Server)
+	if err != nil {
+		return ""
+	}
+	if ip := net.ParseIP(u.Hostname()); u.Hostname() != "localhost" && !ip.IsLoopback() {
+		return ""
+	}
+	return fmt.Sprintf("\n%s always means the machine one is at. Anywhere else, put the server's name or address in its place.\n", u.Hostname())
 }
 
 func (c *client) call(ctx context.Context, method, path string, in, out any) error {

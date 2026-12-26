@@ -2,7 +2,7 @@
 
 This is for a pool on Debian or Ubuntu machines. One of them runs the server; the others run agents. One machine can do both.
 For a first look, "Try it" in the [README](../README.md) is quicker. If you may not install packages on a machine, see
-[Without sudo](#without-sudo).
+[Without sudo](#without-sudo). What comes after installing is in [Running a pool](operating.md).
 
 ## Install
 

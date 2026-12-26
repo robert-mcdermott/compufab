@@ -391,7 +391,7 @@ func (s *Store) nodeSeen(id string, info api.NodeInfo) error {
 type errNodeBusy struct{ runs, workspaces int }
 
 func (e *errNodeBusy) Error() string {
-	return fmt.Sprintf("the node still has %d unfinished runs and %d workspaces, which would be given up", e.runs, e.workspaces)
+	return fmt.Sprintf("the node still has unfinished runs (%d) or workspaces (%d), which would be given up", e.runs, e.workspaces)
 }
 
 // removeNode retires a node. With force, its unfinished runs are started

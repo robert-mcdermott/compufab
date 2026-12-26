@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -256,5 +257,32 @@ func TestNoGPUs(t *testing.T) {
 	status, b := w.call("POST", "/projects/default/runs", api.RunSpec{Image: "img", GPUs: 1})
 	if status != 400 || !strings.Contains(string(b), "no machine in the pool offers a GPU; node-1 cannot offer its GPUs: the container runtime does not know") {
 		t.Error(status, string(b))
+	}
+}
+
+// A workspace is made where there is most room, which may be a machine without
+// GPUs. Whoever then wants one has to learn how to get it.
+func TestWorkspaceAwayFromGPUs(t *testing.T) {
+	w := newWorld(t)
+	w.machine.join()
+	w.machine.offer(agent.Offer{CPUs: 2, Memory: 2 << 30})
+	w.plug(&fakeGPU{id: "GPU-aaaa-1", model: "L40S", total: "46068 MiB"})
+	w.startAgent()
+	w.ready("node-1")
+	w.add("node-2")
+	spec := script("say:x")
+	spec.Image, spec.Workspace = "img", "main"
+	if r := w.until(w.submit(spec).ID, api.Succeeded); r.Node != "node-2" {
+		t.Fatalf("on %s", r.Node)
+	}
+	for gpus, want := range map[int]string{
+		1: "the machine node-2 has the workspace main, but has no GPU. With another workspace it can run elsewhere",
+		2: "the machine node-2 has the workspace main, but has no GPU", // Nor does another machine have two.
+	} {
+		var e api.Error
+		status, b := w.call("POST", "/projects/default/runs", withGPUs(gpus, spec))
+		if json.Unmarshal(b, &e); status != 400 || e.Message != want {
+			t.Errorf("%d: %d %s", gpus, status, b)
+		}
 	}
 }

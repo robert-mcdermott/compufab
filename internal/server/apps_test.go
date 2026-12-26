@@ -595,6 +595,9 @@ func TestTemplates(t *testing.T) {
 	if len(ts) != 2 || ts[0].Name != "jupyterlab" || ts[0].Version != 1 || ts[0].CreatedBy != "" || ts[0].GPUs != 0 {
 		t.Fatalf("%+v", ts)
 	}
+	if p := ts[0].Env["PYTHONUSERBASE"]; !strings.HasPrefix(p, ts[0].Workspace+"/") { // Packages are to be there next time.
+		t.Fatalf("%+v", ts[0])
+	}
 	if ts[1].Name != "jupyterlab-gpu" || ts[1].GPUs != 1 || ts[1].GPUMemory != 8<<30 || ts[1].Port != ts[0].Port {
 		t.Fatalf("%+v", ts)
 	}

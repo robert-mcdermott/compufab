@@ -194,13 +194,19 @@ func (s *Server) impossibleNow(x run, quota api.Quota) (string, error) {
 		}
 		why, needs := sl.refuses(&c), c.takes(sl.offer.devices)
 		if c.pin == n.ID {
-			if why != nil {
-				return fmt.Sprintf("%s has the workspace %s, but %s", n.Name, c.workspaceName, why.here), nil
-			} else if !needs.fits(sl.offer.size) {
-				need, offer := needs.against(sl.offer.size)
-				return fmt.Sprintf("this needs %s, and %s, which has the workspace %s, offers only %s", need, n.Name, c.workspaceName, offer), nil
+			if why == nil && needs.fits(sl.offer.size) {
+				return "", nil
 			}
-			return "", nil
+			need, offer := needs.against(sl.offer.size)
+			text := fmt.Sprintf("this needs %s, and %s, which has the workspace %s, offers only %s", need, n.Name, c.workspaceName, offer)
+			if why != nil {
+				text = fmt.Sprintf("the machine %s has the workspace %s, but %s", n.Name, c.workspaceName, why.here)
+			}
+			x.workspaceNode = ""
+			if other, err := s.impossibleNow(x, quota); err != nil || other != "" {
+				return text, err
+			}
+			return text + ". With another workspace it can run elsewhere", nil
 		}
 		if why != nil && why.gpus {
 			continue

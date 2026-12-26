@@ -121,7 +121,7 @@ func (a *app) outputs(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, "Saved %d files in %s\n", n, *to)
+	fmt.Fprintf(a.out, "Saved %s in %s\n", count(n, "file"), *to)
 	return nil
 }
 
@@ -358,8 +358,8 @@ func (a *app) users(ctx context.Context, args []string) error {
 }
 
 func (a *app) inviteHint(c *client, s api.SignInCode) {
-	fmt.Fprintf(a.out, "Send %s this link. It works once, until %s, and lets them choose a password:\n\n  %s\n",
-		s.User, s.ExpiresAt.Local().Format("Jan 2 15:04"), c.link(s))
+	fmt.Fprintf(a.out, "Send %s this link. It works once, until %s, and lets them choose a password:\n\n  %s\n%s",
+		s.User, s.ExpiresAt.Local().Format("Jan 2 15:04"), c.link(s), c.onlyHere())
 }
 
 func (a *app) usersAdd(ctx context.Context, args []string) error {
