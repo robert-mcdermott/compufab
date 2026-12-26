@@ -199,7 +199,14 @@ func (m *Manager) Snapshot() ([]api.RunStatus, <-chan struct{}) {
 	defer m.mu.Unlock()
 	out := make([]api.RunStatus, 0, len(m.runs))
 	for _, r := range m.runs {
-		out = append(out, r.rec.RunStatus)
+		st, spec := r.rec.RunStatus, r.rec.Spec
+		if !st.State.Final() {
+			st.Holds = &api.Holding{Amount: api.Amount{CPUs: spec.CPUs, Memory: spec.MemoryOn(spec.Devices), Disk: spec.Disk, GPUs: len(spec.Devices)}}
+			for _, g := range spec.Devices {
+				st.Holds.Devices = append(st.Holds.Devices, g.ID)
+			}
+		}
+		out = append(out, st)
 	}
 	slices.SortFunc(out, func(a, b api.RunStatus) int { return strings.Compare(a.ID, b.ID) })
 	return out, m.changed

@@ -61,6 +61,8 @@ The pool, for administrators
   cfab server init                        create a server
   cfab server                             run the server
   cfab server token                       make another administrator token
+  cfab server backup FILE                 save everything the server knows; it may be running
+  cfab server restore FILE                make a server from that again
   cfab nodes token                        make a token that lets one machine join
   cfab nodes drain | resume NODE          keep new work off a node, or let it back
   cfab nodes remove [--force] NODE        remove a node
@@ -107,6 +109,9 @@ func Main(version string, args []string, stdout, stderr io.Writer) int {
 		return 130
 	}
 	fmt.Fprintln(stderr, "cfab:", err)
+	if errors.Is(err, os.ErrPermission) && os.Geteuid() > 0 && (args[0] == "server" || args[0] == "agent") {
+		fmt.Fprintln(stderr, "This belongs to another user of this machine. Try it with sudo.")
+	}
 	return 1
 }
 
@@ -130,6 +135,10 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.serverInit(args)
 	case "server token":
 		return a.serverToken(args)
+	case "server backup":
+		return a.serverBackup(ctx, args)
+	case "server restore":
+		return a.serverRestore(ctx, args)
 	case "server":
 		return a.server(ctx, args)
 	case "agent join":
@@ -232,15 +241,34 @@ func parse(fs *flag.FlagSet, args []string, n int) ([]string, error) {
 	return pos, nil
 }
 
+// systemDir is where the package keeps the data of a server or an agent.
+func systemDir(kind string) string { return "/var/lib/cfab/" + kind }
+
 func defaultDir(kind string) string {
 	if os.Geteuid() == 0 {
-		return "/var/lib/cfab/" + kind
+		return systemDir(kind)
 	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "cfab-" + kind
 	}
-	return filepath.Join(dir, "cfab", kind)
+	dir = filepath.Join(dir, "cfab", kind)
+	if _, err := os.Stat(dir); err != nil {
+		if _, err := os.Stat(systemDir(kind)); err == nil {
+			return systemDir(kind) // Without sudo this ends in "permission denied", which says what is wrong.
+		}
+	}
+	return dir
+}
+
+// howToStart is the command that starts a server or an agent.
+func howToStart(kind, option, dir string) string {
+	if dir == systemDir(kind) {
+		if _, err := os.Stat("/usr/lib/systemd/system/cfab-" + kind + ".service"); err == nil {
+			return "sudo systemctl enable --now cfab-" + kind
+		}
+	}
+	return fmt.Sprintf("cfab %s %s %q", kind, option, dir)
 }
 
 func (a *app) logger() *slog.Logger { return slog.New(slog.NewTextHandler(a.err, nil)) }
@@ -255,12 +283,15 @@ func (a *app) serverInit(args []string) error {
 	if _, err := parse(fs, args, 0); err != nil {
 		return err
 	}
+	if err := becomeOwner(*dir); err != nil {
+		return err
+	}
 	token, fingerprint, err := server.Init(*dir)
 	if err != nil {
 		return err
 	}
 	host, _ := os.Hostname()
-	fmt.Fprintf(a.out, "Created a server in %s\n\nStart it:\n  cfab server --data %q\n\nThen log in as the administrator. This token is shown only once:\n", *dir, *dir)
+	fmt.Fprintf(a.out, "Created a server in %s\n\nStart it:\n  %s\n\nThen log in as the administrator. This token is shown only once:\n", *dir, howToStart("server", "--data", *dir))
 	a.loginHint(host, fingerprint, token)
 	fmt.Fprintf(a.out, "\nAfter that, this opens the web portal:\n  cfab portal\n")
 	return nil
@@ -272,12 +303,73 @@ func (a *app) serverToken(args []string) error {
 	if _, err := parse(fs, args, 0); err != nil {
 		return err
 	}
+	if err := becomeOwner(*dir); err != nil {
+		return err
+	}
 	token, fingerprint, err := server.AdminToken(*dir)
 	if err != nil {
 		return err
 	}
 	host, _ := os.Hostname()
 	a.loginHint(host, fingerprint, token)
+	return nil
+}
+
+func (a *app) serverBackup(ctx context.Context, args []string) error {
+	fs := a.flags("server backup", "[options] FILE")
+	dir := fs.String("data", defaultDir("server"), "`directory` of the server's data")
+	small := fs.Bool("no-outputs", false, "leave out the files that runs left, which may be most of it")
+	pos, err := parse(fs, args, 1)
+	if err != nil {
+		return err
+	}
+	if pos[0] == "-" {
+		return server.Backup(ctx, *dir, a.out, a.version, !*small)
+	}
+	f, err := os.OpenFile(pos[0], os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	err = server.Backup(ctx, *dir, f, a.version, !*small)
+	st, _ := f.Stat()
+	if err := errors.Join(err, f.Sync(), f.Close()); err != nil {
+		os.Remove(pos[0])
+		return err
+	}
+	fmt.Fprintf(a.out, "Saved the server in %s, %s. Whoever has this file can pose as the server, so keep it safe.\n", pos[0], api.Bytes(st.Size()).Human())
+	return nil
+}
+
+func (a *app) serverRestore(ctx context.Context, args []string) error {
+	fs := a.flags("server restore", "[options] FILE")
+	dir := fs.String("data", defaultDir("server"), "`directory` for the server's data; empty, unless FILE is the copy made before an upgrade")
+	keep := fs.Bool("keep-queue", false, "start the runs that were waiting, even if they may have run since")
+	pos, err := parse(fs, args, 1)
+	if err != nil {
+		return err
+	}
+	f := os.Stdin
+	if pos[0] != "-" {
+		if f, err = os.Open(pos[0]); err != nil {
+			return err
+		}
+		defer f.Close()
+	}
+	if err := becomeOwner(*dir); err != nil {
+		return err
+	}
+	r, err := server.Restore(ctx, *dir, f, *keep)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(a.out, "Restored the server in %s as it was on %s.\n", *dir, r.At.Local().Format("2 January 2006 at 15:04"))
+	if r.Replaced != "" {
+		fmt.Fprintf(a.out, "The database that was there is now %s.\n", r.Replaced)
+	}
+	if r.Ended > 0 {
+		fmt.Fprintf(a.out, "Runs that were waiting then and are not started now, since they may have run in the meantime: %d.\n", r.Ended)
+	}
+	fmt.Fprintf(a.out, "\nStart it:\n  %s\n", howToStart("server", "--data", *dir))
 	return nil
 }
 
@@ -317,6 +409,9 @@ func (a *app) server(ctx context.Context, args []string) error {
 			return err
 		}
 	}
+	if err := becomeOwner(*dir); err != nil {
+		return err
+	}
 	s, err := server.Open(*dir, o)
 	if err != nil {
 		return err
@@ -342,7 +437,7 @@ func (a *app) agentJoin(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, "Joined as node %s (%s).\n\nStart the agent:\n  cfab agent --state %q\n", *name, cfg.NodeID, *dir)
+	fmt.Fprintf(a.out, "Joined as node %s (%s).\n\nStart the agent:\n  %s\n", *name, cfg.NodeID, howToStart("agent", "--state", *dir))
 	return nil
 }
 
@@ -804,7 +899,7 @@ func (a *app) nodesToken(ctx context.Context, args []string) error {
 	if err := c.call(ctx, "POST", "/join-tokens", nil, &t); err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, "Run this on the machine to add. It works once, until %s:\n\n  cfab agent join %s --token %s\n",
+	fmt.Fprintf(a.out, "Run this on the machine to add. It works once, until %s:\n\n  sudo cfab agent join %s --token %s\n\nOn a Mac, or if CompuFab was not installed there from its package, leave out sudo.\n",
 		t.ExpiresAt.Local().Format(time.TimeOnly), strings.TrimPrefix(c.Server, "https://"), t.Token)
 	return nil
 }

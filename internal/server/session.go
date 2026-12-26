@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -40,6 +41,7 @@ type session struct {
 	wake    chan struct{}
 	latest  atomic.Pointer[api.NodeInfo]
 	runs    atomic.Pointer[map[string]api.RunStatus] // By assignment ID, as last reported.
+	strange atomic.Pointer[[]run]                    // Those of them that hold something here, but that this server does not know.
 
 	// Used only by the loop. Runs go by assignment ID here.
 	reported   bool
@@ -208,6 +210,7 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 		errs = append(errs, err)
 		return err == nil
 	}
+	var strange []run
 	for id, st := range x.known {
 		name, attempt, ok := api.ParseAssignment(id)
 		r, err := x.s.store.run(name)
@@ -220,6 +223,9 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 			if !x.warned[id] {
 				x.warned[id] = true
 				x.log.Warn("the node has a run this server does not know", "run", id)
+			}
+			if ok && st.Holds != nil {
+				strange = append(strange, x.stranger(name, attempt, st))
 			}
 			continue
 		}
@@ -282,6 +288,10 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 			}
 		}
 	}
+	slices.SortFunc(strange, func(a, b run) int { return strings.Compare(a.ID, b.ID) })
+	if old := x.strange.Swap(&strange); len(strange) > 0 || old != nil && len(*old) > 0 {
+		freed = freed || old == nil || !slices.EqualFunc(*old, strange, func(a, b run) bool { return a.ID == b.ID && a.Attempt == b.Attempt })
+	}
 
 	mine, err := x.s.store.runs(`WHERE r.node_id = ? AND r.`+placed, x.nodeID)
 	if err != nil {
@@ -309,6 +319,11 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 		default:
 			spec, err := json.Marshal(r.assignment())
 			if err != nil {
+				return freed, err
+			}
+			// Nothing has come from this copy yet. A log with its name is from
+			// one that a server knew before it was restored from a backup.
+			if err := os.Remove(x.s.logPath(id)); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return freed, err
 			}
 			_, err = x.call(ctx, "PUT", "/v1/runs/"+id, spec)
@@ -360,6 +375,20 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 		errs = append(errs, err)
 	}
 	return freed, errors.Join(errs...)
+}
+
+// stranger describes a run that is not in the database, as far as its node
+// tells. It holds capacity like any other.
+func (x *session) stranger(id string, attempt int, st api.RunStatus) run {
+	h := st.Holds
+	r := run{nodeID: x.nodeID, stranger: true, Run: api.Run{ID: id, Attempt: attempt, State: st.State, StartedAt: st.StartedAt,
+		Spec: api.RunSpec{Name: "Unknown run " + id, CPUs: h.CPUs, Memory: h.Memory, Disk: h.Disk, GPUs: h.GPUs}}}
+	for _, g := range x.info().GPUs {
+		if slices.Contains(h.Devices, g.ID) {
+			r.GPUs = append(r.GPUs, g)
+		}
+	}
+	return r
 }
 
 // logPath is where the log of one attempt is kept.

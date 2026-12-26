@@ -25,13 +25,8 @@ import (
 // Init creates a new server in dir and returns the first administrator's
 // token and the server's fingerprint.
 func Init(dir string) (token, fingerprint string, err error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := makeEmptyDir(dir); err != nil {
 		return "", "", err
-	}
-	if left, err := os.ReadDir(dir); err != nil {
-		return "", "", err
-	} else if len(left) > 0 {
-		return "", "", fmt.Errorf("%s is not empty", dir)
 	}
 	store, err := openStore(dir)
 	if err != nil {
@@ -109,13 +104,22 @@ type Server struct {
 	used    activity
 }
 
-// Open loads the server in dir.
-func Open(dir string, o Options) (*Server, error) {
+func loadCA(dir string) (*pki.CA, error) {
 	ca, err := pki.LoadCA(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("no CompuFab server in %s; create one with: cfab server init --data %s", dir, dir)
-	} else if err != nil {
+	}
+	return ca, err
+}
+
+// Open loads the server in dir.
+func Open(dir string, o Options) (*Server, error) {
+	ca, err := loadCA(dir)
+	if err != nil {
 		return nil, err
+	}
+	if _, err := os.Stat(filepath.Join(dir, "cfab.db")); err != nil { // Or an empty one would be made.
+		return nil, fmt.Errorf("the server's database is gone: %w", err)
 	}
 	if err := errors.Join(os.MkdirAll(filepath.Join(dir, "logs"), 0o700), os.MkdirAll(filepath.Join(dir, "outputs"), 0o700)); err != nil {
 		return nil, err
@@ -151,6 +155,12 @@ func Open(dir string, o Options) (*Server, error) {
 // Serve accepts browsers, clients and agents on one listener, and browsers
 // that use apps on the listeners for those, until ctx ends.
 func (s *Server) Serve(ctx context.Context, l net.Listener) error {
+	unlock, err := lockDir(s.dir)
+	if err != nil {
+		s.store.db.Close()
+		return err
+	}
+	defer unlock()
 	defer s.store.db.Close()
 	p := new(http.Protocols)
 	p.SetHTTP1(true)
@@ -185,7 +195,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	watching.Go(s.watchLoad)
 	watching.Go(s.gate.sweep)
 	defer watching.Wait()
-	var err error
+	notifyReady()
 	select {
 	case err = <-failed:
 	case <-ctx.Done():
@@ -206,6 +216,16 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 		<-x.ended
 	}
 	return err
+}
+
+// notifyReady tells systemd, if that started the server, that it can be used.
+func notifyReady() {
+	if socket := os.Getenv("NOTIFY_SOCKET"); socket != "" {
+		if c, err := net.Dial("unixgram", socket); err == nil {
+			defer c.Close()
+			c.Write([]byte("READY=1"))
+		}
+	}
 }
 
 // tlsFor demands a node certificate from anyone asking for the tunnel, and

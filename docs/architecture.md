@@ -10,7 +10,7 @@ attack each other. Larger pools, hostile tenants and workloads that span machine
 | Decision | Choice | Reason |
 |---|---|---|
 | Language | Go for the server, agent and CLI | One static file to install on a worker. The standard library covers most of what we need |
-| Packaging | One `cfab` binary: `cfab server`, `cfab agent`, and the client commands | One thing to build, sign and upgrade |
+| Packaging | One `cfab` binary: `cfab server`, `cfab agent`, and the client commands, in one package | One thing to build, sign and upgrade |
 | Orchestration | Our own small scheduler and agent, not Kubernetes | Installing an agent on a spare workstation should not mean running a cluster |
 | Workloads | One container per run, through Docker or Podman | Both offer a Docker-compatible local API, so one client can serve both |
 | Networking | Agents connect out; workers open no ports | Works through NAT and most firewalls, and keeps apps off the network |
@@ -296,6 +296,25 @@ only on what is reserved. What else goes on at a machine is its owner's business
 
 Once a minute the server adds up all machines that are ready. It keeps an average for every ten minutes of the last
 24 hours, and nothing older. While the server is down there are no measurements, and the charts have a gap.
+
+## Installing, upgrading and backups
+
+One package has the program and a service each for the server and the agent. [The guide](install.md) explains their use.
+
+- **The server** has a user of its own, `cfab`, that can do nothing else on the machine. Commands that write to its data, such
+  as `sudo cfab server restore`, give up root's rights for those of that user first.
+- **The agent** runs as root, because access to Docker's or Podman's socket amounts to the same. Containers are not part of its
+  service, so they go on while it restarts.
+- **Without administrator rights,** both also run from someone's home folder, as services of that person.
+- **Upgrades** restart what runs. The database is copied first, then changed in one step. An older server refuses a database
+  that a newer one has changed, and says how to put the copy back. Only one server at a time can use a data directory.
+- **A backup** is one compressed file with a consistent copy of the database, the certificate authority, logs and outputs. It
+  can be made while the server runs. Agents trust a server restored from it, because its authority is the same.
+
+A restored server is behind the world, and must not repeat what has happened since. So links and tokens that work once are gone,
+and what waited in the queue has failed, unless its owner said that running it twice is safe. For the rest it asks the
+agents. They report all their runs, with what each holds, so runs that the server has never heard of still take up room. It
+does not stop or delete them by itself, since that would destroy work, but an administrator can stop them.
 
 ## Access
 

@@ -39,6 +39,9 @@ func (s *Server) survey() ([]api.Node, []run, error) {
 		if info != nil {
 			n.Info = *info
 			n.Info.GPUs = slices.Clone(info.GPUs) // It gets marks below.
+			if more := x.strange.Load(); more != nil {
+				held = append(held, *more...)
+			}
 		}
 		switch {
 		case info == nil:

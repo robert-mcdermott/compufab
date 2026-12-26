@@ -1,0 +1,26 @@
+[Unit]
+Description=CompuFab agent
+Documentation=https://github.com/robert-mcdermott/compufab
+After=network-online.target docker.service podman.socket
+Wants=network-online.target
+# There is nothing to start before "cfab agent join".
+ConditionPathExists=/var/lib/cfab/agent/agent.json
+# Keep trying, and never refuse to start because of earlier attempts.
+StartLimitIntervalSec=0
+
+[Service]
+# It runs as root because it needs the socket of Docker or Podman, and whoever
+# may use that can do everything on this machine anyway. The containers it
+# starts are not part of this service, so they go on when it stops.
+Type=exec
+EnvironmentFile=-/etc/cfab/agent.conf
+ExecStart=/usr/bin/cfab agent --state /var/lib/cfab/agent $OPTIONS
+Restart=always
+RestartSec=3
+StateDirectory=cfab/agent
+StateDirectoryMode=0700
+UMask=0077
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
