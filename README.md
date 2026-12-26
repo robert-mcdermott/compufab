@@ -24,6 +24,7 @@ which machine does the work or how to reach it.
 - Jobs carry on when the server, the agent or the network between them fails. None is started twice unless you allow it
 - A dashboard of all machines: what is free, which run has which CPUs and GPUs, and how much of it is really used
 - A web portal that also works on phones, one-time links to invite people, and a log of who did what
+- An API for your own programs, described in the OpenAPI format
 - One command installs it on a Linux machine, and one updates it while jobs and apps go on. Backups are one command too
 
 ## Install
@@ -41,14 +42,14 @@ steps, and how to do without administrator rights or internet access. Later, `cf
 ## Guides
 
 - **To begin:** [what CompuFab is](docs/overview.md), and a [quick start](docs/quick-start.md) on one machine
-- **For people who use a pool:** [notebooks and other apps](docs/notebooks.md), [jobs](docs/jobs.md), [files](docs/files.md) and
-  [the command line](docs/command-line.md)
+- **For people who use a pool:** [notebooks and other apps](docs/notebooks.md), [jobs](docs/jobs.md), [files](docs/files.md),
+  [the command line](docs/command-line.md) and [the API](docs/api.md)
 - **For whoever takes care of one:** [setting it up](docs/setup.md), [machines and GPUs](docs/machines.md),
   [people and projects](docs/people.md), [apps in the catalog](docs/catalog.md), [storage](docs/storage.md),
   [monitoring](docs/monitoring.md), and [signing in with Microsoft Entra ID or another provider](docs/sign-in.md), if you have
   one
 - **To look things up:** [when something goes wrong](docs/troubleshooting.md), [all commands](docs/commands.md),
-  [security](docs/security.md) and [the architecture](docs/architecture.md)
+  [all requests of the API](docs/api-reference.md), [security](docs/security.md) and [the architecture](docs/architecture.md)
 
 ## Try it
 
@@ -156,6 +157,9 @@ go test -race ./...
 Docker by default; the top of the file explains how to use Podman, or a Mac. `scripts/fake-gpus.sh` gives a machine without
 GPUs two pretend ones to test with. `scripts/install-test.sh` installs, updates and removes a release on a machine that is
 thrown away afterwards.
+
+After a change to the API, `go run ./internal/apidoc` writes its description and its [reference](docs/api-reference.md) again.
+The tests compare every request they make with it, and every answer they get.
 
 The [website](website/README.md) is built from the guides in `docs/`, and `website/capture.mjs` takes their pictures.
 

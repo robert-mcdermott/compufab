@@ -83,7 +83,7 @@ Still to be confirmed: a pool with more than a few machines, and what people who
   standard, so that a lab without an IT department needs nothing else (built and tested with Keycloak; still to be tried with
   real Entra ID)
 - Rules for how long logs and outputs are kept (built)
-- An OpenAPI document
+- [An API](api.md) for people's own programs, described in the OpenAPI format (built)
 - Releases that one command installs on any Linux with systemd, `cfab update`, and tested backup and restore (built, see
   [installing](install.md))
 - Installation without internet access (built for CompuFab itself; the images of apps still need a registry within reach)

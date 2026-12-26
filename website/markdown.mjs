@@ -35,8 +35,8 @@ export function markdown(source, { link, picture }) {
       if ((m = line.match(/^```(\w*)/))) {
         const from = ++i;
         while (i < lines.length && !lines[i].startsWith('```')) i++;
-        const text = lines.slice(from, i++).join('\n');
-        out.push(`<div class="code${m[1] === 'bash' ? ' shell' : ''}"><pre tabindex="0"><code>${m[1] === 'bash' ? whole(escape(text)) : escape(text)}</code></pre></div>`);
+        const text = lines.slice(from, i++).join('\n'), [method, path] = text.split(' ');
+        out.push(m[1] === 'http' ? `<p class="request ${method.toLowerCase()}"><b>${method}</b> <code>${escape(path).replace(/\//g, '/<wbr>').replace(/\{\w+\}/g, '<i>$&</i>')}</code></p>` : `<div class="code${m[1] === 'bash' ? ' shell' : ''}"><pre tabindex="0"><code>${m[1] === 'bash' ? whole(escape(text)) : escape(text)}</code></pre></div>`);
       } else if ((m = line.match(/^(#{1,4}) (.*)/))) {
         let id = slug(m[2]);
         used[id] = (used[id] ?? -1) + 1;

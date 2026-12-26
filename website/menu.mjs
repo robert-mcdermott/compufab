@@ -10,6 +10,7 @@ export const menu = [
     ['jobs', 'Jobs', 'Start one, follow it, and see why it has to wait.'],
     ['files', 'Files', 'What is kept, where, and how to get results.'],
     ['command-line', 'The command line', 'Everything the portal does, from a terminal or a script.'],
+    ['api', 'The API', 'The same from your own programs, with a script to begin with.'],
   ]],
   ['Run a pool', [
     ['setup', 'Set up a pool', 'The whole way, from choosing a server to the first notebook.'],
@@ -25,6 +26,7 @@ export const menu = [
   ['Reference', [
     ['troubleshooting', 'When something goes wrong', 'Messages, what they mean, and what to do.'],
     ['commands', 'All commands', 'Every command with its options.'],
+    ['api-reference', 'API reference', 'Every request, what it takes and what comes back.'],
     ['security', 'Security', 'What is protected, how, and what is not.'],
     ['architecture', 'Architecture', 'How it works inside, and why it is built this way.'],
     ['roadmap', 'Roadmap', 'What is built, what comes next, and what is not planned.'],
