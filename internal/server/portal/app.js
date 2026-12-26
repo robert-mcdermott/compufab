@@ -8,6 +8,7 @@ import { projectsPage, peoplePage, storagePage, auditPage, accountPage, password
 
 const top = document.getElementById('top'), main = document.getElementById('main'), notices = document.getElementById('notices');
 let user = null, leave = new AbortController();
+let provider = ''; // What people can sign in with besides an account here, such as "Microsoft".
 let watching = null; // Whose apps the notices are about, and how to stop that.
 
 // A third entry limits who finds a page in the navigation, or who may see it.
@@ -52,14 +53,32 @@ function display(title, content) {
   put(content);
 }
 
+// goAway sends the browser to the provider, to sign in there. It comes back by itself.
+const goAway = async (path, body) => location.assign((await api('POST', path, body)).address);
+
+// Why someone came back from the provider without being signed in.
+const problems = {
+  unknown: () => `No account here is connected with the one you used at ${provider}. Sign in here with your password or a link first. Then you can connect the two on your account page.`,
+  refused: () => `${provider} did not let you in. If you did not cancel it yourself, ask whoever takes care of this pool.`,
+  disabled: () => 'Your account here is disabled. Ask an administrator.',
+  expired: () => 'That took too long, or you began again in another tab. Try once more.',
+  failed: () => `Signing in with ${provider} does not work at the moment. The server’s log says why. A password still works.`,
+};
+
 // route shows the page that the address names.
 async function route() {
   if (location.hash.startsWith('#code=')) return signInByLink(new URLSearchParams(location.hash.slice(1)));
+  let problem;
+  if (location.hash.startsWith('#problem=')) {
+    const back = new URLSearchParams(location.hash.slice(1)), to = back.get('to') || '';
+    problem = problems[back.get('problem')]?.();
+    history.replaceState(null, '', location.pathname + (to.startsWith('#/') ? to : '#/'));
+  }
   leave.abort();
   leave = new AbortController();
   document.querySelectorAll('dialog').forEach((d) => d.close());
   watchApps();
-  if (!user) return signIn();
+  if (!user) return signIn(problem);
   const { signal } = leave;
   const [where, search] = location.hash.replace(/^#\/?/, '').split('?');
   const [id, ...args] = where.split('/').map(decodeURIComponent);
@@ -69,7 +88,7 @@ async function route() {
   name(title);
   try {
     const again = async () => { await whoami(); await route(); };
-    const content = await (id === 'runs' && args[0] ? runPage : page)({ signal, user, args, query: new URLSearchParams(search), signOut, again });
+    const content = await (id === 'runs' && args[0] ? runPage : page)({ signal, user, args, query: new URLSearchParams(search), signOut, again, provider, goAway, problems });
     const regions = [content].flat(9).filter((x) => x?.ready).map((x) => x.ready);
     await Promise.race([Promise.all(regions), new Promise((r) => setTimeout(r, 500))]); // So that pages do not flash by empty.
     if (signal.aborted) return;
@@ -92,16 +111,16 @@ async function signOut() {
   route();
 }
 
-function signIn() {
+function signIn(problem) {
   frame();
-  display('Sign in', h('div', { class: 'sign-in' }, h('h1', {}, 'Sign in'), form({
+  display('Sign in', h('div', { class: 'sign-in' }, h('h1', {}, 'Sign in'), problem && h('p', { class: 'warning', role: 'alert' }, problem), form({
     fields: [
       field('Name', h('input', { name: 'user', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true })),
       field('Password', h('input', { name: 'password', type: 'password', autocomplete: 'current-password', required: true })),
     ],
     action: 'Sign in',
     submit: async (v) => { user = await api('POST', '/sign-in', v); route(); },
-  }), h('p', { class: 'hint' }, 'No password yet, or forgot it? An administrator can send you a link. If you use the command line, this makes one: cfab portal')));
+  }), provider && [h('p', { class: 'or' }, 'or'), form({ fields: [], action: `Sign in with ${provider}`, look: 'other', submit: () => goAway('/sign-in/elsewhere', { to: location.hash }) })], h('p', { class: 'hint' }, 'No password yet, or forgot it? An administrator can send you a link. If you use the command line, this makes one: cfab portal')));
   main.querySelector('input').focus();
 }
 
@@ -125,7 +144,9 @@ function signInByLink(link) {
         if (!user.choose_password) { location.hash = '#/'; return route(); }
         frame();
         display('Choose a password', h('div', { class: 'sign-in' }, h('h1', {}, `Welcome, ${user.name}`), h('p', {}, 'Choose a password, so that you can sign in without a link next time.'),
-          passwordForm(user, async () => { await whoami(); route(); }), button('Not now', route, { class: 'plain' })));
+          passwordForm(user, async () => { await whoami(); route(); }),
+          provider && !user.connected && [h('p', { class: 'or' }, 'or'), form({ fields: [], action: `Sign in with ${provider} from now on`, look: 'other', submit: () => goAway('/me/connection') })],
+          button('Not now', route, { class: 'plain' })));
       },
     })));
 }
@@ -153,6 +174,7 @@ document.getElementById('skip').addEventListener('click', () => main.focus());
 
 for (;;) {
   try {
+    provider = (await api('GET', '/sign-in')).provider || '';
     await whoami();
     document.getElementById('offline').hidden = true;
     break;

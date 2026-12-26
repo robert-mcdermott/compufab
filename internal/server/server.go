@@ -72,6 +72,7 @@ type Options struct {
 	// host name of its own below that. With neither, apps cannot be opened.
 	AppListeners []net.Listener
 	AppDomain    string
+	SignIn       *SignInProvider // Another way to sign in besides local accounts, or nil.
 	Log          *slog.Logger
 }
 
@@ -98,11 +99,12 @@ type Server struct {
 	sessions map[string]*session  // By node ID.
 	gone     map[string]time.Time // When each node that was here left.
 
-	placing sync.Mutex
-	board   atomic.Pointer[board]
-	signIns throttle
-	gate    *gateway
-	used    activity
+	placing  sync.Mutex
+	board    atomic.Pointer[board]
+	signIns  throttle
+	provider *provider // Or nil.
+	gate     *gateway
+	used     activity
 
 	keep    atomic.Pointer[api.Keep]
 	keeping sync.Mutex    // Held while the rules change or are applied.
@@ -139,6 +141,13 @@ func Open(dir string, o Options) (*Server, error) {
 	s.MaxOutputs = cmp.Or(s.MaxOutputs, 10<<30)
 	s.signIns = throttle{fails: map[string][]time.Time{}, waiting: map[string]int{}, busy: make(chan struct{}, 2)}
 	s.used.last = map[string]time.Time{}
+	if o.SignIn != nil {
+		if s.provider, err = newProvider(*o.SignIn); err != nil {
+			store.db.Close()
+			return nil, err
+		}
+		store.issuer = o.SignIn.Issuer
+	}
 	s.gate = newGateway(s)
 	if s.gate.domain != "" {
 		s.Hosts = append(slices.Clone(s.Hosts), "*."+s.gate.domain)
@@ -205,6 +214,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	s.place()
 	var watching sync.WaitGroup
 	watching.Go(s.watchNodes)
+	watching.Go(func() { s.checkProvider(s.ctx) })
 	watching.Go(s.watchIdle)
 	watching.Go(s.watchLoad)
 	watching.Go(s.watchOld)

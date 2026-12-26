@@ -215,9 +215,9 @@ export function gpuFields(nodes, { gpus = 0, gpu_model = '', gpu_memory = '' } =
 }
 
 // form shows what the server objects to next to the field it is about.
-export function form({ fields, submit, action, cancel, careful }) {
+export function form({ fields, submit, action, cancel, careful, look = 'main' }) {
   const error = h('p', { class: 'error', role: 'alert', hidden: true });
-  const go = h('button', { type: 'submit', class: 'main' }, action);
+  const go = h('button', { type: 'submit', class: look }, action);
   const all = fields.flat(9).flatMap((f) => (f.input ? [f] : [...f.querySelectorAll('.field')].filter((x) => x.input)));
   return h('form', {
     onsubmit: async (e) => {

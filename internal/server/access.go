@@ -204,11 +204,9 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) error {
 		return err
 	} else if !ok {
 		s.signIns.failed(by.name, by.address)
-		if !plainName.MatchString(by.name) { // It can be anything, even a password.
-			by.name = "(not a user name)"
-		}
+		by.name = plainOr(by.name)
 		if !s.signIns.slowed(by.address) { // The log has seen enough of these by then.
-			if err := s.store.noteFailedSignIn(by); err != nil {
+			if err := s.store.noteFailedSignIn(by, ""); err != nil {
 				return err
 			}
 		}

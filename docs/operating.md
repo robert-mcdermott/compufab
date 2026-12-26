@@ -68,6 +68,9 @@ Administrators see everything and can stop everything. They cannot open other pe
 sudo cfab server token
 ```
 
+**Your organization has its own sign-in service?** People can use it instead of a password here. It is optional, and takes a
+little setting up: see [Signing in with Entra ID or another provider](sign-in.md).
+
 **People who want the command line** need the program `cfab` on their own computer. It is a single file. Make it from the source
 code, here for a Mac, for Windows and for Linux:
 

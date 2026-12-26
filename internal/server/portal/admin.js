@@ -72,11 +72,12 @@ function identity(u, change) {
   });
 }
 
-export function peoplePage({ signal, user }) {
+export function peoplePage({ signal, user, provider }) {
+  const ways = (u) => [u.password && 'a password', u.connected && provider].filter(Boolean).join(' or ');
   const change = (u, body) => api('PATCH', path('users', u.name), body).then(() => region.refresh());
   const region = live(signal, (o) => api('GET', '/users', null, o), (us) => table(['Person', 'Role', 'Projects', 'Access', ''], us.map((u) => [
     h('div', {}, u.name, h('small', {}, u.identity ? `User ${u.identity.uid} on shared storage` : '')), u.role === 'admin' ? 'Administrator' : 'Member', u.projects.join(', ') || '–',
-    u.disabled ? 'Disabled' : u.password ? 'Has a password' : 'No password yet',
+    u.disabled ? 'Disabled' : h('div', {}, ways(u) ? `With ${ways(u)}` : 'No password yet', u.connected && h('small', {}, u.connected)),
     h('div', { class: 'buttons' },
       !u.disabled && button('New link', () => api('POST', path('users', u.name, 'code')).then((c) => invite(c)), { 'data-key': u.name + 'l', 'aria-label': `Make a sign-in link for ${u.name}` }),
       !u.disabled && button('Storage IDs', () => identity(u, change), { 'data-key': u.name + 'i', 'aria-label': `Set the IDs of ${u.name} on shared storage` }),
@@ -86,7 +87,7 @@ export function peoplePage({ signal, user }) {
       u.name !== user.name && (u.disabled
         ? button('Enable', () => change(u, { disabled: false }), { 'data-key': u.name + 'd' })
         : button('Disable', () => ask(`Disable ${u.name}?`, 'Their sessions and tokens stop working. Their runs continue.', 'Disable', () => change(u, { disabled: true })), { 'data-key': u.name + 'd' }))),
-  ]), { label: 'People', wide: true }));
+  ]), { label: 'People', wide: true, look: 'people' }));
   async function add() {
     const projects = await api('GET', '/projects');
     openForm('Add a person', null, {
@@ -161,7 +162,31 @@ export function passwordForm(user, after) {
   });
 }
 
-export function accountPage({ signal, user, signOut, again }) {
+// elsewhere is about signing in through the provider instead of with a password.
+function elsewhere({ user, provider, goAway, again }) {
+  if (!provider) return null;
+  return h('section', { class: 'narrow' }, h('h2', {}, provider), user.connected
+    ? [h('p', {}, `You can sign in with ${provider} as `, h('strong', {}, user.connected), '.'),
+      h('div', { class: 'buttons' }, button('Disconnect', () => ask(`Disconnect ${provider}?`,
+        user.password ? 'From then on, you sign in with your password.' : 'You have no password. To get in again after signing out, you will need a link from an administrator.',
+        'Disconnect', () => api('DELETE', '/me/connection').then(again))))]
+    : [h('p', {}, `Connect your account at ${provider} with this one. Then you can sign in without a password here.`),
+      h('div', { class: 'buttons' }, button(`Connect ${provider}`, () => goAway('/me/connection')))]);
+}
+
+export async function accountPage({ signal, user, query, signOut, again, provider, goAway, problems }) {
+  const problem = problems[query.get('problem')]?.();
+  if (query.has('connect') || problem) history.replaceState(null, '', '#/account'); // Once is enough.
+  if (query.has('connect')) {
+    try {
+      user = await api('PUT', '/me/connection');
+      await again(); // It shows this page anew, so what follows here is not seen.
+      show('Connected', h('p', {}, `From now on, you can sign in with ${provider} as `, h('strong', {}, user.connected), '.'));
+    } catch (e) {
+      if (!e.status) throw e;
+      show('Not connected', h('p', {}, sentence(e.message) + '.'));
+    }
+  } else if (problem) show('Not connected', h('p', {}, problem));
   const region = live(signal, (o) => api('GET', '/me/tokens', null, o), (ts) => table(['Token', 'Made', 'Last used', 'Works until', ''], ts.map((t) => [
     t.name, moment(t.created_at), t.last_used_at ? ago(t.last_used_at) : 'Never', moment(t.expires_at),
     button('Revoke', () => ask(`Revoke ${t.name}?`, 'Whatever uses it is signed out.', 'Revoke', () => api('DELETE', path('me', 'tokens', t.id)).then(region.refresh)), { 'data-key': t.id, 'aria-label': `Revoke ${t.name}` }),
@@ -169,8 +194,9 @@ export function accountPage({ signal, user, signOut, again }) {
   return [
     h('div', { class: 'title' }, h('div', {}, h('h1', {}, user.name), h('p', { class: 'sub' }, user.role === 'admin' ? 'Administrator' : 'Member', user.projects.length ? `, in ${user.projects.join(', ')}` : '')), button('Sign out', signOut)),
     h('section', { class: 'narrow' }, h('h2', {}, 'Password'),
-      !user.password && h('p', {}, 'You have none yet. With one, you can sign in without a link.'),
+      !user.password && h('p', {}, user.connected ? `You have none. You need one only to sign in without ${provider}.` : 'You have none yet. With one, you can sign in without a link.'),
       passwordForm(user, async () => { await again(); show('Password saved', h('p', {}, 'Any other browsers you were signed in on are signed out.')); })),
+    elsewhere({ user, provider, goAway, again }),
     h('div', { class: 'title' }, h('h2', {}, 'Command line'), button('Make a token', () => openForm('Make a token', 'A token lets the cfab command, or a script, act as you.', {
       fields: [field('Name', input('name', { required: true, placeholder: 'laptop' }), 'What it is for.')], action: 'Make token',
       submit: async (v) => {

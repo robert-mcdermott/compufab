@@ -11,10 +11,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
 	"compufab/internal/api"
+	"compufab/internal/oidc"
 )
 
 // This file stores people, the ways they prove who they are, and projects.
@@ -227,14 +229,89 @@ func (s *Store) setPassword(u user, entry string) error {
 	})
 }
 
-func (s *Store) noteFailedSignIn(by actor) error {
-	return s.tx(func(tx *sql.Tx) error { return audit(tx, by, "sign-in.failed", "", "") })
+func (s *Store) noteFailedSignIn(by actor, detail string) error {
+	return s.tx(func(tx *sql.Tx) error { return audit(tx, by, "sign-in.failed", "", "%s", detail) })
+}
+
+// connected returns whose account belongs to someone at the provider.
+func (s *Store) connected(issuer string, who oidc.Person) (name string, disabled bool, err error) {
+	var label string
+	err = missing(s.db.QueryRow(`SELECT u.name, u.disabled_at IS NOT NULL, c.label FROM connections c JOIN users u ON u.id = c.user_id
+		WHERE c.issuer = ? AND c.subject = ?`, issuer, who.Subject).Scan(&name, &disabled, &label))
+	if err == nil && label != who.Label { // They have another name there now.
+		_, err = s.db.Exec(`UPDATE connections SET label = ? WHERE issuer = ? AND subject = ?`, who.Label, issuer, who.Subject)
+	}
+	return name, disabled, err
+}
+
+// connect lets a user sign in as someone at the provider from now on. It
+// replaces whom they were connected with before.
+func (s *Store) connect(u user, issuer string, who oidc.Person, provider string) error {
+	return s.tx(func(tx *sql.Tx) error { return connect(tx, u.actor(), u.id, issuer, who, provider) })
+}
+
+func connect(tx *sql.Tx, by actor, id int64, issuer string, who oidc.Person, provider string) error {
+	if _, err := tx.Exec(`DELETE FROM connections WHERE user_id = ?`, id); err != nil {
+		return err
+	}
+	err := oneRow(tx.Exec(`INSERT INTO connections(issuer, subject, user_id, label, created_at) VALUES(?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+		issuer, who.Subject, id, who.Label, millis(time.Now())))
+	if errors.Is(err, errNotFound) {
+		return errTaken
+	} else if err != nil {
+		return err
+	}
+	return audit(tx, by, "account.connect", by.name, "with %s at %s", who.Label, provider)
+}
+
+func (s *Store) disconnect(u user) error {
+	return s.tx(func(tx *sql.Tx) error {
+		if err := oneRow(tx.Exec(`DELETE FROM connections WHERE user_id = ?`, u.id)); err != nil {
+			return err
+		}
+		return audit(tx, u.actor(), "account.disconnect", u.Name, "")
+	})
+}
+
+var notPlain = regexp.MustCompile(`[^a-z0-9._-]+`)
+
+// addConnected makes an account for someone who came through the provider. If
+// their name is taken they get another, never that account.
+func (s *Store) addConnected(issuer string, who oidc.Person, address, provider string) (name string, err error) {
+	base, _, _ := strings.Cut(strings.ToLower(who.Label), "@")
+	base = strings.Trim(notPlain.ReplaceAllString(base, "-"), "._-")
+	base = strings.TrimRight(base[:min(len(base), 50)], "._-")
+	if base == "" {
+		base = "user"
+	}
+	err = s.tx(func(tx *sql.Tx) error {
+		for n := 1; ; n++ {
+			if name = base; n > 1 {
+				name = fmt.Sprint(base, n)
+			}
+			var id int64
+			err := tx.QueryRow(`INSERT INTO users(name, role, created_at) VALUES(?, ?, ?) ON CONFLICT DO NOTHING RETURNING id`,
+				name, api.Member, millis(time.Now())).Scan(&id)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			} else if err != nil {
+				return err
+			}
+			by := actor{name, address}
+			if err := audit(tx, by, "user.add", name, "as %s, by signing in through %s", api.Member, provider); err != nil {
+				return err
+			}
+			return connect(tx, by, id, issuer, who, provider)
+		}
+	})
+	return name, err
 }
 
 func (s *Store) users(where string, args ...any) ([]api.User, error) {
 	rows, err := s.db.Query(`SELECT name, role, disabled_at IS NOT NULL, password IS NOT NULL, created_at,
-		(SELECT json_group_array(p.name) FROM members m JOIN projects p ON p.id = m.project_id WHERE m.user_id = users.id), coalesce(identity, 'null')
-		FROM users `+where, args...)
+		(SELECT json_group_array(p.name) FROM members m JOIN projects p ON p.id = m.project_id WHERE m.user_id = users.id), coalesce(identity, 'null'),
+		coalesce((SELECT label FROM connections WHERE user_id = users.id AND issuer = ?), '')
+		FROM users `+where, append([]any{s.issuer}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +321,7 @@ func (s *Store) users(where string, args ...any) ([]api.User, error) {
 		var u api.User
 		var projects, identity string
 		var created sql.NullInt64
-		if err := rows.Scan(&u.Name, &u.Role, &u.Disabled, &u.Password, &created, &projects, &identity); err != nil {
+		if err := rows.Scan(&u.Name, &u.Role, &u.Disabled, &u.Password, &created, &projects, &identity, &u.Connected); err != nil {
 			return nil, err
 		}
 		if err := errors.Join(json.Unmarshal([]byte(projects), &u.Projects), json.Unmarshal([]byte(identity), &u.Identity)); err != nil {

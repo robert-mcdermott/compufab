@@ -23,6 +23,9 @@ set a password. From then on, sign in at the same address with your name and pas
 
 If the link no longer works, or you forget your password, ask for a new link.
 
+Some pools also let you sign in with your organization's account. Then the page has a button for it, such as **Sign in with
+Microsoft**, after you opened the link. To use it later, click your name at the top and choose **Connect**.
+
 ## Your first notebook
 
 1. Choose **Apps**, and **Launch** under JupyterLab.
