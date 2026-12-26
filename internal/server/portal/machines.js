@@ -123,13 +123,15 @@ function remove(n) {
 }
 
 export async function addMachine() {
-  const t = await api('POST', '/join-tokens');
+  const [t, server] = await Promise.all([api('POST', '/join-tokens'), api('GET', '/server')]);
   const host = location.port ? location.host : location.host + ':443';
   show('Add a machine',
-    h('p', {}, 'On the machine to add, with CompuFab and Docker or Podman installed, run:'),
+    server.install
+      ? [h('p', {}, 'The machine needs Docker or Podman. If CompuFab is not on it yet, install it there:'), copyable(server.install), h('p', {}, 'Then let it join:')]
+      : h('p', {}, 'On the machine to add, with CompuFab and Docker or Podman installed, run:'),
     copyable(`sudo cfab agent join ${host} --token ${t.token}`),
     onlyHere(),
-    h('p', {}, 'It then says how to start the agent. On a Mac, or if CompuFab was not installed from its package, leave out sudo.'),
+    h('p', {}, 'It then says how to start the agent. On a Mac, or if CompuFab is installed there only for you, leave out sudo.'),
     h('p', { class: 'hint' }, `The token works once, until ${new Date(t.expires_at).toLocaleTimeString([], { timeStyle: 'short' })}. The machine only connects out to this server and opens no port.`));
 }
 

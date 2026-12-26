@@ -24,12 +24,19 @@ which machine does the work or how to reach it.
 - Jobs carry on when the server, the agent or the network between them fails. None is started twice unless you allow it
 - A dashboard of all machines: what is free, which run has which CPUs and GPUs, and how much of it is really used
 - A web portal that also works on phones, one-time links to invite people, and a log of who did what
-- A package for Debian and Ubuntu. Jobs and apps go on during an upgrade, and one command saves or restores the server
+- One command installs it on a Linux machine, and one updates it while jobs and apps go on. Backups are one command too
 
 ## Install
 
-There is a package for Debian and Ubuntu, with services that start with the machine. [Installing, upgrading and backing
-up](docs/install.md) explains how to make it and use it, and how to do without it where you have no administrator rights.
+On a Linux machine, for the server or for a machine of the pool:
+
+```bash
+curl -fsSL https://github.com/robert-mcdermott/compufab/releases/latest/download/install.sh | sudo sh
+```
+
+For the command line alone, also on a Mac, leave out `sudo`. Later, `cfab update` gets the latest release. [Installing, updating
+and backing up](docs/install.md) explains the next steps, and how to do without administrator rights or internet access.
+[The changelog](CHANGELOG.md) says what is in each release.
 
 Then there are two guides: [Using CompuFab](docs/using.md) for the people who run jobs and notebooks, and [Running a
 pool](docs/operating.md) for whoever takes care of the server, the machines and the people. People can also
@@ -37,8 +44,9 @@ pool](docs/operating.md) for whoever takes care of the server, the machines and 
 
 ## Try it
 
-Without installing anything, you need Go 1.26 and a Linux machine with Docker or Podman. One machine can play every part. A
-Mac can run the server and the command line, and as a worker it can run jobs in Linux containers, but not web applications.
+To build it from the source instead, you need Go 1.26 and a Linux machine with Docker or Podman. One machine can play every
+part. A Mac can run the server and the command line, and as a worker it can run jobs in Linux containers, but not web
+applications.
 
 ```bash
 CGO_ENABLED=0 go build -o cfab ./cmd/cfab
@@ -138,8 +146,11 @@ go test -race ./...
 
 `scripts/e2e.sh` runs real containers, JupyterLab among them, and kills the server and agent partway through. It uses
 Docker by default; the top of the file explains how to use Podman, or a Mac. `scripts/fake-gpus.sh` gives a machine without
-GPUs two pretend ones to test with. `scripts/package-test.sh` installs, upgrades and restores the package on a machine that is
+GPUs two pretend ones to test with. `scripts/install-test.sh` installs, updates and removes a release on a machine that is
 thrown away afterwards.
+
+To make a release, give it a section in [CHANGELOG.md](CHANGELOG.md), merge that, and push a tag such as `v0.1.0` on `main`.
+GitHub does [the rest](.github/workflows/release.yml).
 
 ## License
 

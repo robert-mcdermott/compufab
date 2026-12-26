@@ -1,0 +1,17 @@
+# For "systemctl --user", without administrator rights: cfab@server is a
+# server, and cfab@agent an agent.
+[Unit]
+Description=CompuFab %i
+Documentation=https://github.com/robert-mcdermott/compufab
+# Keep trying, and never refuse to start because of earlier attempts.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+EnvironmentFile=-%h/.config/cfab/%i.conf
+ExecStart=/usr/bin/cfab %i $OPTIONS
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

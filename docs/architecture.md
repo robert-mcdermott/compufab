@@ -10,7 +10,7 @@ attack each other. Larger pools, hostile tenants and workloads that span machine
 | Decision | Choice | Reason |
 |---|---|---|
 | Language | Go for the server, agent and CLI | One static file to install on a worker. The standard library covers most of what we need |
-| Packaging | One `cfab` binary: `cfab server`, `cfab agent`, and the client commands, in one package | One thing to build, sign and upgrade |
+| Packaging | One `cfab` binary: `cfab server`, `cfab agent`, and the client commands | One thing to build, install and update |
 | Orchestration | Our own small scheduler and agent, not Kubernetes | Installing an agent on a spare workstation should not mean running a cluster |
 | Workloads | One container per run, through Docker or Podman | Both offer a Docker-compatible local API, so one client can serve both |
 | Networking | Agents connect out; workers open no ports | Works through NAT and most firewalls, and keeps apps off the network |
@@ -321,16 +321,23 @@ only on what is reserved. What else goes on at a machine is its owner's business
 Once a minute the server adds up all machines that are ready. It keeps an average for every ten minutes of the last
 24 hours, and nothing older. While the server is down there are no measurements, and the charts have a gap.
 
-## Installing, upgrading and backups
+## Installing, updating and backups
 
-One package has the program and a service each for the server and the agent. [The guide](install.md) explains their use.
+One command installs a release, and `cfab update` changes to another one. [The guide](install.md) explains their use.
 
+- **A release** is made by GitHub when a tag such as `v0.1.0` is pushed: all tests run, then it builds the programs, and then it
+  installs them as people do. Each has an archive for every kind of machine, a list of checksums, and the script.
+- **The script** only picks the archive, compares its checksum and runs `cfab install` from it. All the rest is in the
+  program, so installing by hand, by script and by `cfab update` do the same. An update runs `cfab install` of the new
+  release, which knows best what it needs. The checksum finds damaged files. It does not protect from someone who can change
+  the releases; for that they would have to be signed.
+- **Versions** have the form 0.1.0. The machines of a pool may be older than its server, so the server is updated first.
 - **The server** has a user of its own, `cfab`, that can do nothing else on the machine. Commands that write to its data, such
   as `sudo cfab server restore`, give up root's rights for those of that user first.
 - **The agent** runs as root, because access to Docker's or Podman's socket amounts to the same. Containers are not part of its
   service, so they go on while it restarts.
 - **Without administrator rights,** both also run from someone's home folder, as services of that person.
-- **Upgrades** restart what runs. The database is copied first, then changed in one step. An older server refuses a database
+- **Updates** restart what runs. The database is copied first, then changed in one step. An older server refuses a database
   that a newer one has changed, and says how to put the copy back. Only one server at a time can use a data directory.
 - **A backup** is one compressed file with a consistent copy of the database, the certificate authority, logs and outputs. It
   can be made while the server runs. Agents trust a server restored from it, because its authority is the same.

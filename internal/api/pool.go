@@ -239,6 +239,7 @@ type NewProject struct {
 type ServerInfo struct {
 	Version     string `json:"version"`
 	Fingerprint string `json:"fingerprint"`
+	Install     string `json:"install,omitempty"` // The command that installs the same version, if it is a release.
 }
 
 // AuditEntry records who did what.

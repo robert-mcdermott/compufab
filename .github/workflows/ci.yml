@@ -1,5 +1,8 @@
 name: CI
-on: push
+on:
+  push:
+    branches: ['**']
+  workflow_call: # Before a release.
 permissions:
   contents: read
 jobs:
@@ -14,7 +17,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: 1.26.x # The newest, for its security fixes.
+          check-latest: true
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test -race ./...
@@ -25,13 +29,25 @@ jobs:
           sudo sh -c 'cd /etc/docker; [ -s daemon.json ] || echo "{}" >daemon.json; jq ".features.cdi = true" daemon.json >new.json; mv new.json daemon.json'
           sudo systemctl restart docker
           GPU=yes scripts/e2e.sh
-      - name: The package, on a real system
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 1.26.x
+          check-latest: true
+      - name: Install, update and remove a release, on a real system
+        run: |
+          scripts/install-test.sh build
+          sudo scripts/install-test.sh
+      - name: The same with the Debian package
         run: |
           scripts/package-test.sh build
+          sudo rm -rf /var/lib/cfab /etc/cfab
           sudo scripts/package-test.sh
-      - run: go run ./packaging "0.1.0~ci${{ github.run_number }}"
-      - uses: actions/upload-artifact@v7
-        if: matrix.runner == 'ubuntu-24.04' # The other one makes the same files.
-        with:
-          name: packages
-          path: dist/*.deb
