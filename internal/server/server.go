@@ -144,7 +144,7 @@ func Open(dir string, o Options) (*Server, error) {
 		s.Hosts = append(slices.Clone(s.Hosts), "*."+s.gate.domain)
 	}
 	keep, err := store.keep()
-	if err := errors.Join(err, store.addBuiltIn()); err != nil {
+	if err := errors.Join(err, store.addBuiltIn(builtIn)); err != nil {
 		store.db.Close()
 		return nil, err
 	}
@@ -179,6 +179,9 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 			TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, GetConfigForClient: s.tlsFor},
 			ErrorLog:  slog.NewLogLogger(s.log.Handler(), slog.LevelDebug),
 		}
+	}
+	if a, ok := l.Addr().(*net.TCPAddr); ok {
+		s.gate.portal = a.Port
 	}
 	routes := s.routes()
 	srv, apps := newServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -41,7 +41,11 @@ function frame(current) {
     link('account', user.name, { class: 'me' }), h('a', { class: 'button on-band', href: '#/new' }, 'New run'));
 }
 
-const name = (title) => (document.title = title ? `${title} – CompuFab` : 'CompuFab');
+// After Back, a tab shows the title that it remembers until the page changes its own.
+function name(title) {
+  document.title = 'CompuFab';
+  document.title = title ? `${title} – CompuFab` : 'CompuFab';
+}
 const put = (content) => main.replaceChildren(...[content].flat(9).filter(Boolean));
 function display(title, content) {
   name(title);

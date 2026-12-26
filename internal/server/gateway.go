@@ -45,6 +45,7 @@ type gateway struct {
 	s      *Server
 	domain string // Apps are at RUN.domain, or if empty, each at one of the ports.
 	ports  []int
+	portal int // The port of the portal, once the server runs.
 	proxy  *httputil.ReverseProxy
 
 	placing sync.Mutex // Held while choosing a port.
@@ -102,6 +103,16 @@ func hostOnly(host string) string {
 		return h
 	}
 	return strings.Trim(host, "[]")
+}
+
+// apps is the portal's page about apps, for a browser at the address of one. It
+// is empty if apps have names of their own, which do not tell the portal's.
+func (g *gateway) apps(r *http.Request) string {
+	if g.domain != "" || g.portal == 0 {
+		return ""
+	}
+	host := strings.TrimSuffix(net.JoinHostPort(hostOnly(r.Host), strconv.Itoa(g.portal)), ":443")
+	return (&url.URL{Scheme: "https", Host: host, Path: "/", Fragment: "/apps"}).String()
 }
 
 // label returns the part of a host name before the domain for apps.
@@ -511,19 +522,21 @@ func (g *gateway) enter(w http.ResponseWriter, r *http.Request, x run) {
 var appPage = template.Must(template.New("").Parse(`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>{{.Title}}</title>{{if .Again}}<meta http-equiv="refresh" content="{{.Again}}">{{end}}
-<style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:18vh auto;padding:0 1rem}h1{font-size:1.4rem}</style>
-</head><body><h1>{{.Title}}</h1><p>{{.Text}}</p></body></html>
+<style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:18vh auto;padding:0 1rem}h1{font-size:1.4rem}
+a{display:inline-block;margin-top:.5rem;padding:.5rem .9rem;border-radius:8px;font-weight:600;text-decoration:none;color:#ffffff;background:#1d4ed8}
+@media(prefers-color-scheme:dark){a{color:#0b1430;background:#5b8cff}}</style>
+</head><body><h1>{{.Title}}</h1><p>{{.Text}}</p>{{if .Apps}}<a href="{{.Apps}}">Go to your apps</a>{{end}}</body></html>
 `))
 
 // page answers in place of an app. Again is after how many seconds the browser
 // should try once more, or 0.
-func (g *gateway) page(w http.ResponseWriter, _ *http.Request, status int, title, text string, again int) {
+func (g *gateway) page(w http.ResponseWriter, r *http.Request, status int, title, text string, again int) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
 	h.Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	appPage.Execute(w, map[string]any{"Title": title, "Text": text, "Again": again})
+	appPage.Execute(w, map[string]any{"Title": title, "Text": text, "Again": again, "Apps": g.apps(r)})
 }
 
 func (g *gateway) broken(w http.ResponseWriter, r *http.Request, err error) {
