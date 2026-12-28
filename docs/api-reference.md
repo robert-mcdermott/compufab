@@ -55,6 +55,7 @@ hold is refused.
 |---|---|
 | `{project}` | The name of the project. |
 | `Idempotency-Key` | A header, if you like. Any text that you never use for another request, such as a random one. If you send the same request again with the same key, it does not start a second run. |
+| `CompuFab-Assistant` | A header, if you like. The name of the AI assistant, if the request comes from one. The run then shows it. |
 
 Send a [NewRun](#newrun), such as:
 
@@ -95,6 +96,7 @@ while signed in to the portal. Programs cannot use the app through the API.
 |---|---|
 | `{project}` | The name of the project. |
 | `Idempotency-Key` | A header, if you like. Any text that you never use for another request, such as a random one. If you send the same request again with the same key, it does not start a second run. |
+| `CompuFab-Assistant` | A header, if you like. The name of the AI assistant, if the request comes from one. The run then shows it. |
 
 Send a [Launch](#launch), such as:
 
@@ -1037,6 +1039,7 @@ A job or an app, from the moment it was submitted.
 | `outputs` | [Outputs](#outputs), optional | The files it left, once it has ended. |
 | `app` | [AppStatus](#appstatus), optional | The state of an app, while it runs. |
 | `locked_by` | `string`, optional | Who locked it, so that nobody stops it by mistake. |
+| `assistant` | `string`, optional | The AI assistant that started it for this person, if one did, as that calls itself. |
 | `exit_code` | `integer`, optional | How its program ended. 0 means that all went well. |
 | `created_at` | `time` | When it was submitted. |
 | `assigned_at` | `time`, optional | When it was given to its machine. |

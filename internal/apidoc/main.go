@@ -309,10 +309,13 @@ func (r *route) parameters() (out []object, err error) {
 		out = append(out, object{{"name", q.name}, {"in", "query"}, {"description", q.about}, {"schema", s}})
 	}
 	if r.once {
-		out = append(out, object{{"name", "Idempotency-Key"}, {"in", "header"}, {"description", onceAbout}, {"schema", object{{"type", "string"}, {"maxLength", 200}}}})
+		out = append(out, object{{"name", "Idempotency-Key"}, {"in", "header"}, {"description", onceAbout}, {"schema", object{{"type", "string"}, {"maxLength", 200}}}},
+			object{{"name", api.AssistantHeader}, {"in", "header"}, {"description", assistantAbout}, {"schema", object{{"type", "string"}, {"maxLength", 100}}}})
 	}
 	return out, nil
 }
+
+const assistantAbout = "The name of the AI assistant, if the request comes from one. The run then shows it."
 
 const onceAbout = "Any text that you never use for another request, such as a random one. If you send the same request again with the same key, it does not start a second run."
 

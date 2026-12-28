@@ -186,7 +186,7 @@ cfab nodes resume one
 wait_for "show $again" 'Attempt  *2'
 wait_for "show $once" unreachable
 start_agent two
-same "$(cfab logs -f "$again" | grep -v '^$' | flat)" 'begun [CompuFab: the node was lost. The run started again from here] begun finished '
+same "$(cfab logs -f "$again" | grep -v '^$' | flat)" 'begun [CompuFab: its machine was lost or taken back. The run started again from here] begun finished '
 same "$(cfab logs -f "$once" | flat)" 'once finished '
 wait_for "show $once" succeeded
 say "after losing a node, only the job that allowed it ran again"
@@ -256,6 +256,36 @@ openssl s_client -showcerts -connect "localhost:$PORT" </dev/null 2>/dev/null |
 	grep -q 'It failed: exited with code 3' api.err || die "$(cat api.err)"
 )
 say "the script from the API guide runs a job and gets its files"
+
+# An AI assistant, as far as this program can tell.
+cat >"$TMP/assistant.py" <<'EOP'
+import json, subprocess, sys
+cfab, image, *options = sys.argv[1:]
+mcp = subprocess.Popen([cfab, "mcp", *options], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+def ask(method, **params):
+    mcp.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n")
+    mcp.stdin.flush()
+    return json.loads(mcp.stdout.readline())["result"]
+def use(tool, **given):
+    answer = ask("tools/call", name=tool, arguments=given)
+    return " ".join(part["text"] for part in answer["content"])
+ask("initialize", protocolVersion="2025-11-25", capabilities={}, clientInfo={"name": "e2e", "version": "1"})
+print(len(ask("tools/list")["tools"]), "tools")
+if "--read-only" not in options:
+    run = json.loads(use("start_job", image=image, memory="64MiB", command=["sh", "-c", "echo hello; echo 42 >/outputs/answer"]))["run"]
+    print(json.loads(use("show_run", run=run, wait_seconds=50))["state"], run)
+    print(use("read_run_output", run=run).split()[-1], use("read_run_file", run=run, path="answer").split()[-1])
+    print(use("save_run_files", run=run).split()[0], use("start_job", image=image, gpus=1))
+mcp.stdin.close()
+sys.exit(mcp.wait(5))
+EOP
+${PYTHON:-python3} "$TMP/assistant.py" "$TMP/cfab" "$IMAGE" --max-gpus 0 --save-to "$TMP/kept" >"$TMP/assistant" || die "$(cat "$TMP/assistant")"
+id=$(sed -n 's/^succeeded //p' "$TMP/assistant")
+same "$(sed "s/ $id//" "$TMP/assistant" | flat)" '9 tools succeeded hello 42 Saved gpus: the user allows you 0 GPUs at a time '
+same "$(cat "$TMP/kept/$id/answer")" 42
+cfab show "$id" | grep -q '^Assistant  *e2e' || die "$(cfab show "$id")"
+same "$(${PYTHON:-python3} "$TMP/assistant.py" "$TMP/cfab" "$IMAGE" --read-only)" '6 tools'
+say "an AI assistant runs a job and reads its results, within its limits"
 
 # A notebook, as two people's browsers would use it.
 web() { # PERSON, then arguments for curl. Prints the status, and leaves the answer in $TMP/answer.

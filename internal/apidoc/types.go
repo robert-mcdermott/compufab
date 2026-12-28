@@ -66,6 +66,7 @@ use: What it uses right now, while it runs.
 outputs: The files it left, once it has ended.
 app: The state of an app, while it runs.
 locked_by: Who locked it, so that nobody stops it by mistake.
+assistant: The AI assistant that started it for this person, if one did, as that calls itself.
 exit_code: How its program ended. 0 means that all went well.
 created_at: When it was submitted.
 assigned_at: When it was given to its machine.

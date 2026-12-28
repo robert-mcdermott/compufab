@@ -11,6 +11,7 @@ export const menu = [
     ['files', 'Files', 'What is kept, where, and how to get results.'],
     ['command-line', 'The command line', 'Everything the portal does, from a terminal or a script.'],
     ['api', 'The API', 'The same from your own programs, with a script to begin with.'],
+    ['assistants', 'AI assistants', 'Let Claude Code or another assistant run jobs for you, within limits.'],
   ]],
   ['Run a pool', [
     ['setup', 'Set up a pool', 'The whole way, from choosing a server to the first notebook.'],

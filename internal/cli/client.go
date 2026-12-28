@@ -52,7 +52,8 @@ func (l login) save() error {
 
 type client struct {
 	login
-	hc *http.Client
+	hc        *http.Client
+	assistant string // The one that runs are started for, or empty.
 }
 
 func newClient(l login) (*client, error) {
@@ -68,7 +69,7 @@ func newClient(l login) (*client, error) {
 		}
 		tr.TLSClientConfig = c
 	}
-	return &client{l, &http.Client{Transport: tr}}, nil
+	return &client{login: l, hc: &http.Client{Transport: tr}}, nil
 }
 
 func savedClient() (*client, error) {

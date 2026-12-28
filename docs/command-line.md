@@ -56,3 +56,5 @@ cfab run -d --name squares --cpus 2 --memory 2GiB --time-limit 2h --workspace ma
 comes after it belongs to your command.
 
 In scripts, `cfab run` ends with the job's own exit code. A program can also ask the server itself, through [the API](api.md).
+
+[An AI assistant](assistants.md) can use the pool for you as well.

@@ -111,6 +111,8 @@ ALTER TABLE runs ADD COLUMN outputs_deleted_at INTEGER;
 CREATE TABLE connections (
 	issuer TEXT NOT NULL, subject TEXT NOT NULL, user_id INTEGER NOT NULL UNIQUE REFERENCES users(id),
 	label TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (issuer, subject)) WITHOUT ROWID;
+`, `
+ALTER TABLE runs ADD COLUMN assistant TEXT NOT NULL DEFAULT '';
 `}
 
 // Runs that have not ended, and those that also hold capacity on a node. A
@@ -558,7 +560,7 @@ const runQuery = `SELECT r.seq, r.id, p.name, u.name, r.spec, r.state, r.reason,
 	r.attempt, r.losses, r.outputs, r.outputs_done,
 	coalesce(r.node_id, ''), coalesce(n.name, ''), r.exit_code, r.created_at, r.assigned_at, r.started_at, r.finished_at,
 	r.ready_at, coalesce(r.locked_by, ''), r.stop_reason, coalesce(r.app_port, 0), coalesce(w.id, ''), coalesce(w.node_id, ''), u.identity,
-	r.gpus, r.gpu_use, r.saved_at, r.log_deleted_at, r.outputs_deleted_at
+	r.gpus, r.gpu_use, r.saved_at, r.log_deleted_at, r.outputs_deleted_at, r.assistant
 	FROM runs r JOIN projects p ON p.id = r.project_id JOIN users u ON u.id = r.user_id LEFT JOIN nodes n ON n.id = r.node_id
 	LEFT JOIN workspaces w ON w.id = r.workspace_id `
 
@@ -578,7 +580,7 @@ func (s *Store) runs(where string, args ...any) ([]run, error) {
 			&r.Attempt, &r.losses, &outputs, &r.outputsDone,
 			&r.nodeID, &r.Node, &code, &created, &assigned, &started, &finished,
 			&ready, &r.LockedBy, &r.stopReason, &r.port, &r.workspaceID, &r.workspaceNode, &identity,
-			&gpus, &gpuUse, &saved, &logGone, &outputsGone); err != nil {
+			&gpus, &gpuUse, &saved, &logGone, &outputsGone, &r.Assistant); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(spec), &r.Spec); err != nil {
@@ -623,7 +625,7 @@ const maxQueued = 1000
 
 // submit queues a run. Repeating a request with the same key returns the run
 // the first one made.
-func (s *Store) submit(by actor, userID int64, project, key, workspaceID string, spec api.RunSpec) (id string, created bool, err error) {
+func (s *Store) submit(by actor, userID int64, project, key, workspaceID, assistant string, spec api.RunSpec) (id string, created bool, err error) {
 	data, err := json.Marshal(spec)
 	if err != nil {
 		return "", false, err
@@ -655,16 +657,19 @@ func (s *Store) submit(by actor, userID int64, project, key, workspaceID string,
 			}
 		}
 		id, created = newID(), true
-		if err := oneRow(tx.Exec(`INSERT INTO runs(id, project_id, user_id, request_key, spec, state, created_at, workspace_id)
-			SELECT ?, id, ?, ?, ?, 'queued', ?, ? FROM projects WHERE name = ?`,
-			id, userID, requestKey, string(data), millis(time.Now()), workspace, project)); err != nil {
+		if err := oneRow(tx.Exec(`INSERT INTO runs(id, project_id, user_id, request_key, spec, state, created_at, workspace_id, assistant)
+			SELECT ?, id, ?, ?, ?, 'queued', ?, ?, ? FROM projects WHERE name = ?`,
+			id, userID, requestKey, string(data), millis(time.Now()), workspace, assistant, project)); err != nil {
 			return err
 		}
 		what := spec.Image
 		if spec.App != nil {
 			what = fmt.Sprintf("%s version %d", spec.App.Template, spec.App.Version)
 		}
-		return audit(tx, by, "run.submit", id, "%s in project %s", what, project)
+		if what += " in project " + project; assistant != "" {
+			what += ", through the assistant " + assistant
+		}
+		return audit(tx, by, "run.submit", id, "%s", what)
 	})
 	return id, created, err
 }

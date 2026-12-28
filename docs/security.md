@@ -30,6 +30,7 @@ each other's apps. It does not make it safe to let strangers run programs on you
   catalog do.
 - **The agent can use Docker,** which gives it the same power as root on that machine.
 - **Runs can reach the network,** and so whatever the machine can reach.
+- **An AI assistant with [`cfab mcp`](assistants.md#what-to-know) acts as its user.** What it reads goes to its provider.
 - **Workspaces are not encrypted.** They are ordinary Docker or Podman volumes.
 
 ## What to do

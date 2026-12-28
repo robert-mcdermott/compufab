@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CompuFab",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "description": "Everything that the portal and the command line do goes through this API, so other programs can do it too.\n\nSend a token in the header \"Authorization: Bearer TOKEN\". People make one in the portal, under their name.\n\n- Sizes are text such as \"512MiB\" or \"1.5GiB\", in powers of 1024. The format is called \"size\" here.\n- Lengths of time are text such as \"90m\" or \"1h30m\". The format is called \"span\" here.\n- Moments are in UTC, such as \"2026-03-02T09:15:02Z\".\n- A request with a field that is not listed here is refused. Answers can get new fields at any time, so ignore those that you do not know.\n- Every failure has a status of 400 or above, and says in \"error\" what is wrong.\n\nThe guide is at https://robert-mcdermott.github.io/compufab/api.html",
     "license": {
       "name": "Apache 2.0",
@@ -89,6 +89,15 @@
             "schema": {
               "type": "string",
               "maxLength": 200
+            }
+          },
+          {
+            "name": "CompuFab-Assistant",
+            "in": "header",
+            "description": "The name of the AI assistant, if the request comes from one. The run then shows it.",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
             }
           }
         ],
@@ -281,6 +290,15 @@
             "schema": {
               "type": "string",
               "maxLength": 200
+            }
+          },
+          {
+            "name": "CompuFab-Assistant",
+            "in": "header",
+            "description": "The name of the AI assistant, if the request comes from one. The run then shows it.",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
             }
           }
         ],
@@ -3775,6 +3793,10 @@
           "locked_by": {
             "type": "string",
             "description": "Who locked it, so that nobody stops it by mistake."
+          },
+          "assistant": {
+            "type": "string",
+            "description": "The AI assistant that started it for this person, if one did, as that calls itself."
           },
           "exit_code": {
             "type": "integer",
