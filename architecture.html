@@ -105,7 +105,9 @@ itself runs in a container may not see the disk that Docker or Podman uses, and 
 it a number.</p>
 <p>All GPUs are part of the offer unless <code>&quot;gpus&quot;</code> lists the IDs of some, or none: <code>[]</code>. <code>cfab agent offer --gpu</code> sets it, and
 shows the IDs. The owner's own programs can still use a GPU that is offered, and CompuFab does not notice that.</p>
-<p>Sharing a workstation only when its owner is idle comes after the first release. The offer file is where that rule will go.</p>
+<p>An owner can also set <strong>hours</strong> in the offer file. The agent alone works out what they mean, by the clock of its machine, so
+they hold even when the server cannot be reached. Outside them it reports itself as paused, and says when it is back.
+Lending a machine only while its owner is away may come later.</p>
 <h2 id="life-of-a-run">Life of a run<a class="anchor" href="#life-of-a-run" aria-label="Link to this section">#</a></h2>
 <div class="code"><pre tabindex="0"><code>queued -&gt; assigned -&gt; preparing -&gt; running -&gt; succeeded | failed
                                       |
@@ -126,7 +128,7 @@ minutes (<code>--lost-after</code>), or as soon as the node reports that the con
 <p>Each start of a run has a number, and the agent and its containers are known by run and number together. So a node that
 returns with an old copy cannot be confused with the new one: the old copy is stopped and deleted. If the node returns
 before a second copy has started, the first simply continues. A run that loses three nodes is given up, in case it
-is the cause.</p>
+is the cause. A node whose owner took it back does not count.</p>
 <p>A run can have a <strong>time limit</strong>, which the agent enforces.</p>
 <p><strong>An app that nobody uses</strong> is stopped, for JupyterLab after two hours by default. The portal warns on every page before
 that, and a click there keeps the app going. Opening an app, sending it something and WebSocket messages count as use. So

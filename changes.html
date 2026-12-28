@@ -37,6 +37,12 @@
 <p class="where">Reference</p>
 <h1>Changes</h1>
 <p>What each release brings. To get the latest one, run <code>sudo cfab update</code>, after a <a href="backup.html#back-up">backup</a>.</p>
+<h2 id="060">0.6.0<a class="anchor" href="#060" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Lend a workstation only at some hours,</strong> for example every night and all weekend. Its owner sets them on the machine with
+<code>cfab agent offer --hours</code>, and chooses whether running work may finish at their end or is stopped after a warning.
+<a href="machines.html#lend-it-only-at-some-hours">The guide</a> explains it. An agent that still runs an older version takes no work
+once hours are set, so restart it after the update.</li><li><strong>Waiting runs say when to expect a machine back</strong> that has hours, and the dashboard shows it too.</li><li><strong>A job that may start again elsewhere</strong> does so however often the owner of its machine takes that back. Before, the third
+time was the last.</li></ul>
 <h2 id="051">0.5.1<a class="anchor" href="#051" aria-label="Link to this section">#</a></h2>
 <ul><li><strong>JupyterLab without a workspace.</strong> It failed to start if one chose <strong>None</strong> as the workspace. Now it starts with an empty
 folder, and the form says that its files are lost when the app ends.</li><li><strong>A job no longer gets stuck</strong> if its machine is removed at the very moment the job is given to it. It goes to another one.</li></ul>
@@ -64,7 +70,7 @@ tested with Keycloak, but not yet with real Entra ID.</li><li><strong>Installing
 <p>Known limits: web apps need machines with Linux; a Mac can only run jobs. Podman without root has not been tested.</p>
 <div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="roadmap.html"><span>Previous</span>Roadmap</a><span></span></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/CHANGELOG.md">See this page on GitHub</a></p></div>
 </article>
-<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#051">0.5.1</a></li><li class="level2"><a href="#050">0.5.0</a></li><li class="level2"><a href="#040">0.4.0</a></li><li class="level2"><a href="#030">0.3.0</a></li><li class="level2"><a href="#020">0.2.0</a></li><li class="level2"><a href="#010">0.1.0</a></li></ul></nav></aside>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#060">0.6.0</a></li><li class="level2"><a href="#051">0.5.1</a></li><li class="level2"><a href="#050">0.5.0</a></li><li class="level2"><a href="#040">0.4.0</a></li><li class="level2"><a href="#030">0.3.0</a></li><li class="level2"><a href="#020">0.2.0</a></li><li class="level2"><a href="#010">0.1.0</a></li></ul></nav></aside>
 </div>
 
 </main>
