@@ -2,6 +2,12 @@
 
 What each release brings. To get the latest one, run `sudo cfab update`, after a [backup](docs/backup.md#back-up).
 
+## 0.5.1
+
+- **JupyterLab without a workspace.** It failed to start if one chose **None** as the workspace. Now it starts with an empty
+  folder, and the form says that its files are lost when the app ends.
+- **A job no longer gets stuck** if its machine is removed at the very moment the job is given to it. It goes to another one.
+
 ## 0.5.0
 
 - **Notebooks and other apps on Macs.** A Mac in the pool can now run apps too, and not only jobs. They still run in Linux

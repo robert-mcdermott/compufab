@@ -99,6 +99,7 @@ ready: A path that answers once the app can be used.
 open: The path to show first.
 idle_after: It is stopped after this long without use. Without it, never.
 background: Paths that the app's page uses by itself, even with nobody there. They do not count as use.
+directory: Where it keeps files. Without a workspace, this is an empty directory, and what is in it is lost at the end.
 `},
 	{of: appStatus, about: "The state of an app that is running.", words: `
 ready: Whether it can be used yet.

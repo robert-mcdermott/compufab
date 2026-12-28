@@ -650,7 +650,8 @@ func (s *Store) submit(by actor, userID int64, project, key, workspaceID string,
 }
 
 // assign gives a run to a node, with those of its GPUs. A workspace that is new
-// comes to live there.
+// comes to live there. The node may have been removed since it was chosen, and
+// then the run stays in the queue.
 func (s *Store) assign(id, nodeID string, gpus []api.GPU) error {
 	devices, err := maybeJSON(len(gpus) > 0, gpus)
 	if err != nil {
@@ -661,8 +662,9 @@ func (s *Store) assign(id, nodeID string, gpus []api.GPU) error {
 			return err
 		}
 		return oneRow(tx.Exec(`UPDATE runs SET state = 'assigned', reason = '', node_id = ?, assigned_at = ?, attempt = attempt + 1, logs_done = 0, gpus = ?, gpu_use = NULL
-			WHERE id = ? AND state = 'queued' AND (workspace_id IS NULL OR ? = (SELECT node_id FROM workspaces w WHERE w.id = workspace_id))`,
-			nodeID, millis(time.Now()), devices, id, nodeID))
+			WHERE id = ? AND state = 'queued' AND (workspace_id IS NULL OR ? = (SELECT node_id FROM workspaces w WHERE w.id = workspace_id))
+				AND EXISTS (SELECT 1 FROM nodes WHERE id = ? AND removed_at IS NULL)`,
+			nodeID, millis(time.Now()), devices, id, nodeID, nodeID))
 	})
 }
 

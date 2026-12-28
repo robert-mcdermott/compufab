@@ -73,7 +73,7 @@ var (
 	}}
 
 	launch = api.Launch{Template: "jupyterlab", CPUs: 2, Memory: 4 << 30, Workspace: "main"}
-	app    = api.App{Template: "jupyterlab", Version: 1, Port: 8888, Ready: "/api", Open: "/lab", IdleAfter: api.Duration(2 * time.Hour),
+	app    = api.App{Template: "jupyterlab", Version: 1, Port: 8888, Ready: "/api", Open: "/lab", Directory: "/workspace", IdleAfter: api.Duration(2 * time.Hour),
 		Background: []string{"/lab/api/workspaces"}}
 	appStatus = api.AppStatus{Ready: true, ReadyAt: ptr(at("09:31:20"))}
 	appRun    = api.Run{ID: appID, Project: "default", User: "ann", State: api.Running, Node: "lab-2", Attempt: 1, App: &appStatus,

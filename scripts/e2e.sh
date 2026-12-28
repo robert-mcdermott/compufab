@@ -309,6 +309,12 @@ if [ "$LAB" != no ]; then
 	cfab stop "$run" >/dev/null
 	wait_for "show $run" cancelled
 	say "after stopping it and launching again, the file is still there"
+
+	run=$(cfab launch -d --cpus 0.8 --memory 600MiB --disk 1GiB --workspace none jupyterlab)
+	wait_for "show $run" '^Ready  '
+	cfab stop "$run" >/dev/null
+	wait_for "show $run" cancelled
+	say "a notebook also starts without a workspace"
 fi
 
 if [ "$GPU" != no ]; then

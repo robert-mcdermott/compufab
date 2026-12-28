@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CompuFab",
-    "version": "0.5.0",
+    "version": "0.5.1",
     "description": "Everything that the portal and the command line do goes through this API, so other programs can do it too.\n\nSend a token in the header \"Authorization: Bearer TOKEN\". People make one in the portal, under their name.\n\n- Sizes are text such as \"512MiB\" or \"1.5GiB\", in powers of 1024. The format is called \"size\" here.\n- Lengths of time are text such as \"90m\" or \"1h30m\". The format is called \"span\" here.\n- Moments are in UTC, such as \"2026-03-02T09:15:02Z\".\n- A request with a field that is not listed here is refused. Answers can get new fields at any time, so ignore those that you do not know.\n- Every failure has a status of 400 or above, and says in \"error\" what is wrong.\n\nThe guide is at https://robert-mcdermott.github.io/compufab/api.html",
     "license": {
       "name": "Apache 2.0",
@@ -331,7 +331,8 @@
                       "idle_after": "2h",
                       "background": [
                         "/lab/api/workspaces"
-                      ]
+                      ],
+                      "directory": "/workspace"
                     }
                   },
                   "state": "running",
@@ -378,7 +379,8 @@
                       "idle_after": "2h",
                       "background": [
                         "/lab/api/workspaces"
-                      ]
+                      ],
+                      "directory": "/workspace"
                     }
                   },
                   "state": "running",
@@ -1113,7 +1115,8 @@
                       "idle_after": "2h",
                       "background": [
                         "/lab/api/workspaces"
-                      ]
+                      ],
+                      "directory": "/workspace"
                     }
                   },
                   "state": "running",
@@ -3943,6 +3946,10 @@
               "type": "string"
             },
             "description": "Paths that the app's page uses by itself, even with nobody there. They do not count as use."
+          },
+          "directory": {
+            "type": "string",
+            "description": "Where it keeps files. Without a workspace, this is an empty directory, and what is in it is lost at the end."
           }
         }
       },

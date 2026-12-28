@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -320,6 +321,22 @@ func TestRemovingANodeMovesItsWork(t *testing.T) {
 	m := w.add("node-2")
 	w.must("DELETE", "/nodes/node-1?force=1", nil, 204, nil)
 	w.eventually("the run to move", func() bool { return m.rt.running(r.ID + "-2") })
+}
+
+// A node may be removed after the scheduler chose it. The run must not go there.
+func TestNoRunForARemovedNode(t *testing.T) {
+	w := newWorld(t).up()
+	w.must("POST", "/nodes/node-1/drain", nil, 204, nil)
+	id := w.nodeNamed("node-1").ID
+	r := w.submit(script("say:x"))
+	w.must("DELETE", "/nodes/node-1", nil, 204, nil)
+	if err := w.srv.store.assign(r.ID, id, nil); !errors.Is(err, errNotFound) {
+		t.Fatalf("assigned to a node that was removed: %v", err)
+	}
+	w.add("node-2")
+	if got := w.until(r.ID, api.Succeeded); got.Node != "node-2" {
+		t.Fatalf("on %s", got.Node)
+	}
 }
 
 func TestTimeLimit(t *testing.T) {
