@@ -2,3 +2,4 @@ product_research/
 /cfab
 /dist/
 .DS_Store
+/internal/agent/helper/relay*

@@ -107,8 +107,7 @@ Not in order. Pilot users should decide what comes first.
 - **Shared sessions** with named users
 - **Hibernate:** stop an app but keep its place and settings
 - **Agent access:** a small set of tools for AI assistants (MCP)
-- **More platforms:** web apps on macOS workers, which can only run jobs so far; Apple GPUs, which containers cannot use;
-  Windows workers; AMD and Intel GPUs
+- **More platforms:** Apple GPUs, which containers cannot use; Windows workers; AMD and Intel GPUs
 - **High availability** for the server
 - **Desktops** in the browser
 

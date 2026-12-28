@@ -1,13 +1,14 @@
 // Machines: a card for each on the dashboard, and a page of its own.
-import { h, api, path, bytes, size, sizeOf, round, cpus, kind, count, sentence, state, stateWord, ago, button, copyable, show, ask, table, live, onlyHere } from './lib.js';
+import { h, api, path, bytes, size, sizeOf, round, cpus, kind, count, sentence, state, stateWord, ago, button, copyable, show, ask, table, live, isHere, onlyHere } from './lib.js';
 
 const sum = (xs, f) => xs.reduce((a, x) => a + f(x), 0);
 const open = (n) => n.state === 'ready';
 
 // platform puts the machine's system in words.
-export function platform({ os, arch }) {
+export function platform({ os, host_os: host, arch }) {
   if (!os) return '';
-  return `${{ linux: 'Linux', darwin: 'macOS', windows: 'Windows' }[os] || os}, ${{ amd64: 'x86-64', arm64: 'ARM' }[arch] || arch}`;
+  const name = (x) => ({ linux: 'Linux', darwin: 'macOS', windows: 'Windows' }[x] || x);
+  return `${host ? `${name(os)} on ${name(host)}` : name(os)}, ${{ amd64: 'x86-64', arm64: 'ARM' }[arch] || arch}`;
 }
 
 export const machineLink = (n) => h('a', { href: `#/machines/${encodeURIComponent(n.name)}`, 'data-key': n.id }, n.name);
@@ -102,6 +103,7 @@ export function about(n) {
   if (n.state === 'draining') return 'It takes no new runs, and lets the current ones finish.';
   const { allow_images: only, shares } = n.info.offer || {};
   return [only?.length && `Only allows ${only.join(', ')}.`, shares?.length && `Has shared storage: ${shares.join(', ')}.`,
+    n.info.host_os && 'Its CPUs and memory are those of the virtual machine that its containers run in. Its owner can make that larger.',
     n.info.no_apps && `Cannot run apps: ${n.info.no_apps}.`, n.info.no_gpus && `Cannot offer its GPUs: ${n.info.no_gpus}.`].filter(Boolean).join(' ');
 }
 
@@ -124,13 +126,14 @@ function remove(n) {
 
 export async function addMachine() {
   const [t, server] = await Promise.all([api('POST', '/join-tokens'), api('GET', '/server')]);
-  const host = location.port ? location.host : location.host + ':443';
+  const here = location.port ? location.host : location.host + ':443';
+  const host = (isHere() && server.address) || here;
   show('Add a machine',
     server.install
       ? [h('p', {}, 'The machine needs Docker or Podman. If CompuFab is not on it yet, install it there:'), copyable(server.install), h('p', {}, 'Then let it join:')]
       : h('p', {}, 'On the machine to add, with CompuFab and Docker or Podman installed, run:'),
     copyable(`sudo cfab agent join ${host} --token ${t.token}`),
-    onlyHere(),
+    host === here ? onlyHere() : h('p', { class: 'hint' }, `${host} is where other machines probably reach this server. On the server’s own machine, ${here} works too, and still does if that address changes.`),
     h('p', {}, 'It then says how to start the agent. On a Mac, or if CompuFab is installed there only for you, leave out sudo.'),
     h('p', { class: 'hint' }, `The token works once, until ${new Date(t.expires_at).toLocaleTimeString([], { timeStyle: 'short' })}. The machine only connects out to this server and opens no port.`));
 }

@@ -2,6 +2,14 @@
 
 What each release brings. To get the latest one, run `sudo cfab update`, after a [backup](docs/backup.md#back-up).
 
+## 0.5.0
+
+- **Notebooks and other apps on Macs.** A Mac in the pool can now run apps too, and not only jobs. They still run in Linux
+  containers, so they cannot use the Mac's GPU. [Macs in the pool](docs/machines.md#macs) says how to give them more room.
+- **An address that works.** If you open the portal as `localhost`, **Add a machine** now shows the address at which other
+  machines probably reach the server.
+- **Clearer words.** The button that starts a job is called **New job**. When no machine can run an app, the portal says why.
+
 ## 0.4.0
 
 - **An API for your own programs.** Whatever the portal does, a program can do too. [The API](docs/api.md) shows how, from the

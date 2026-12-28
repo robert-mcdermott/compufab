@@ -68,6 +68,7 @@ flat() { tr '\n' ' '; }
 
 # Apps need a program without shared libraries, which their containers may lack.
 export CGO_ENABLED=0
+[ "$(uname)" = Linux ] || go generate ./internal/agent # What a Mac needs to run apps.
 go build -o "$TMP/cfab" ./cmd/cfab
 [ "$AGENT" = native ] || GOOS=linux go build -o "$TMP/cfab-linux" ./cmd/cfab
 

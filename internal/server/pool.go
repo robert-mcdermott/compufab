@@ -248,7 +248,11 @@ func (s *Server) impossibleNow(x run, quota api.Quota) (string, error) {
 		return fmt.Sprintf("no machine in the pool offers %s. There is only: %s", c.gpuText(), models(there)), nil
 	}
 	if no != nil {
-		return "no machine that is large enough " + no.needed, nil
+		text := "no machine that is large enough " + no.needed
+		if no.why != "" {
+			text += ". " + no.why
+		}
+		return text, nil
 	}
 	needText, most := need.against(largest)
 	return fmt.Sprintf("this needs %s, and no machine in the pool offers that much. The largest offers %s", needText, most), nil

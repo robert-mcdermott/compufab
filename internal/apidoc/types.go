@@ -235,7 +235,8 @@ last_seen_at: When it was last connected.
 	{of: node.Info, about: "What an agent says about its machine.", words: `
 cpus: How many CPU cores it has.
 memory: How much memory it has.
-os: Its operating system.
+os: The operating system of its containers.
+host_os: Its own operating system, if its containers run in a virtual machine with another one, as on a Mac. The CPUs and the memory are then those of the virtual machine.
 arch: Its kind of processor, such as amd64 or arm64.
 runtime: What runs its containers.
 agent: The version of its agent.
@@ -393,6 +394,7 @@ expires_at: Until when it works.
 version: Its version.
 fingerprint: What tells its built-in certificate from any other. The command cfab login needs it.
 install: The command that installs the same version of the command line, if this is a release.
+address: Its address and port in its network, as far as it can tell. Other machines can probably reach it there.
 `},
 	{of: storage, about: "What runs have left on the server.", words: `
 keep: How long it is kept.

@@ -36,12 +36,12 @@ export function runsPage({ signal, user, query }) {
   projects.hidden = true;
   const mine = h('input', { type: 'checkbox', id: 'mine', checked: query.get('mine') === '1', onchange: (e) => (location.hash = link({ mine: e.target.checked && '1' })) });
   return [
-    h('div', { class: 'title' }, h('h1', {}, 'Runs'), h('a', { class: 'button main phone', href: '#/new' }, 'New run')),
+    h('div', { class: 'title' }, h('h1', {}, 'Runs'), h('a', { class: 'button main phone', href: '#/new' }, 'New job')),
     h('div', { class: 'filters' },
       h('nav', { class: 'tabs', 'aria-label': 'Which runs' }, Object.entries(kinds).map(([k, text]) => h('a', { href: link({ state: k }), 'aria-current': k === now && 'true' }, text))),
       projects, admin && h('span', { class: 'check' }, mine, h('label', { for: 'mine' }, 'Only mine'))),
     live(signal, (o) => api('GET', '/runs?' + query, null, o), (runs) => [
-      runsTable(runs, { admin, empty: now || query.size ? 'No runs match.' : 'No runs yet. Start one with “New run”, or with: cfab run' }),
+      runsTable(runs, { admin, empty: now || query.size ? 'No runs match.' : 'No runs yet. Start one with “New job”, or with: cfab run' }),
       h('p', { class: 'pages' }, query.get('before') && h('a', { href: link({}) }, 'Newest'),
         runs.length === 100 && h('a', { href: link({ before: runs.at(-1).id }) }, 'Older')),
     ]),
@@ -211,10 +211,10 @@ function log(id, signal) {
 export async function newRunPage({ signal }) {
   const [projects, places, nodes] = await Promise.all([api('GET', '/projects', null, { signal }), api('GET', '/workspaces', null, { signal }), api('GET', '/nodes', null, { signal })]);
   const gpu = gpuFields(nodes);
-  if (!projects.length) return [h('h1', {}, 'New run'), h('p', { class: 'empty' }, 'You are not in any project yet. An administrator can add you to one.')];
+  if (!projects.length) return [h('h1', {}, 'New job'), h('p', { class: 'empty' }, 'You are not in any project yet. An administrator can add you to one.')];
   const input = (name, props) => h('input', { name, spellcheck: 'false', autocomplete: 'off', ...props });
   let key = crypto.randomUUID(); // The same request sent twice starts one run.
-  const page = h('div', { class: 'narrow', oninput: () => (key = crypto.randomUUID()) }, h('h1', {}, 'New run'), form({
+  const page = h('div', { class: 'narrow', oninput: () => (key = crypto.randomUUID()) }, h('h1', {}, 'New job'), form({
     fields: [
       field('Container image', input('image', { required: true, placeholder: 'docker.io/library/python:3.12-slim' })),
       field('Shell command', h('textarea', { name: 'command', rows: 4, spellcheck: 'false' }), 'Runs with sh. Leave it empty to run what the image does by itself. Files written to /outputs are kept.'),
@@ -235,7 +235,7 @@ export async function newRunPage({ signal }) {
         places.length > 0 && workspaceField(places, { hint: 'The run finds it at /workspace.' }),
         field('If its machine is lost, start it again on another', input('rerun', { type: 'checkbox' }), 'Only for work that is safe to do twice.')),
     ].filter(Boolean),
-    action: 'Start run',
+    action: 'Start job',
     submit: async (v) => {
       const bad = (name, message) => Object.assign(new Error(message), { field: name });
       const env = variables(v.env);

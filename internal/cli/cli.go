@@ -987,8 +987,13 @@ func (a *app) nodesToken(ctx context.Context, args []string) error {
 	if s.Install != "" {
 		fmt.Fprintf(a.out, "If CompuFab is not on the machine yet, install it there:\n\n  %s\n\n", plain(s.Install))
 	}
+	address, note := strings.TrimPrefix(c.Server, "https://"), c.onlyHere()
+	if note != "" && s.Address != "" {
+		note = fmt.Sprintf("\n%s is where other machines probably reach the server. On the server's own machine, %s works too, and\nstill does if that address changes.\n", s.Address, address)
+		address = s.Address
+	}
 	fmt.Fprintf(a.out, "Run this on the machine to add. It works once, until %s:\n\n  sudo cfab agent join %s --token %s\n\nOn a Mac, or if CompuFab is installed there only for you, leave out sudo.\n%s",
-		t.ExpiresAt.Local().Format(time.TimeOnly), strings.TrimPrefix(c.Server, "https://"), t.Token, c.onlyHere())
+		t.ExpiresAt.Local().Format(time.TimeOnly), address, t.Token, note)
 	return nil
 }
 

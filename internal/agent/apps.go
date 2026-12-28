@@ -1,15 +1,11 @@
 package agent
 
 import (
-	"bytes"
 	"context"
-	"debug/elf"
-	"errors"
 	"fmt"
 	"math"
 	"net"
 	"net/http"
-	"os"
 	"runtime"
 	"strconv"
 	"time"
@@ -23,26 +19,11 @@ import (
 // they are ready or busy, and measures the disk space that runs use.
 
 // Helper returns the program that is copied into an app's container to
-// connect to the app from inside. It is cfab itself, started as "cfab relay".
-var Helper = func() ([]byte, error) {
-	if runtime.GOOS != "linux" {
-		return nil, errors.New("apps need the agent to run on Linux")
-	}
-	data, err := os.ReadFile("/proc/self/exe") // Works even while cfab is being replaced.
-	if err != nil {
-		return nil, err
-	}
-	f, err := elf.NewFile(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range f.Progs {
-		if p.Type == elf.PT_INTERP { // It would need this machine's libraries, which images do not have.
-			return nil, errors.New("its cfab was built with cgo; build it with CGO_ENABLED=0 to run apps")
-		}
-	}
-	return data, nil
-}
+// connect to the app from inside.
+var Helper = ownHelper
+
+// System is the operating system that the agent runs on.
+var System = runtime.GOOS
 
 // link returns the connection to the helper in a run's container, and starts
 // one if there is none.
