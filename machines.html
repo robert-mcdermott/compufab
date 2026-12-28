@@ -50,6 +50,18 @@ tenth of the memory, most of the free disk space and all GPUs:</p>
 workspaces take up the disk space of a machine, either its owner offers more, or people delete workspaces that they no longer
 need. The machine's page shows how much they hold.</p>
 <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: A machine, and what runs on it"><picture><source media="(prefers-color-scheme: dark)" srcset="images/machine-dark.webp"><img src="images/machine.webp" alt="The page of the machine gpu-1, with bars for its CPUs and memory and a table of the runs on it" width="1960" height="1330" loading="lazy" decoding="async"></picture></button><figcaption>A machine, and what runs on it</figcaption></figure>
+<h2 id="macs">Macs<a class="anchor" href="#macs" aria-label="Link to this section">#</a></h2>
+<p>A Mac runs jobs and apps in Linux containers. Leave out <code>sudo</code> in all commands. The agent runs for as long as its terminal is
+open and the Mac is awake.</p>
+<p><strong>A Mac offers less than it has,</strong> because Docker and Podman run containers in a virtual machine, which gets only a part of the
+Mac's CPUs and memory. The dashboard shows the size of that one. This is how to make it larger with Podman, when nothing is
+running:</p>
+<div class="code shell"><pre tabindex="0"><code>podman machine stop</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>podman machine set <span>--cpus</span> 8 <span>--memory</span> 12288</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>podman machine start</code></pre></div>
+<p>The memory is in MiB. If <code>podman machine list</code> shows another name than <code>podman-machine-default</code>, add that name to each command.
+With Docker Desktop, the same is in its settings, under <strong>Resources</strong>. The dashboard shows the new size within a minute.</p>
+<p>Containers cannot use a Mac's GPU.</p>
 <h2 id="pause-repair-or-remove-one">Pause, repair or remove one<a class="anchor" href="#pause-repair-or-remove-one" aria-label="Link to this section">#</a></h2>
 <p><strong>To keep new work away from a machine</strong> there are two ways. What is running goes on in both:</p>
 <div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Who</th><th scope="col">Command</th><th scope="col">Back to work</th></tr></thead><tbody><tr><td>Its owner, on the machine</td><td><code>sudo cfab agent pause</code></td><td><code>sudo cfab agent resume</code></td></tr><tr><td>An administrator, from anywhere</td><td><code>cfab nodes drain lab-1</code></td><td><code>cfab nodes resume lab-1</code></td></tr></tbody></table></div>
@@ -80,7 +92,7 @@ restarts:</p>
 tells them what to do. Shared storage avoids it.</p>
 <div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="install.html"><span>Previous</span>Installing</a><a class="next" href="people.html"><span>Next</span>People and projects</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/machines.md">See this page on GitHub</a></p></div>
 </article>
-<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#add-one">Add one</a></li><li class="level2"><a href="#what-the-pool-may-use">What the pool may use</a></li><li class="level2"><a href="#pause-repair-or-remove-one">Pause, repair or remove one</a></li><li class="level2"><a href="#gpus">GPUs</a></li></ul></nav></aside>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#add-one">Add one</a></li><li class="level2"><a href="#what-the-pool-may-use">What the pool may use</a></li><li class="level2"><a href="#macs">Macs</a></li><li class="level2"><a href="#pause-repair-or-remove-one">Pause, repair or remove one</a></li><li class="level2"><a href="#gpus">GPUs</a></li></ul></nav></aside>
 </div>
 
 </main>

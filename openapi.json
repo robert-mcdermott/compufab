@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CompuFab",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "Everything that the portal and the command line do goes through this API, so other programs can do it too.\n\nSend a token in the header \"Authorization: Bearer TOKEN\". People make one in the portal, under their name.\n\n- Sizes are text such as \"512MiB\" or \"1.5GiB\", in powers of 1024. The format is called \"size\" here.\n- Lengths of time are text such as \"90m\" or \"1h30m\". The format is called \"span\" here.\n- Moments are in UTC, such as \"2026-03-02T09:15:02Z\".\n- A request with a field that is not listed here is refused. Answers can get new fields at any time, so ignore those that you do not know.\n- Every failure has a status of 400 or above, and says in \"error\" what is wrong.\n\nThe guide is at https://robert-mcdermott.github.io/compufab/api.html",
     "license": {
       "name": "Apache 2.0",
@@ -4659,7 +4659,11 @@
           },
           "os": {
             "type": "string",
-            "description": "Its operating system."
+            "description": "The operating system of its containers."
+          },
+          "host_os": {
+            "type": "string",
+            "description": "Its own operating system, if its containers run in a virtual machine with another one, as on a Mac. The CPUs and the memory are then those of the virtual machine."
           },
           "arch": {
             "type": "string",
@@ -5482,6 +5486,10 @@
           "install": {
             "type": "string",
             "description": "The command that installs the same version of the command line, if this is a release."
+          },
+          "address": {
+            "type": "string",
+            "description": "Its address and port in its network, as far as it can tell. Other machines can probably reach it there."
           }
         }
       },

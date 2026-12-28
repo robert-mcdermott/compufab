@@ -38,21 +38,21 @@
 <h1>Jobs</h1>
 <p>A job runs a command to its end, with nobody watching.</p>
 <h2 id="your-first-job">Your first job<a class="anchor" href="#your-first-job" aria-label="Link to this section">#</a></h2>
-<p>Choose <strong>New run</strong> and fill in:</p>
+<p>Choose <strong>New job</strong> and fill in:</p>
 <ul><li><strong>Container image:</strong> the software to use, for example <code>docker.io/library/python:3.12-slim-bookworm</code>. A colleague or the
 documentation of your software can often name one.</li><li><strong>Shell command:</strong> what to do. For example:</li></ul>
 <div class="code shell"><pre tabindex="0"><code>echo Counting
 python <span>-c</span> &quot;open('/outputs/squares.txt', 'w').write(' '.join(str(n * n) for n in range(10)))&quot;
 echo Done</code></pre></div>
-<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: A new run. The form says what could start right away"><picture><source media="(prefers-color-scheme: dark)" srcset="images/new-run-dark.webp"><img src="images/new-run.webp" alt="The New run form with a container image, a shell command, CPUs and memory filled in" width="1750" height="1435" loading="lazy" decoding="async"></picture></button><figcaption>A new run. The form says what could start right away</figcaption></figure>
-<p>Choose <strong>Start run</strong>. The page then shows what the command prints. When it has ended, the files it wrote to <code>/outputs</code> are there
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: A new job. The form says what could start right away"><picture><source media="(prefers-color-scheme: dark)" srcset="images/new-run-dark.webp"><img src="images/new-run.webp" alt="The New job form with a container image, a shell command, CPUs and memory filled in" width="1750" height="1435" loading="lazy" decoding="async"></picture></button><figcaption>A new job. The form says what could start right away</figcaption></figure>
+<p>Choose <strong>Start job</strong>. The page then shows what the command prints. When it has ended, the files it wrote to <code>/outputs</code> are there
 to download. Everything else it wrote is gone.</p>
 <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: A job while it runs"><picture><source media="(prefers-color-scheme: dark)" srcset="images/run-dark.webp"><img src="images/run.webp" alt="The page of a running training job, with its machine, its two GPUs, how much it uses, and its output so far" width="1960" height="1505" loading="lazy" decoding="async"></picture></button><figcaption>A job while it runs</figcaption></figure>
 <p>You can close the page, or your computer. The job goes on, and you find it again under <strong>Runs</strong>.</p>
 <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: All your runs"><picture><source media="(prefers-color-scheme: dark)" srcset="images/runs-dark.webp"><img src="images/runs.webp" alt="A table of jobs and apps with their state, project, what they reserved and how long they took" width="2310" height="1330" loading="lazy" decoding="async"></picture></button><figcaption>All your runs</figcaption></figure>
 <h2 id="from-a-notebook-to-a-job">From a notebook to a job<a class="anchor" href="#from-a-notebook-to-a-job" aria-label="Link to this section">#</a></h2>
 <p>Try things out in a notebook, then let a job do the long work with the same files:</p>
-<ol><li>In JupyterLab, save your program in the file list, for example as <code>train.py</code>.</li><li>Choose <strong>New run</strong>, and name the image that your notebook uses. It is on the notebook's own page, under <strong>Image</strong>.</li><li>As the shell command, write <code>python /workspace/train.py</code>.</li><li>Under <strong>More options</strong>, choose the workspace with your files. The job finds them at <code>/workspace</code>.</li><li>If your program needs packages that you added with <code>--user</code>, write this under <strong>Variables</strong>:</li></ol>
+<ol><li>In JupyterLab, save your program in the file list, for example as <code>train.py</code>.</li><li>Choose <strong>New job</strong>, and name the image that your notebook uses. It is on the notebook's own page, under <strong>Image</strong>.</li><li>As the shell command, write <code>python /workspace/train.py</code>.</li><li>Under <strong>More options</strong>, choose the workspace with your files. The job finds them at <code>/workspace</code>.</li><li>If your program needs packages that you added with <code>--user</code>, write this under <strong>Variables</strong>:</li></ol>
 <div class="code"><pre tabindex="0"><code>PYTHONUSERBASE=/workspace/.python</code></pre></div>
 <p>The notebook images print a few lines of their own before your program starts. That is normal.</p>
 <p>Files that the job writes to <code>/workspace</code> appear in the notebook's file list too. With another image this works as well, but
