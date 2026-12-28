@@ -245,6 +245,9 @@ func (t *types) routeOnPage(p *page, r *route) {
 		p.text("Send " + article(t.typed(reflect.TypeOf(r.in), true)) + ", such as:")
 		p.example(t.example(r.in))
 	}
+	if r.tar != "" {
+		p.text("Send a tar archive with " + r.tar + ", as `application/x-tar`.")
+	}
 	var says string
 	switch {
 	case r.raw == "application/json":
@@ -282,7 +285,7 @@ func article(what string) string {
 		return "a " + what
 	case strings.HasPrefix(name, "Outputs"):
 		return what
-	case strings.ContainsRune("AEIO", rune(name[0])):
+	case strings.ContainsRune("AEIO", rune(name[0])), name == "Upload":
 		return "an " + what
 	}
 	return "a " + what

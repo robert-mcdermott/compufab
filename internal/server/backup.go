@@ -14,6 +14,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -112,7 +113,11 @@ func Backup(ctx context.Context, dir string, w io.Writer, version string, output
 	if err := errors.Join(add("cfab.db", db), add("ca.pem", filepath.Join(dir, "ca.pem"))); err != nil {
 		return err
 	}
-	for _, kind := range []string{"logs", "outputs"} {
+	needed, err := needsFiles(db)
+	if err != nil {
+		return err
+	}
+	for _, kind := range filesOfRuns {
 		files, err := os.ReadDir(filepath.Join(dir, kind))
 		if errors.Is(err, os.ErrNotExist) || kind == "outputs" && !outputs {
 			continue
@@ -123,12 +128,38 @@ func Backup(ctx context.Context, dir string, w io.Writer, version string, output
 			if !f.Type().IsRegular() || strings.HasSuffix(f.Name(), ".part") {
 				continue
 			}
+			if kind == "uploads" && !outputs && !needed[strings.TrimSuffix(f.Name(), ".tar")] {
+				continue
+			}
 			if err := add(kind+"/"+f.Name(), filepath.Join(dir, kind, f.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return err
 			}
 		}
 	}
 	return errors.Join(out.Close(), z.Close())
+}
+
+// needsFiles lists the uploads that unfinished runs in a database still need.
+func needsFiles(file string) (map[string]bool, error) {
+	db, err := openDatabase(file)
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	rows, err := db.Query(`SELECT coalesce(json_extract(spec, '$.upload'), '') FROM runs WHERE ` + active)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }
 
 // copyDatabase makes a consistent copy of a database that may be in use, and
@@ -211,8 +242,10 @@ func restoreAll(dir string, src io.Reader, keepQueue bool) (r Restored, err erro
 		return r, err
 	}
 	defer root.Close()
-	if err := errors.Join(root.Mkdir("logs", 0o700), root.Mkdir("outputs", 0o700)); err != nil {
-		return r, err
+	for _, kind := range filesOfRuns {
+		if err := root.Mkdir(kind, 0o700); err != nil {
+			return r, err
+		}
 	}
 	var ca bytes.Buffer
 	for {
@@ -229,7 +262,7 @@ func restoreAll(dir string, src io.Reader, keepQueue bool) (r Restored, err erro
 				return r, damaged(err)
 			}
 			continue
-		case h.Typeflag == tar.TypeReg && (h.Name == "cfab.db" || (kind == "logs/" || kind == "outputs/") && name != ""):
+		case h.Typeflag == tar.TypeReg && (h.Name == "cfab.db" || slices.Contains(filesOfRuns, strings.TrimSuffix(kind, "/")) && name != ""):
 		default:
 			return r, damaged(fmt.Errorf("it holds %q", h.Name))
 		}

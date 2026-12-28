@@ -113,6 +113,10 @@ CREATE TABLE connections (
 	label TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (issuer, subject)) WITHOUT ROWID;
 `, `
 ALTER TABLE runs ADD COLUMN assistant TEXT NOT NULL DEFAULT '';
+`, `
+CREATE TABLE uploads (
+	id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), run_id TEXT UNIQUE REFERENCES runs(id),
+	files INTEGER NOT NULL DEFAULT 0, size INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
 `}
 
 // Runs that have not ended, and those that also hold capacity on a node. A
@@ -560,9 +564,9 @@ const runQuery = `SELECT r.seq, r.id, p.name, u.name, r.spec, r.state, r.reason,
 	r.attempt, r.losses, r.outputs, r.outputs_done,
 	coalesce(r.node_id, ''), coalesce(n.name, ''), r.exit_code, r.created_at, r.assigned_at, r.started_at, r.finished_at,
 	r.ready_at, coalesce(r.locked_by, ''), r.stop_reason, coalesce(r.app_port, 0), coalesce(w.id, ''), coalesce(w.node_id, ''), u.identity,
-	r.gpus, r.gpu_use, r.saved_at, r.log_deleted_at, r.outputs_deleted_at, r.assistant
+	r.gpus, r.gpu_use, r.saved_at, r.log_deleted_at, r.outputs_deleted_at, r.assistant, up.files, up.size
 	FROM runs r JOIN projects p ON p.id = r.project_id JOIN users u ON u.id = r.user_id LEFT JOIN nodes n ON n.id = r.node_id
-	LEFT JOIN workspaces w ON w.id = r.workspace_id `
+	LEFT JOIN workspaces w ON w.id = r.workspace_id LEFT JOIN uploads up ON up.run_id = r.id `
 
 func (s *Store) runs(where string, args ...any) ([]run, error) {
 	rows, err := s.db.Query(runQuery+where, args...)
@@ -575,12 +579,12 @@ func (s *Store) runs(where string, args ...any) ([]run, error) {
 		var r run
 		var spec string
 		var outputs, identity, gpus, gpuUse sql.NullString
-		var code, created, assigned, started, finished, ready, saved, logGone, outputsGone sql.NullInt64
+		var code, created, assigned, started, finished, ready, saved, logGone, outputsGone, sentFiles, sentSize sql.NullInt64
 		if err := rows.Scan(&r.seq, &r.ID, &r.Project, &r.User, &spec, &r.State, &r.Reason, &r.stopRequested, &r.logsDone,
 			&r.Attempt, &r.losses, &outputs, &r.outputsDone,
 			&r.nodeID, &r.Node, &code, &created, &assigned, &started, &finished,
 			&ready, &r.LockedBy, &r.stopReason, &r.port, &r.workspaceID, &r.workspaceNode, &identity,
-			&gpus, &gpuUse, &saved, &logGone, &outputsGone, &r.Assistant); err != nil {
+			&gpus, &gpuUse, &saved, &logGone, &outputsGone, &r.Assistant, &sentFiles, &sentSize); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(spec), &r.Spec); err != nil {
@@ -595,6 +599,9 @@ func (s *Store) runs(where string, args ...any) ([]run, error) {
 					return nil, err
 				}
 			}
+		}
+		if sentFiles.Valid {
+			r.Sent = &api.Sent{Files: int(sentFiles.Int64), Size: api.Bytes(sentSize.Int64)}
 		}
 		if code.Valid {
 			c := int(code.Int64)
@@ -662,11 +669,21 @@ func (s *Store) submit(by actor, userID int64, project, key, workspaceID, assist
 			id, userID, requestKey, string(data), millis(time.Now()), workspace, assistant, project)); err != nil {
 			return err
 		}
+		if spec.Upload != "" {
+			if err := oneRow(tx.Exec(`UPDATE uploads SET run_id = ? WHERE id = ? AND user_id = ? AND run_id IS NULL AND files > 0`, id, spec.Upload, userID)); errors.Is(err, errNotFound) {
+				return errNoUpload
+			} else if err != nil {
+				return err
+			}
+		}
 		what := spec.Image
 		if spec.App != nil {
 			what = fmt.Sprintf("%s version %d", spec.App.Template, spec.App.Version)
 		}
-		if what += " in project " + project; assistant != "" {
+		if what += " in project " + project; spec.Upload != "" {
+			what += ", with files that were sent"
+		}
+		if assistant != "" {
 			what += ", through the assistant " + assistant
 		}
 		return audit(tx, by, "run.submit", id, "%s", what)

@@ -107,7 +107,7 @@ Not in order. Pilot users should decide what comes first.
 - **Shared sessions** with named users
 - **Hibernate:** stop an app but keep its place and settings
 - **AI assistants:** a small set of [tools for them](assistants.md) (built)
-- **Sending files to a job,** so that a script need not be in a workspace first
+- **Sending files with a job,** so that a script [need not be in a workspace](files.md#send-files-with-a-job) first (built)
 - **More platforms:** Apple GPUs, which containers cannot use; Windows workers; AMD and Intel GPUs
 - **High availability** for the server
 - **Desktops** in the browser

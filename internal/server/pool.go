@@ -104,7 +104,7 @@ func slotOf(n api.Node) slot {
 	if o.Lending != nil && o.Lending.From != nil && n.State == api.NodePaused {
 		back = *o.Lending.From
 	}
-	return slot{id: n.ID, name: n.Name, back: back, images: o.Images, shares: o.Shares, closed: n.Reason, old: n.Info.Level < 1, noApps: n.Info.NoApps,
+	return slot{id: n.ID, name: n.Name, back: back, images: o.Images, shares: o.Shares, closed: n.Reason, old: n.Info.Level < 1, noFiles: n.Info.Level < 2, noApps: n.Info.NoApps,
 		gpus: n.Info.GPUs, noGPUs: n.Info.NoGPUs, kept: kept,
 		offer: room{size{o.MilliCPUs(), int64(o.Memory), disk, int64(len(usable))}, usable}}
 }
@@ -114,7 +114,7 @@ func sizeOf(s api.RunSpec) size {
 }
 
 func claimOf(r run, now time.Time) claim {
-	c := claim{id: r.ID, project: r.Project, user: r.User, image: r.Spec.Image, app: r.Spec.App != nil,
+	c := claim{id: r.ID, project: r.Project, user: r.User, image: r.Spec.Image, app: r.Spec.App != nil, files: r.Spec.Upload != "",
 		need: sizeOf(r.Spec), model: r.Spec.GPUModel, each: r.Spec.GPUMemory, limit: time.Duration(r.Spec.TimeLimit)}
 	if share, ok := strings.CutPrefix(r.Spec.Workspace, api.SharedPrefix); ok {
 		c.share = share
@@ -342,6 +342,9 @@ func (s *Server) view(x run) api.Run {
 			x.Reason = "its node was lost, so it will start again: " + x.Reason
 		}
 	case x.State.Final():
+		if x.Sent != nil {
+			x.Sent.DeletedAt = x.outputsGone
+		}
 		if x.State == api.Cancelled && x.Reason == "" {
 			x.Reason = x.stopReason
 		}
@@ -360,6 +363,9 @@ func (s *Server) view(x run) api.Run {
 			o.State, o.DeletedAt = "deleted", x.outputsGone
 		} else if o != nil && o.Files > 0 {
 			o.Until = deadline(since, keep.OutputDays)
+		}
+		if x.Sent != nil && x.outputsGone == nil {
+			x.Sent.Until = deadline(since, keep.OutputDays)
 		}
 	default:
 		if y := s.session(x.nodeID); y != nil {

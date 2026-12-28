@@ -1,5 +1,6 @@
 // Runs: the list, one run, and starting a new one.
 import { h, api, path, bytes, size, cpus, gpus, kind, needs, count, sentence, duration, state, ago, since, moment, day, final, title, button, ask, table, live, field, form, gpuFields, whole } from './lib.js';
+import { filesField } from './send.js';
 import { appState, openButton, stopButton, stopsSoon, variables, workspaceField } from './apps.js';
 
 export function runsTable(runs, { admin, empty }) {
@@ -80,6 +81,7 @@ function facts(r) {
     Project: r.project,
     App: s.app && `${s.app.template}, version ${s.app.version}`,
     Workspace: s.workspace && `${s.workspace}, at ${s.workspace_path}`,
+    'Sent with it': r.sent && `${count(r.sent.files, 'file')}, ${size(r.sent.size)}`,
     Reserved: needs(s),
     GPU: gpuText(r),
     'In use': r.use && `${cpus(r.use.cpus)}, ${size(r.use.memory)}`,
@@ -116,12 +118,17 @@ function appHint(r, user) {
 }
 
 export function runPage({ signal, user, args: [id] }) {
-  const files = h('section'), rest = h('section');
-  let listed = false;
+  const files = h('section'), sent = h('section'), rest = h('section');
+  let listed = false, sentListed = false;
   const top = live(signal, (o) => api('GET', path('runs', id), null, o), (r) => {
     document.title = `${title(r)} – CompuFab`;
     if (!rest.hasChildNodes()) rest.append(r.log_deleted_at ? gone('Output', 'Deleted on ', r.log_deleted_at, ' because of its age.') : log(id, signal));
     if (r.outputs?.state === 'deleted') files.replaceChildren(...gone('Files', `${count(r.outputs.files, 'file')}, ${size(r.outputs.size)}. Deleted on `, r.outputs.deleted_at, ' because of their age.').childNodes);
+    if (r.sent?.deleted_at) sent.replaceChildren(...gone('Files that were sent with it', `${count(r.sent.files, 'file')}, ${size(r.sent.size)}. Deleted on `, r.sent.deleted_at, ' because of their age.').childNodes);
+    else if (r.sent && !sentListed) {
+      sentListed = true;
+      sentFiles(r, signal).then((x) => sent.replaceChildren(...x), () => (sentListed = false));
+    }
     if (r.outputs?.state === 'ready' && !listed) {
       listed = true;
       outputs(r, signal).then((x) => files.replaceChildren(...x), () => (listed = false));
@@ -137,7 +144,7 @@ export function runPage({ signal, user, args: [id] }) {
       r.outputs?.state === 'pending' && h('p', { class: 'hint' }, r.outputs.note ? `Its files are not here yet: ${r.outputs.note}.` : 'Its files are being copied…'),
     ];
   }, { every: 1500, until: (r) => final(r.state) && r.outputs?.state !== 'pending' });
-  return [top, files, rest];
+  return [top, files, rest, sent];
 }
 
 // gone stands where something was before the rules for old files deleted it.
@@ -151,9 +158,22 @@ async function outputs(r, signal) {
     h('div', { class: 'title' }, h('h2', {}, 'Files'), list.files.length > 0 && h('a', { class: 'button', href: base + '/outputs.tar', download: `${r.id}.tar` }, `Download all (${size(r.outputs.size)})`)),
     r.outputs.note && h('p', { class: 'hint' }, sentence(r.outputs.note) + '.'),
     r.outputs.until && h('p', { class: 'hint' }, 'Kept until ', day(r.outputs.until), '.'),
-    list.files.length > 0 && table(['File', 'Size', 'Changed'], list.files.map((f) => [
-      h('a', { href: `${base}/outputs/${f.path.split('/').map(encodeURIComponent).join('/')}`, download: f.path.split('/').pop() }, f.path), size(f.size), moment(f.modified)]), { label: 'Files' }),
+    list.files.length > 0 && fileTable(list, base + '/outputs', 'Files'),
     list.truncated && h('p', { class: 'hint' }, `Only the first ${list.files.length} of ${count(r.outputs.files, 'file')} are listed. The download has all of them.`),
+  ].filter(Boolean);
+}
+
+const fileTable = (list, base, label) => table(['File', 'Size', 'Changed'], list.files.map((f) => [
+  h('a', { href: `${base}/${f.path.split('/').map(encodeURIComponent).join('/')}`, download: f.path.split('/').pop() }, f.path), h('span', { class: 'line' }, size(f.size)), moment(f.modified)]), { label });
+
+async function sentFiles(r, signal) {
+  const base = '/api/v1' + path('runs', r.id, 'sent');
+  const list = await api('GET', path('runs', r.id, 'sent'), null, { signal });
+  return [
+    h('div', { class: 'title' }, h('h2', {}, 'Files that were sent with it'), h('a', { class: 'button', href: base + '.tar', download: `${r.id}-sent.tar` }, `Download all (${size(r.sent.size)})`)),
+    r.sent.until && h('p', { class: 'hint' }, 'Kept until ', day(r.sent.until), '.'),
+    fileTable(list, base, 'Files that were sent'),
+    list.truncated && h('p', { class: 'hint' }, `Only the first ${list.files.length} of ${count(r.sent.files, 'file')} are listed. The download has all of them.`),
   ].filter(Boolean);
 }
 
@@ -209,15 +229,17 @@ function log(id, signal) {
 }
 
 export async function newRunPage({ signal }) {
-  const [projects, places, nodes] = await Promise.all([api('GET', '/projects', null, { signal }), api('GET', '/workspaces', null, { signal }), api('GET', '/nodes', null, { signal })]);
-  const gpu = gpuFields(nodes);
+  const [projects, places, nodes, server] = await Promise.all(['/projects', '/workspaces', '/nodes', '/server'].map((p) => api('GET', p, null, { signal })));
+  const gpu = gpuFields(nodes), files = filesField(bytes(server.max_upload));
   if (!projects.length) return [h('h1', {}, 'New job'), h('p', { class: 'empty' }, 'You are not in any project yet. An administrator can add you to one.')];
   const input = (name, props) => h('input', { name, spellcheck: 'false', autocomplete: 'off', ...props });
+  const sending = h('p', { class: 'hint', role: 'status' });
   let key = crypto.randomUUID(); // The same request sent twice starts one run.
   const page = h('div', { class: 'narrow', oninput: () => (key = crypto.randomUUID()) }, h('h1', {}, 'New job'), form({
     fields: [
       field('Container image', input('image', { required: true, placeholder: 'docker.io/library/python:3.12-slim' })),
       field('Shell command', h('textarea', { name: 'command', rows: 4, spellcheck: 'false' }), 'Runs with sh. Leave it empty to run what the image does by itself. Files written to /outputs are kept.'),
+      files,
       h('div', { class: 'pair' },
         field('CPUs', input('cpus', { value: '1', inputmode: 'decimal' })),
         field('Memory', input('memory', { value: '1GiB' })), gpu.number),
@@ -234,6 +256,7 @@ export async function newRunPage({ signal }) {
         field('Disk space', input('disk', { value: '5GiB' }), 'What it may write, counting the workspace.'),
         places.length > 0 && workspaceField(places, { hint: 'The run finds it at /workspace.' }),
         field('If its machine is lost, start it again on another', input('rerun', { type: 'checkbox' }), 'Only for work that is safe to do twice.')),
+      sending,
     ].filter(Boolean),
     action: 'Start job',
     submit: async (v) => {
@@ -241,8 +264,11 @@ export async function newRunPage({ signal }) {
       const env = variables(v.env);
       if (!(Number(v.cpus) > 0)) throw bad('cpus', 'must be a number above 0');
       if (!bytes(v.memory.replace(/^([\d.]+)\s*([KMGT])(i?B)?$/i, (_, n, u) => n + u.toUpperCase() + 'iB'))) throw bad('memory', 'must be a size such as 512MiB or 2GiB');
+      const large = files.total();
+      sending.textContent = large > 5e6 ? `Sending ${size(large)}. Keep this page open.` : '';
+      const upload = await files.send().finally(() => (sending.textContent = ''));
       const run = await api('POST', path('projects', v.project || projects[0].name, 'runs'), {
-        image: v.image.trim(), command: v.command.trim() ? ['sh', '-c', v.command] : undefined, cpus: Number(v.cpus), memory: v.memory.trim(),
+        upload, image: v.image.trim(), command: v.command.trim() ? ['sh', '-c', v.command] : undefined, cpus: Number(v.cpus), memory: v.memory.trim(),
         name: v.name.trim() || undefined, disk: v.disk.trim() || undefined, workspace: v.workspace || undefined, time_limit: v.time_limit.trim() || undefined, env, outputs: v.outputs.trim() || undefined, on_node_loss: v.rerun ? 'rerun' : undefined,
         gpus: whole('gpus', v.gpus || '') || undefined, gpu_model: v.gpu_model || undefined, gpu_memory: v.gpu_memory?.trim() || undefined,
       }, { headers: { 'Idempotency-Key': key } });

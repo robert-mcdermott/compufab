@@ -119,7 +119,7 @@ export function storagePage({ signal }) {
       setTimeout(() => ask('Delete old files now?', `${sentence(e.message)}. This cannot be undone.`, 'Delete them', () => put('?force=1'), { careful: true })); // Once the form has closed.
     }
   };
-  const change = (k) => openForm('How long to keep files', 'The days count from when a run has ended and its files have arrived here. Leave a field empty to keep them for good.', {
+  const change = (k) => openForm('How long to keep files', 'The days count from when a run has ended and its files have arrived here. Leave a field empty to keep them for good. Files that were sent with a job go when its outputs do.', {
     fields: [h('div', { class: 'pair' },
       field('Days to keep logs', input('log_days', { value: k.log_days || '', inputmode: 'numeric', placeholder: 'For good' })),
       field('Days to keep outputs', input('output_days', { value: k.output_days || '', inputmode: 'numeric', placeholder: 'For good' })))],
@@ -129,7 +129,8 @@ export function storagePage({ signal }) {
   const region = live(signal, (o) => api('GET', '/storage', null, o), (s) => [
     table(['What', 'Size', 'Kept'], [
       [what('Logs', 'What runs wrote to their output'), h('span', { class: 'line' }, size(s.logs)), keptFor(s.keep.log_days)],
-      [what('Outputs', 'The files they saved'), h('span', { class: 'line' }, size(s.outputs)), keptFor(s.keep.output_days)]], { label: 'Files on the server' }),
+      [what('Outputs', 'The files they saved'), h('span', { class: 'line' }, size(s.outputs)), keptFor(s.keep.output_days)],
+      [what('Files sent with jobs', 'Such as the scripts that made the outputs'), h('span', { class: 'line' }, size(s.sent)), 'As long as outputs']], { label: 'Files on the server' }),
     s.free && h('p', { class: 'hint' }, `${size(s.free)} of the server’s disk is free.`),
   ], { every: 15000 });
   return [

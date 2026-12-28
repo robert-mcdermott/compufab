@@ -41,6 +41,11 @@ type fakeRuntime struct {
 	devices []string // What it can give to containers.
 	root    string   // What the runtime says about where it keeps things.
 	mapped  bool     // It changes user IDs.
+	full    bool     // Its disk has no room.
+	unpack  func()   // If set, this happens before files arrive in a container.
+	unpacks int      // How often all of them did.
+	empty   int      // How many more copies come out empty.
+	silent  int      // The same for logs of containers that have ended.
 
 	info  *container.Info                                                // If set, what the machine is.
 	scene func(container.Config) (script []string, begin, end time.Time) // If set, what a container does instead of its command, and when.
@@ -61,7 +66,7 @@ type fakeContainer struct {
 
 func newFake() *fakeRuntime {
 	f := &fakeRuntime{cs: map[string]*fakeContainer{}, gates: map[string]chan struct{}{}, starts: map[string]int{},
-		images: map[string]bool{"img": true, "linked": true}, cpus: 4,
+		images: map[string]bool{"img": true, "linked": true, "linked-job": true, "has-job": true}, cpus: 4,
 		volumes: map[string]map[string]string{}, labels: map[string]map[string]string{}, sizes: map[string]int64{}, disk: map[string]int64{}, cpu: map[string]time.Duration{}, mem: map[string]int64{}}
 	f.changed = sync.NewCond(&f.mu)
 	return f
@@ -101,13 +106,54 @@ func (f *fakeRuntime) running(run string) bool {
 func (f *fakeRuntime) IsLink(_ context.Context, name, path string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.cs[name].cfg.Image == "linked" && path == "/workspace", nil
+	image := f.cs[name].cfg.Image
+	return image == "linked" && path == "/workspace" || image == "linked-job" && path == "/job", nil
 }
 
 func (f *fakeRuntime) Put(_ context.Context, name string, files ...container.File) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cs[name].made = append(f.cs[name].made, files...)
+	return nil
+}
+
+// Unpack keeps files with their content. It can be told to refuse them.
+func (f *fakeRuntime) Unpack(_ context.Context, name string, archive io.Reader) error {
+	f.mu.Lock()
+	first := f.unpack
+	f.mu.Unlock()
+	if first != nil {
+		first()
+	}
+	var files []container.File
+	for in := tar.NewReader(archive); ; {
+		h, err := in.Next()
+		if err == io.EOF {
+			break
+		} else if err != nil {
+			return err
+		}
+		x := container.File{Path: "/" + strings.TrimSuffix(h.Name, "/"), Mode: h.Mode, UID: h.Uid, GID: h.Gid}
+		if h.Typeflag == tar.TypeReg {
+			if x.Data, err = io.ReadAll(in); err != nil {
+				return err
+			}
+		}
+		files = append(files, x)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := f.cs[name]
+	switch {
+	case c == nil:
+		return missing404
+	case f.full:
+		return &container.Error{Status: 500, Message: "no space left on device"}
+	case c.started:
+		return &container.Error{Status: 500, Message: "it has started already"}
+	}
+	c.made = append(c.made, files...)
+	f.unpacks++
 	return nil
 }
 
@@ -246,7 +292,14 @@ func (f *fakeRuntime) volumeCount() int {
 func (f *fakeRuntime) CopyOut(_ context.Context, name, dir string) (io.ReadCloser, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.empty > 0 {
+		f.empty--
+		return io.NopCloser(strings.NewReader("")), nil
+	}
 	c := f.cs[name]
+	if c != nil && c.cfg.Image == "has-job" && dir == "/job" {
+		return io.NopCloser(bytes.NewReader(tarOf("job", [2]string{}, [2]string{"theirs", "x"}))), nil
+	}
 	if c == nil || !slices.ContainsFunc(c.made, func(x container.File) bool { return x.Path == dir }) {
 		return nil, missing404
 	}
@@ -459,6 +512,10 @@ func (f *fakeRuntime) Logs(_ context.Context, name string) (io.ReadCloser, error
 	defer f.mu.Unlock()
 	if f.cs[name] == nil {
 		return nil, missing404
+	}
+	if f.silent > 0 && !f.cs[name].running {
+		f.silent--
+		return io.NopCloser(strings.NewReader("")), nil
 	}
 	return io.NopCloser(bytes.NewReader(bytes.Clone(f.cs[name].out))), nil
 }

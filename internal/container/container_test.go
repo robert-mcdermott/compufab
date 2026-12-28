@@ -193,3 +193,20 @@ func TestInspectNeverStarted(t *testing.T) {
 		t.Fatal(s, err)
 	}
 }
+
+func TestCopyOut(t *testing.T) {
+	answer := ""
+	c := fake(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, answer) })
+	if _, err := c.CopyOut(t.Context(), "x", "/outputs"); err == nil || NotFound(err) || Refused(err) {
+		t.Fatal("an empty archive is not an answer, and must be asked for again: ", err)
+	}
+	answer = "some archive"
+	src, err := c.CopyOut(t.Context(), "x", "/outputs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	if b, err := io.ReadAll(src); err != nil || string(b) != answer {
+		t.Fatalf("%q %v", b, err)
+	}
+}

@@ -55,7 +55,8 @@ func (a *app) nodesDrain(ctx context.Context, what string, args []string) error 
 
 // outputs lists what a run left behind, or unpacks it into a directory.
 func (a *app) outputs(ctx context.Context, args []string) error {
-	fs := a.flags("outputs", "[--to DIR] RUN")
+	fs := a.flags("outputs", "[--to DIR] [--sent] RUN")
+	sent := fs.Bool("sent", false, "instead of what the run left, the files that were sent with it")
 	to := fs.String("to", "", "download into this `directory`, which is created if needed")
 	pos, err := parse(fs, args, 1)
 	if err != nil {
@@ -65,8 +66,11 @@ func (a *app) outputs(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	base := "/runs/" + url.PathEscape(pos[0])
-	for { // They arrive shortly after the run ends.
+	base, what := "/runs/"+url.PathEscape(pos[0]), "/outputs"
+	if *sent {
+		what = "/sent"
+	}
+	for !*sent { // They arrive shortly after the run ends.
 		var r api.Run
 		if err := c.call(ctx, "GET", base, nil, &r); err != nil {
 			return err
@@ -98,7 +102,7 @@ func (a *app) outputs(ctx context.Context, args []string) error {
 	}
 	if *to == "" {
 		var list api.OutputList
-		if err := c.call(ctx, "GET", base+"/outputs", nil, &list); err != nil {
+		if err := c.call(ctx, "GET", base+what, nil, &list); err != nil {
 			return err
 		}
 		if err := a.table("SIZE\tMODIFIED\tFILE", func(row func(...any)) {
@@ -113,7 +117,7 @@ func (a *app) outputs(ctx context.Context, args []string) error {
 		}
 		return nil
 	}
-	resp, err := c.open(ctx, "GET", base+"/outputs.tar", nil, nil)
+	resp, err := c.open(ctx, "GET", base+what+".tar", nil, nil)
 	if err != nil {
 		return err
 	}
@@ -621,6 +625,7 @@ func (a *app) storage(ctx context.Context, args []string) error {
 	if err := a.table("WHAT\tSIZE\tKEPT", func(row func(...any)) {
 		row("logs", s.Logs.Human(), api.KeptFor(s.Keep.LogDays))
 		row("outputs", s.Outputs.Human(), api.KeptFor(s.Keep.OutputDays))
+		row("sent with jobs", s.Sent.Human(), "as long as outputs")
 	}); err != nil {
 		return err
 	}

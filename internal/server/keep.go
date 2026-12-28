@@ -26,20 +26,25 @@ type kept struct {
 	days    func(api.Keep) int
 	mark    string // The column with when it was deleted.
 	present string // Whether there was anything.
-	files   func(s *Server, id string, attempts int) []string
+	files   func(s *Server, r oldRun) []string
 }
 
 var keptKinds = []kept{{
 	"logs", func(k api.Keep) int { return k.LogDays }, "log_deleted_at", "attempt > 0",
-	func(s *Server, id string, attempts int) (out []string) {
-		for n := 1; n <= attempts; n++ {
-			out = append(out, s.logPath(api.AssignmentID(id, n)))
+	func(s *Server, r oldRun) (out []string) {
+		for n := 1; n <= r.attempts; n++ {
+			out = append(out, s.logPath(api.AssignmentID(r.id, n)))
 		}
 		return out
 	},
-}, {
-	"outputs", func(k api.Keep) int { return k.OutputDays }, "outputs_deleted_at", "json_extract(outputs, '$.files') > 0",
-	func(s *Server, id string, _ int) []string { return []string{s.outputsPath(id)} },
+}, { // With what was sent with the run, so that one can see what made them.
+	"outputs", func(k api.Keep) int { return k.OutputDays }, "outputs_deleted_at", "(json_extract(outputs, '$.files') > 0 OR json_extract(spec, '$.upload') IS NOT NULL)",
+	func(s *Server, r oldRun) []string {
+		if r.upload != "" {
+			return []string{s.outputsPath(r.id), s.uploadPath(r.upload)}
+		}
+		return []string{s.outputsPath(r.id)}
+	},
 }}
 
 // deadline is when something has to go that has been here since a moment, or
@@ -88,13 +93,14 @@ type oldRun struct {
 	seq      int64
 	id       string
 	attempts int
+	upload   string // Or empty.
 }
 
 // old finds runs with something of one kind that has been here since before a
 // moment. Its age counts from when it arrived, not from when the run ended:
 // that may be long ago if the node was away, and nobody has seen it yet.
 func (s *Store) old(kind kept, before time.Time, after int64, most int) ([]oldRun, error) {
-	rows, err := s.db.Query(`SELECT seq, id, attempt FROM runs WHERE seq > ? AND NOT `+active+` AND logs_done AND outputs_done
+	rows, err := s.db.Query(`SELECT seq, id, attempt, coalesce(json_extract(spec, '$.upload'), '') FROM runs WHERE seq > ? AND NOT `+active+` AND logs_done AND outputs_done
 		AND `+kind.mark+` IS NULL AND `+kind.present+` AND coalesce(saved_at, finished_at) < ? ORDER BY seq LIMIT ?`, after, millis(before), most)
 	if err != nil {
 		return nil, err
@@ -103,7 +109,7 @@ func (s *Store) old(kind kept, before time.Time, after int64, most int) ([]oldRu
 	var out []oldRun
 	for rows.Next() {
 		var r oldRun
-		if err := rows.Scan(&r.seq, &r.id, &r.attempts); err != nil {
+		if err := rows.Scan(&r.seq, &r.id, &r.attempts, &r.upload); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -159,7 +165,7 @@ func (s *Server) deleteSome(kind kept, now time.Time, after int64) (last int64, 
 	var gone []oldRun
 	var size int64
 	for _, r := range runs {
-		n, err := remove(kind.files(s, r.id, r.attempts))
+		n, err := remove(kind.files(s, r))
 		if size += n; err != nil { // It is tried again next time.
 			errs = append(errs, err)
 			continue
@@ -200,7 +206,7 @@ func (s *Server) watchOld() {
 		case <-s.ctx.Done():
 			return
 		}
-		if err := s.deleteOld(time.Now()); err != nil && s.ctx.Err() == nil {
+		if err := errors.Join(s.deleteOld(time.Now()), s.deleteUnused(time.Now())); err != nil && s.ctx.Err() == nil {
 			s.log.Error("deleting old files", "error", err)
 		}
 	}
@@ -220,7 +226,7 @@ func (s *Server) tooOld(keep api.Keep, now time.Time) (string, error) {
 			return "", err
 		}
 		for _, r := range runs {
-			for _, f := range kind.files(s, r.id, r.attempts) {
+			for _, f := range kind.files(s, r) {
 				if st, err := os.Lstat(f); err == nil {
 					size += st.Size()
 				}
@@ -238,7 +244,7 @@ func (s *Server) tooOld(keep api.Keep, now time.Time) (string, error) {
 
 func (s *Server) showStorage(w http.ResponseWriter, r *http.Request, u user) error {
 	out := api.Storage{Keep: *s.keep.Load()}
-	for kind, to := range map[string]*api.Bytes{"logs": &out.Logs, "outputs": &out.Outputs} {
+	for kind, to := range map[string]*api.Bytes{"logs": &out.Logs, "outputs": &out.Outputs, "uploads": &out.Sent} {
 		files, err := os.ReadDir(filepath.Join(s.dir, kind))
 		if err != nil {
 			return err

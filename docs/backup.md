@@ -49,9 +49,10 @@ database is kept as `replaced.db`.
 sudo cfab server backup /srv/backup/cfab-monday.tar.gz
 ```
 
-The server can stay on. The file holds its database, its identity, and the logs and outputs of all runs. `--no-outputs` leaves
-out the outputs, which may be most of it. An existing file is never overwritten, so put the date in the name if you do this
-every night. With `-` as the name it goes to another program, such as `ssh` to another machine.
+The server can stay on. The file holds its database, its identity, the logs and outputs of all runs, and the files that were
+sent with them. `--no-outputs` leaves out the outputs, which may be most of it, and what was sent with runs that have ended. An
+existing file is never overwritten, so put the date in the name if you do this every night. With `-` as the name it goes to
+another program, such as `ssh` to another machine.
 
 **Keep the file safe.** Whoever has it can pose as the server.
 

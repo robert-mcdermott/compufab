@@ -117,6 +117,7 @@ type slot struct {
 	closed   string    // Why it takes no new work, or "".
 	back     time.Time // When it takes some again, if its owner set hours for that.
 	old      bool      // Its agent predates apps, workspaces and disk limits.
+	noFiles  bool      // Its agent predates files that are sent with a job.
 	noApps   string    // Why it cannot run apps, or "".
 	gpus     []api.GPU // All it has. The offer names those that runs can get.
 	noGPUs   string    // Why it cannot offer those it has, or "".
@@ -142,6 +143,8 @@ func (s *slot) refuses(c *claim) *mismatch {
 		return &mismatch{here: "does not have the shared storage " + c.share, needed: "has the shared storage " + c.share}
 	case s.old && (c.app || c.share != "" || c.workspace != ""):
 		return &mismatch{here: "its agent is too old for this", needed: "has an agent that is new enough"}
+	case s.noFiles && c.files:
+		return &mismatch{here: "its agent is too old to take files; update it", needed: "has an agent that can take files. Agents need version 0.8 or newer for that"}
 	case s.noApps != "" && c.app:
 		return &mismatch{here: "cannot run apps: " + s.noApps, needed: "can run apps", why: s.name + ": " + s.noApps}
 	}
@@ -202,6 +205,7 @@ type claim struct {
 	id, project, user string
 	image             string
 	app               bool
+	files             bool   // Some were sent with it.
 	share             string // The shared storage it uses, if any.
 	workspace         string // The ID of the workspace it uses, if that is on one machine.
 	workspaceName     string

@@ -77,7 +77,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET "+callbackPath, s.comeBack)
 	handle("POST /api/v1/sign-out", s.signOut)
 	handle("GET /api/v1/server", func(w http.ResponseWriter, r *http.Request, u user) error {
-		return send(w, 200, api.ServerInfo{Version: s.Version, Fingerprint: s.ca.Fingerprint(), Install: install.Command(s.Version), Address: addressOf(s.listening)})
+		return send(w, 200, api.ServerInfo{Version: s.Version, Fingerprint: s.ca.Fingerprint(), Install: install.Command(s.Version), MaxUpload: api.Bytes(s.MaxUpload), Address: addressOf(s.listening)})
 	})
 
 	handle("GET /api/v1/whoami", func(w http.ResponseWriter, r *http.Request, u user) error {
@@ -148,6 +148,8 @@ func (s *Server) routes() http.Handler {
 
 	handle("POST /api/v1/projects/{project}/runs", s.submit)
 	handle("POST /api/v1/projects/{project}/apps", s.launch)
+	handle("POST /api/v1/uploads", s.upload)
+	handle("DELETE /api/v1/uploads/{id}", s.dropUpload)
 	handle("GET /api/v1/runs", s.listRuns)
 	handle("GET /api/v1/runs/{id}", func(w http.ResponseWriter, r *http.Request, u user) error {
 		x, err := s.runFor(u, r.PathValue("id"))
@@ -161,6 +163,9 @@ func (s *Server) routes() http.Handler {
 	handle("POST /api/v1/runs/{id}/lock", s.lockRun(true))
 	handle("POST /api/v1/runs/{id}/unlock", s.lockRun(false))
 	handle("GET /api/v1/runs/{id}/logs", s.logs)
+	handle("GET /api/v1/runs/{id}/sent", s.listSent)
+	handle("GET /api/v1/runs/{id}/sent.tar", s.sentTar)
+	handle("GET /api/v1/runs/{id}/sent/{path...}", s.sentFile)
 	handle("GET /api/v1/runs/{id}/outputs", s.listOutputs)
 	handle("GET /api/v1/runs/{id}/outputs.tar", s.outputsTar)
 	handle("GET /api/v1/runs/{id}/outputs/{path...}", s.outputFile)
@@ -325,6 +330,9 @@ func (s *Server) enqueue(w http.ResponseWriter, r *http.Request, u user, spec ap
 	if errors.Is(err, errNotFound) {
 		return &api.Error{Status: 404, Message: "you have no project named " + project}
 	} else if err != nil {
+		return err
+	}
+	if err := s.checkUpload(u, spec); err != nil {
 		return err
 	}
 	x := run{Run: api.Run{Spec: spec}}

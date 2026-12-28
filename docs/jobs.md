@@ -16,7 +16,7 @@ python -c "open('/outputs/squares.txt', 'w').write(' '.join(str(n * n) for n in 
 echo Done
 ```
 
-![The New job form with a container image, a shell command, CPUs and memory filled in](images/new-run.webp "A new job. The form says what could start right away")
+![The New job form with a container image, a shell command, two files to send, CPUs and memory filled in](images/new-run.webp "A new job. The form says what could start right away")
 
 Choose **Start job**. The page then shows what the command prints. When it has ended, the files it wrote to `/outputs` are there
 to download. Everything else it wrote is gone.
@@ -26,6 +26,17 @@ to download. Everything else it wrote is gone.
 You can close the page, or your computer. The job goes on, and you find it again under **Runs**.
 
 ![A table of jobs and apps with their state, project, what they reserved and how long they took](images/runs.webp "All your runs")
+
+## Use your own script
+
+Drop your script, or a folder, where the form says **Files for the job**. The job finds them in `/job`, and its command starts
+there, so the command is just:
+
+```bash
+python train.py
+```
+
+[Send files with a job](files.md#send-files-with-a-job) has the details, and shows the same on the command line.
 
 ## From a notebook to a job
 

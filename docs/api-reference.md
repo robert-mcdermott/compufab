@@ -11,6 +11,11 @@ Almost all requests need a token, in the header `Authorization: Bearer TOKEN`. W
 [Read the output of a run](#read-the-output-of-a-run), [Stop a run](#stop-a-run), [Lock a run](#lock-a-run),
 [Unlock a run](#unlock-a-run), [Keep an app going](#keep-an-app-going)
 
+**Files for a job:** [Send files](#send-files), [Delete files that no job has](#delete-files-that-no-job-has),
+[List the files that were sent with a run](#list-the-files-that-were-sent-with-a-run),
+[Download all files that were sent with a run](#download-all-files-that-were-sent-with-a-run),
+[Download one file that was sent with a run](#download-one-file-that-was-sent-with-a-run)
+
 **Output files:** [List the files of a run](#list-the-files-of-a-run),
 [Download all files of a run](#download-all-files-of-a-run), [Download one file](#download-one-file)
 
@@ -250,6 +255,104 @@ The answer is `200`, with a [Run](#run).
 |---|---|
 | `404` | There is no such run, or it is not yours |
 | `409` | It is not an app that is running |
+
+## Files for a job
+
+Files that you send with a job, such as a script and its data. Send them first, and then submit the job with the ID that you get
+as its `upload`. It finds them in `/job`, where its command also starts. Each upload is for one job. The files stay as long as
+its outputs.
+
+### Send files
+
+```http
+POST /api/v1/uploads
+```
+
+Only plain files and directories are taken. Others, such as links, are left out, and `note` says so. Files that no job was
+submitted with are deleted after a day. `max_upload` of the server says how large they may be together.
+
+Send a tar archive with the files, as `application/x-tar`.
+
+The answer is `201`, with a [Upload](#upload).
+
+| Failure | |
+|---|---|
+| `400` | This is not a complete tar archive, or there are no files in it |
+| `413` | The files are too large |
+| `429` | You have 20 uploads already that no job was submitted with |
+| `507` | The server's disk is nearly full |
+
+### Delete files that no job has
+
+```http
+DELETE /api/v1/uploads/{id}
+```
+
+| Parameter | |
+|---|---|
+| `{id}` | The ID of the upload. |
+
+The answer is `204`, and nothing else.
+
+| Failure | |
+|---|---|
+| `404` | You have no such upload, or a job has it |
+
+### List the files that were sent with a run
+
+```http
+GET /api/v1/runs/{id}/sent
+```
+
+| Parameter | |
+|---|---|
+| `{id}` | The ID of the run. |
+
+The answer is `200`, with an [OutputList](#outputlist).
+
+| Failure | |
+|---|---|
+| `404` | There is no such run, it is not yours, or no files were sent with it |
+| `410` | The files were deleted because of their age |
+
+### Download all files that were sent with a run
+
+```http
+GET /api/v1/runs/{id}/sent.tar
+```
+
+As one tar archive. A `Range` header works here too.
+
+| Parameter | |
+|---|---|
+| `{id}` | The ID of the run. |
+
+The answer is `200`, with the content.
+
+| Failure | |
+|---|---|
+| `404` | There is no such run, it is not yours, or no files were sent with it |
+| `410` | The files were deleted because of their age |
+
+### Download one file that was sent with a run
+
+```http
+GET /api/v1/runs/{id}/sent/{path}
+```
+
+A `Range` header works here too.
+
+| Parameter | |
+|---|---|
+| `{id}` | The ID of the run. |
+| `{path}` | The path of the file, as in the list. A slash in it may be written as it is or as %2F. |
+
+The answer is `200`, with the content.
+
+| Failure | |
+|---|---|
+| `404` | There is no such run, it is not yours, or no such file was sent with it |
+| `410` | The files were deleted because of their age |
 
 ## Output files
 
@@ -891,7 +994,7 @@ The answer is `200`, with the document.
 GET /api/v1/storage
 ```
 
-**Only for administrators.** How much room logs and outputs take on the server, and how long they are kept.
+**Only for administrators.** How much room logs, outputs and sent files take on the server, and how long they are kept.
 
 The answer is `200`, with a [Storage](#storage).
 
@@ -978,6 +1081,7 @@ A job to run, and what it needs.
 | `time_limit` | `span`, optional | Stop the run after this long. One with a limit can often start sooner. |
 | `on_node_loss` | `string`, optional | What to do if its machine disappears: wait for it to come back, or start again on another one, which may do the work twice. Without it, "wait". One of `wait`, `rerun`. |
 | `outputs` | `string`, optional | The directory in the container whose files are kept when the run ends. Without it, /outputs. |
+| `upload` | `string`, optional | The ID of files that you have sent. The run finds them in /job, and its command starts there. |
 | `workspace` | `string`, optional | The name of a workspace with files that outlive the run, or a shared storage such as "shared/lab". |
 | `workspace_path` | `string`, optional | Where the container finds the workspace. Without it, /workspace. |
 
@@ -1036,6 +1140,7 @@ A job or an app, from the moment it was submitted.
 | `gpus` | list of [GPU](#gpu), optional | The GPUs it holds, or held at its end. |
 | `gpu_use` | [GPUUse](#gpuuse), optional | What it does with its GPUs, once that is known. |
 | `use` | [Use](#use), optional | What it uses right now, while it runs. |
+| `sent` | [SentFiles](#sentfiles), optional | The files that were sent with it. |
 | `outputs` | [Outputs](#outputs), optional | The files it left, once it has ended. |
 | `app` | [AppStatus](#appstatus), optional | The state of an app, while it runs. |
 | `locked_by` | `string`, optional | Who locked it, so that nobody stops it by mistake. |
@@ -1105,6 +1210,7 @@ What a run asked for.
 | `time_limit` | `span`, optional | It is stopped after this long. |
 | `on_node_loss` | `string`, optional | What happens if its machine disappears: wait for it to come back, or start again on another one. One of `wait`, `rerun`. |
 | `outputs` | `string`, optional | The directory in the container whose files are kept when it ends. |
+| `upload` | `string`, optional | Only if files were sent with it: the ID that they had. |
 | `workspace` | `string`, optional | The workspace or shared storage with files that outlive it. |
 | `workspace_path` | `string`, optional | Where the container finds the workspace. |
 | `app` | [App](#app), optional | Only for apps: what the template says about them. |
@@ -1249,9 +1355,40 @@ The files that a run left.
 {"state": "ready", "files": 2, "size": "96MiB", "until": "2026-05-31T11:42:39Z"}
 ```
 
+### Upload
+
+Files that wait for a job.
+
+| Field | Type | |
+|---|---|---|
+| `id` | `string` | Its ID. Submit a job with this as its upload. |
+| `files` | `integer` | How many files there are. |
+| `size` | `size` | How large they are together. |
+| `note` | `string`, optional | What is worth knowing, such as files that were left out. |
+| `expires_at` | `time` | When they will be deleted, unless a job has them by then. |
+
+```json
+{"id": "m8x2h5r9d3", "files": 2, "size": "70144", "expires_at": "2026-03-03T09:14:40Z"}
+```
+
+### SentFiles
+
+The files that were sent with a run. They are deleted together with its outputs.
+
+| Field | Type | |
+|---|---|---|
+| `files` | `integer` | How many there are. |
+| `size` | `size` | How large they are together. |
+| `until` | `time`, optional | When they will be deleted, if ever. |
+| `deleted_at` | `time`, optional | When they were deleted. |
+
+```json
+{"files": 2, "size": "70144", "until": "2026-05-31T11:42:39Z"}
+```
+
 ### OutputList
 
-All files of a run, or the first 5000 of them.
+All files that a run left or that were sent with it, or the first 5000 of them.
 
 | Field | Type | |
 |---|---|---|
@@ -1269,11 +1406,11 @@ All files of a run, or the first 5000 of them.
 
 ### OutputFile
 
-One file that a run left.
+One file of a run.
 
 | Field | Type | |
 |---|---|---|
-| `path` | `string` | Its path, below the directory for outputs. |
+| `path` | `string` | Its path, below the directory for outputs or below /job. |
 | `size` | `integer` | Its size in bytes. |
 | `modified` | `time` | When it was last changed. |
 
@@ -2020,13 +2157,15 @@ The server itself.
 | `version` | `string` | Its version. |
 | `fingerprint` | `string` | What tells its built-in certificate from any other. The command cfab login needs it. |
 | `install` | `string`, optional | The command that installs the same version of the command line, if this is a release. |
+| `max_upload` | `size`, optional | How large the files may be that are sent with one job. A server without this takes none. |
 | `address` | `string`, optional | Its address and port in its network, as far as it can tell. Other machines can probably reach it there. |
 
 ```json
 {
   "version": "0.4.0",
   "fingerprint": "3f8a51c73f8a51c73f8a51c73f8a51c73f8a51c73f8a51c73f8a51c73f8a51c7",
-  "install": "curl -fsSL https://github.com/robert-mcdermott/compufab/releases/download/v0.4.0/install.sh | sudo sh"
+  "install": "curl -fsSL https://github.com/robert-mcdermott/compufab/releases/download/v0.4.0/install.sh | sudo sh",
+  "max_upload": "1GiB"
 }
 ```
 
@@ -2039,6 +2178,7 @@ What runs have left on the server.
 | `keep` | [Keep](#keep) | How long it is kept. |
 | `logs` | `size` | How large all logs are. |
 | `outputs` | `size` | How large all outputs are. |
+| `sent` | `size` | How large all files are that were sent with jobs. |
 | `free` | `size`, optional | How much room is left on the same disk, if known. |
 
 ```json
@@ -2046,6 +2186,7 @@ What runs have left on the server.
   "keep": {"log_days": 365, "output_days": 90},
   "logs": "310MiB",
   "outputs": "48GiB",
+  "sent": "2GiB",
   "free": "412GiB"
 }
 ```
@@ -2057,7 +2198,7 @@ After how many days logs and outputs are deleted. 0 means never.
 | Field | Type | |
 |---|---|---|
 | `log_days` | `integer` | Days for logs. |
-| `output_days` | `integer` | Days for outputs. |
+| `output_days` | `integer` | Days for outputs, and for the files that were sent with a job. |
 
 ```json
 {"log_days": 365, "output_days": 90}

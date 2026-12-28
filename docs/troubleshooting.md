@@ -17,6 +17,7 @@ Look for the message that you see. The first table is for people who use a pool,
 | "its node is not connected" | The machine or its network is off. Nothing is lost yet. The run goes on, or is found again when it is back |
 | "nobody used it for 2h" | The app was stopped to make room. Launch it again; your files are there |
 | It fails and you do not know why | Read what it printed, at the bottom of its page. The last lines usually tell |
+| "often holds passwords or keys" | `cfab run --send` found such a file in the folder. See [Send files with a job](files.md#send-files-with-a-job) |
 | A module or program is not found in a job | A job has only what its image has. Choose the image that your notebook uses, or another |
 
 If that does not help, send your administrator the run's ID. It is below the run's name.
@@ -36,6 +37,7 @@ If that does not help, send your administrator the run's ID. It is below the run
 | An app is "Getting ready" for a long time | The machine is still downloading its image, or the app does not answer. Its page shows what it prints |
 | "could not download the image" | On the machine, try `sudo docker pull` with the same name. It says more |
 | Runs wait although much is free | The run's page says why, machine by machine. Often its workspace is on a machine that is full |
+| "its agent is too old to take files" | Run `sudo cfab update` on that machine |
 | "Unknown run" on a machine | The server does not know it, for example after [restoring a backup](backup.md#what-a-restored-server-does-not-know) |
 
 The server's own messages are in `sudo journalctl -u cfab-server`.

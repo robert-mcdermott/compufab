@@ -53,6 +53,8 @@ type session struct {
 	collecting map[string]bool
 	warned     map[string]bool
 
+	given map[string]bool // Those whose files were sent since that report.
+
 	copies   sync.WaitGroup
 	copyDone chan string
 	quit     chan struct{} // Closed when the loop has ended.
@@ -131,7 +133,7 @@ func (x *session) serve() {
 		case snap := <-reports:
 			quiet.Reset(silence)
 			plausible(&snap)
-			x.known, x.sent = map[string]api.RunStatus{}, map[string]bool{}
+			x.known, x.sent, x.given = map[string]api.RunStatus{}, map[string]bool{}, map[string]bool{}
 			runs := map[string]api.RunStatus{} // Not the same map, since known changes below.
 			for _, r := range snap.Runs {
 				x.known[r.ID], runs[r.ID] = r, r
@@ -267,6 +269,10 @@ func (x *session) send(ctx context.Context, method, path string, body []byte) (*
 	if err != nil {
 		return nil, err
 	}
+	return x.do(req)
+}
+
+func (x *session) do(req *http.Request) (*http.Response, error) {
 	resp, err := x.peer.Do(req)
 	if err != nil {
 		return nil, err
@@ -383,6 +389,10 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 		if !final && (r.State.Final() || r.stopRequested) {
 			try("POST", "/v1/runs/"+id+"/stop")
 		}
+		if st.WantsFiles && !final && !r.State.Final() && !r.stopRequested && r.Spec.Upload != "" && !x.given[id] {
+			x.given[id] = true
+			x.gather(id, func() error { return x.sendFiles(ctx, id, r) })
+		}
 		switch {
 		case !r.logsDone && (final || st.State == api.Running):
 			x.gather(id, func() error { return x.collectLog(ctx, id, name) })
@@ -424,6 +434,8 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 			}
 		case r.stopRequested:
 			st.State, st.FinishedAt = api.Cancelled, &now
+		case x.s.lacksFiles(r):
+			st.State, st.Cause, st.Reason, st.FinishedAt = api.Failed, api.CauseStart, "the files that were sent with it are no longer on the server", &now
 		default:
 			spec, err := json.Marshal(r.assignment())
 			if err != nil {
@@ -500,13 +512,36 @@ func (x *session) stranger(id string, attempt int, st api.RunStatus) run {
 	return r
 }
 
+// sendFiles gives the node what was sent with a run. It is safe to repeat.
+func (x *session) sendFiles(ctx context.Context, id string, r run) error {
+	f, err := os.Open(x.s.uploadPath(r.Spec.Upload))
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, "PUT", "http://agent/v1/runs/"+id+"/files", io.NopCloser(f)) // The transport may still read when it returns.
+	if err != nil {
+		return err
+	}
+	req.ContentLength = st.Size()
+	resp, err := x.do(req)
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
+}
+
 // logPath is where the log of one attempt is kept.
 func (s *Server) logPath(assignment string) string {
 	return filepath.Join(s.dir, "logs", assignment+".log")
 }
 
-// gather copies something from the node in the background, one thing per run
-// at a time. The loop looks again when it is done.
+// gather copies something from the node, or to it, in the background, one thing
+// per run at a time. The loop looks again when it is done.
 func (x *session) gather(id string, copy func() error) {
 	if x.collecting[id] {
 		return
@@ -520,7 +555,7 @@ func (x *session) gather(id string, copy func() error) {
 				pause = time.Minute
 			}
 			if !refused(err, http.StatusConflict) && x.s.ctx.Err() == nil { // A conflict is only "not finished yet".
-				x.log.Warn("copying from the node, will try again", "run", id, "error", err)
+				x.log.Warn("copying files or output of a run, will try again", "run", id, "error", err)
 			}
 		}
 		select {

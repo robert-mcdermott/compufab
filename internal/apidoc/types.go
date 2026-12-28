@@ -33,6 +33,7 @@ gpu_memory: How much memory each GPU must have at least.
 time_limit: Stop the run after this long. One with a limit can often start sooner.
 on_node_loss {wait|rerun}: What to do if its machine disappears: wait for it to come back, or start again on another one, which may do the work twice. Without it, "wait".
 outputs: The directory in the container whose files are kept when the run ends. Without it, /outputs.
+upload: The ID of files that you have sent. The run finds them in /job, and its command starts there.
 workspace: The name of a workspace with files that outlive the run, or a shared storage such as "shared/lab".
 workspace_path: Where the container finds the workspace. Without it, /workspace.
 `},
@@ -63,6 +64,7 @@ attempt: How often it was given to a machine. It is more than 1 if a machine was
 gpus: The GPUs it holds, or held at its end.
 gpu_use: What it does with its GPUs, once that is known.
 use: What it uses right now, while it runs.
+sent: The files that were sent with it.
 outputs: The files it left, once it has ended.
 app: The state of an app, while it runs.
 locked_by: Who locked it, so that nobody stops it by mistake.
@@ -89,6 +91,7 @@ gpu_memory: How much memory each GPU must have at least.
 time_limit: It is stopped after this long.
 on_node_loss {wait|rerun}: What happens if its machine disappears: wait for it to come back, or start again on another one.
 outputs: The directory in the container whose files are kept when it ends.
+upload: Only if files were sent with it: the ID that they had.
 workspace: The workspace or shared storage with files that outlive it.
 workspace_path: Where the container finds the workspace.
 app: Only for apps: what the template says about them.
@@ -137,12 +140,25 @@ note: What is worth knowing, such as files that were left out.
 until: When they will be deleted, if ever.
 deleted_at: When they were deleted.
 `},
-	{of: outputList, about: "All files of a run, or the first 5000 of them.", words: `
+	{of: upload, about: "Files that wait for a job.", words: `
+id: Its ID. Submit a job with this as its upload.
+files: How many files there are.
+size: How large they are together.
+note: What is worth knowing, such as files that were left out.
+expires_at: When they will be deleted, unless a job has them by then.
+`},
+	{name: "SentFiles", of: sent, about: "The files that were sent with a run. They are deleted together with its outputs.", words: `
+files: How many there are.
+size: How large they are together.
+until: When they will be deleted, if ever.
+deleted_at: When they were deleted.
+`},
+	{of: outputList, about: "All files that a run left or that were sent with it, or the first 5000 of them.", words: `
 files: The files.
 truncated: Whether there are more. The archive has all of them.
 `},
-	{of: outputList.Files[0], about: "One file that a run left.", words: `
-path: Its path, below the directory for outputs.
+	{of: outputList.Files[0], about: "One file of a run.", words: `
+path: Its path, below the directory for outputs or below /job.
 size: Its size in bytes.
 modified: When it was last changed.
 `},
@@ -405,17 +421,19 @@ expires_at: Until when it works.
 version: Its version.
 fingerprint: What tells its built-in certificate from any other. The command cfab login needs it.
 install: The command that installs the same version of the command line, if this is a release.
+max_upload: How large the files may be that are sent with one job. A server without this takes none.
 address: Its address and port in its network, as far as it can tell. Other machines can probably reach it there.
 `},
 	{of: storage, about: "What runs have left on the server.", words: `
 keep: How long it is kept.
 logs: How large all logs are.
 outputs: How large all outputs are.
+sent: How large all files are that were sent with jobs.
 free: How much room is left on the same disk, if known.
 `},
 	{of: storage.Keep, about: "After how many days logs and outputs are deleted. 0 means never.", words: `
 log_days: Days for logs.
-output_days: Days for outputs.
+output_days: Days for outputs, and for the files that were sent with a job.
 `},
 	{of: metricsToken, about: "What a monitoring system needs to read the metrics.", words: `
 token: The token. It can do nothing else.

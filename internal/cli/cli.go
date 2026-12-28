@@ -441,6 +441,11 @@ func (a *app) server(ctx context.Context, args []string) error {
 		o.MaxOutputs = int64(b)
 		return err
 	})
+	fs.Func("max-upload", "largest `size` of the files that are sent with one job (default 1GiB)", func(s string) error {
+		b, err := api.ParseBytes(s)
+		o.MaxUpload = int64(b)
+		return err
+	})
 	if _, err := parse(fs, args, 0); err != nil {
 		return err
 	}
@@ -577,6 +582,8 @@ func (a *app) run(ctx context.Context, args []string) error {
 	fs.StringVar(&spec.Name, "name", "", "a `label` for you to recognize the run by")
 	fs.Var(envFlag(spec.Env), "env", "`NAME=VALUE` to set in the container; may be repeated")
 	fs.DurationVar((*time.Duration)(&spec.TimeLimit), "time-limit", 0, "stop it after this long, such as 2h; short runs can often start sooner")
+	var send listFlag
+	fs.Var(&send, "send", "a `file` or folder for the job, which finds it in "+api.SentPath+" and starts there; . means what is in this folder; may be repeated")
 	fs.StringVar(&spec.Outputs, "outputs", api.DefaultOutputs, "`directory` in the container whose files are kept")
 	sizeFlag(fs, &spec.Disk, "disk", "`size` of the disk space it may use, with its workspace (default 5GiB)")
 	fs.StringVar(&spec.Workspace, "workspace", "", "one of your workspaces by `name`, or shared/NAME; it appears at /workspace")
@@ -604,7 +611,7 @@ func (a *app) run(ctx context.Context, args []string) error {
 	if *project, err = c.projectFor(ctx, *project); err != nil {
 		return err
 	}
-	r, err := c.submit(ctx, *project, "runs", spec)
+	r, err := a.submitWith(ctx, c, *project, send, spec)
 	if err != nil {
 		return err
 	}
@@ -807,6 +814,9 @@ func (a *app) show(ctx context.Context, args []string) error {
 	}
 	if r.LockedBy != "" {
 		line("Locked by", r.LockedBy)
+	}
+	if f := r.Sent; f != nil {
+		line("Sent with it", fmt.Sprintf("%s, %s", count(f.Files, "file"), f.Size.Human())+keptUntil(f.Until, f.DeletedAt))
 	}
 	if r.Spec.TimeLimit > 0 {
 		line("Time limit", r.Spec.TimeLimit)

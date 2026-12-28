@@ -2,6 +2,19 @@
 
 What each release brings. To get the latest one, run `sudo cfab update`, after a [backup](docs/backup.md#back-up).
 
+## 0.8.0
+
+- **Send files with a job.** `cfab run --send train.py` puts a script or a whole folder into the job's container, where its
+  command starts. In the portal, drop them on the **New job** form. Before, they had to be in a workspace.
+  [The guide](docs/files.md#send-files-with-a-job) shows how. The files are kept as long as the job's results.
+- **AI assistants can write files for a job,** such as a script. With `cfab mcp --send-from`, they can also send files from one
+  folder on your computer.
+- **Results no longer get lost with Podman.** If a machine was busy, Podman sometimes sent nothing when asked for the files of a
+  job that had just ended. CompuFab took that for a job without files, and deleted them. Now it asks again. The same could
+  happen to the last lines that a job printed.
+
+Update the server first, then the machines. Jobs with files go only to machines whose agent has this version.
+
 ## 0.7.0
 
 - **AI assistants can use the pool.** `cfab mcp` gives Claude Code, and others that support MCP, tools to see what is free,

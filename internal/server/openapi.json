@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CompuFab",
-    "version": "0.7.0",
+    "version": "0.8.0",
     "description": "Everything that the portal and the command line do goes through this API, so other programs can do it too.\n\nSend a token in the header \"Authorization: Bearer TOKEN\". People make one in the portal, under their name.\n\n- Sizes are text such as \"512MiB\" or \"1.5GiB\", in powers of 1024. The format is called \"size\" here.\n- Lengths of time are text such as \"90m\" or \"1h30m\". The format is called \"span\" here.\n- Moments are in UTC, such as \"2026-03-02T09:15:02Z\".\n- A request with a field that is not listed here is refused. Answers can get new fields at any time, so ignore those that you do not know.\n- Every failure has a status of 400 or above, and says in \"error\" what is wrong.\n\nThe guide is at https://robert-mcdermott.github.io/compufab/api.html",
     "license": {
       "name": "Apache 2.0",
@@ -34,6 +34,10 @@
     {
       "name": "Runs",
       "description": "A run is a job or an app: a container that runs on one machine of the pool. You see your own. Administrators see all."
+    },
+    {
+      "name": "Files for a job",
+      "description": "Files that you send with a job, such as a script and its data. Send them first, and then submit the job with the ID that you get as its `upload`. It finds them in `/job`, where its command also starts. Each upload is for one job. The files stay as long as its outputs."
     },
     {
       "name": "Output files",
@@ -1166,6 +1170,346 @@
           },
           "409": {
             "description": "It is not an app that is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/uploads": {
+      "post": {
+        "operationId": "sendFiles",
+        "tags": [
+          "Files for a job"
+        ],
+        "summary": "Send files",
+        "description": "Only plain files and directories are taken. Others, such as links, are left out, and `note` says so. Files that no job was submitted with are deleted after a day. `max_upload` of the server says how large they may be together.",
+        "requestBody": {
+          "required": true,
+          "description": "A tar archive with the files.",
+          "content": {
+            "application/x-tar": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                },
+                "example": {
+                  "id": "m8x2h5r9d3",
+                  "files": 2,
+                  "size": "70144",
+                  "expires_at": "2026-03-03T09:14:40Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "This is not a complete tar archive, or there are no files in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "413": {
+            "description": "The files are too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "You have 20 uploads already that no job was submitted with",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "The server's disk is nearly full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/uploads/{id}": {
+      "delete": {
+        "operationId": "deleteUpload",
+        "tags": [
+          "Files for a job"
+        ],
+        "summary": "Delete files that no job has",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the upload.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "m8x2h5r9d3"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "You have no such upload, or a job has it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{id}/sent": {
+      "get": {
+        "operationId": "listSent",
+        "tags": [
+          "Files for a job"
+        ],
+        "summary": "List the files that were sent with a run",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the run.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "k3v7q2m5x4"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputList"
+                },
+                "example": {
+                  "files": [
+                    {
+                      "path": "data/labels.csv",
+                      "size": 65536,
+                      "modified": "2026-03-02T08:31:02Z"
+                    },
+                    {
+                      "path": "train.py",
+                      "size": 4608,
+                      "modified": "2026-03-02T09:12:55Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "There is no such run, it is not yours, or no files were sent with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The files were deleted because of their age",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{id}/sent.tar": {
+      "get": {
+        "operationId": "downloadAllSent",
+        "tags": [
+          "Files for a job"
+        ],
+        "summary": "Download all files that were sent with a run",
+        "description": "As one tar archive. A `Range` header works here too.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the run.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "k3v7q2m5x4"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The part that was asked for",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "There is no such run, it is not yours, or no files were sent with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The files were deleted because of their age",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{id}/sent/{path}": {
+      "get": {
+        "operationId": "downloadSent",
+        "tags": [
+          "Files for a job"
+        ],
+        "summary": "Download one file that was sent with a run",
+        "description": "A `Range` header works here too.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the run.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "k3v7q2m5x4"
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "description": "The path of the file, as in the list. A slash in it may be written as it is or as %2F.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "model/weights.bin"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The part that was asked for",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "There is no such run, it is not yours, or no such file was sent with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The files were deleted because of their age",
             "content": {
               "application/json": {
                 "schema": {
@@ -3265,7 +3609,8 @@
                 "example": {
                   "version": "0.4.0",
                   "fingerprint": "3f8a51c73f8a51c73f8a51c73f8a51c73f8a51c73f8a51c73f8a51c73f8a51c7",
-                  "install": "curl -fsSL https://github.com/robert-mcdermott/compufab/releases/download/v0.4.0/install.sh | sudo sh"
+                  "install": "curl -fsSL https://github.com/robert-mcdermott/compufab/releases/download/v0.4.0/install.sh | sudo sh",
+                  "max_upload": "1GiB"
                 }
               }
             }
@@ -3306,7 +3651,7 @@
           "The server"
         ],
         "summary": "Show what is kept",
-        "description": "Only for administrators. How much room logs and outputs take on the server, and how long they are kept.",
+        "description": "Only for administrators. How much room logs, outputs and sent files take on the server, and how long they are kept.",
         "responses": {
           "200": {
             "description": "Done",
@@ -3322,6 +3667,7 @@
                   },
                   "logs": "310MiB",
                   "outputs": "48GiB",
+                  "sent": "2GiB",
                   "free": "412GiB"
                 }
               }
@@ -3610,6 +3956,10 @@
             "type": "string",
             "description": "The directory in the container whose files are kept when the run ends. Without it, /outputs."
           },
+          "upload": {
+            "type": "string",
+            "description": "The ID of files that you have sent. The run finds them in /job, and its command starts there."
+          },
           "workspace": {
             "type": "string",
             "description": "The name of a workspace with files that outlive the run, or a shared storage such as \"shared/lab\"."
@@ -3774,6 +4124,14 @@
             ],
             "description": "What it uses right now, while it runs."
           },
+          "sent": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SentFiles"
+              }
+            ],
+            "description": "The files that were sent with it."
+          },
           "outputs": {
             "allOf": [
               {
@@ -3911,6 +4269,10 @@
           "outputs": {
             "type": "string",
             "description": "The directory in the container whose files are kept when it ends."
+          },
+          "upload": {
+            "type": "string",
+            "description": "Only if files were sent with it: the ID that they had."
           },
           "workspace": {
             "type": "string",
@@ -4152,9 +4514,74 @@
           }
         }
       },
+      "Upload": {
+        "type": "object",
+        "description": "Files that wait for a job.",
+        "required": [
+          "id",
+          "files",
+          "size",
+          "expires_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its ID. Submit a job with this as its upload."
+          },
+          "files": {
+            "type": "integer",
+            "description": "How many files there are."
+          },
+          "size": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How large they are together."
+          },
+          "note": {
+            "type": "string",
+            "description": "What is worth knowing, such as files that were left out."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When they will be deleted, unless a job has them by then."
+          }
+        }
+      },
+      "SentFiles": {
+        "type": "object",
+        "description": "The files that were sent with a run. They are deleted together with its outputs.",
+        "required": [
+          "files",
+          "size"
+        ],
+        "properties": {
+          "files": {
+            "type": "integer",
+            "description": "How many there are."
+          },
+          "size": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How large they are together."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When they will be deleted, if ever."
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When they were deleted."
+          }
+        }
+      },
       "OutputList": {
         "type": "object",
-        "description": "All files of a run, or the first 5000 of them.",
+        "description": "All files that a run left or that were sent with it, or the first 5000 of them.",
         "required": [
           "files"
         ],
@@ -4174,7 +4601,7 @@
       },
       "OutputFile": {
         "type": "object",
-        "description": "One file that a run left.",
+        "description": "One file of a run.",
         "required": [
           "path",
           "size",
@@ -4183,7 +4610,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "Its path, below the directory for outputs."
+            "description": "Its path, below the directory for outputs or below /job."
           },
           "size": {
             "type": "integer",
@@ -5565,6 +5992,12 @@
             "type": "string",
             "description": "The command that installs the same version of the command line, if this is a release."
           },
+          "max_upload": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How large the files may be that are sent with one job. A server without this takes none."
+          },
           "address": {
             "type": "string",
             "description": "Its address and port in its network, as far as it can tell. Other machines can probably reach it there."
@@ -5577,7 +6010,8 @@
         "required": [
           "keep",
           "logs",
-          "outputs"
+          "outputs",
+          "sent"
         ],
         "properties": {
           "keep": {
@@ -5599,6 +6033,12 @@
             "format": "size",
             "example": "16GiB",
             "description": "How large all outputs are."
+          },
+          "sent": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How large all files are that were sent with jobs."
           },
           "free": {
             "type": "string",
@@ -5622,7 +6062,7 @@
           },
           "output_days": {
             "type": "integer",
-            "description": "Days for outputs."
+            "description": "Days for outputs, and for the files that were sent with a job."
           }
         }
       },

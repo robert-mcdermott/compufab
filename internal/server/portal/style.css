@@ -270,6 +270,14 @@ input[name=image], input[name=outputs], textarea { font-family: var(--mono); fon
 .filters select { width: auto; border-color: var(--track); padding-block: 6px; }
 input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--main); }
 textarea { resize: vertical; }
+.drop { display: grid; gap: 10px; padding: 14px 16px; background: var(--paper); border: 1px dashed var(--edge); border-radius: 8px; }
+.drop.over { border-color: var(--main); border-style: solid; background: var(--shade); }
+.drop > p:not(.hint) { color: var(--soft); font-size: 14px; }
+.drop > :empty { display: none; }
+.files { margin: 0; padding: 0; list-style: none; }
+.files li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 14px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.files code { overflow-wrap: anywhere; }
+.files span { color: var(--soft); }
 ::placeholder { color: var(--soft); opacity: 0.75; }
 [aria-invalid] { border-color: var(--bad) !important; }
 .error { color: var(--bad); font-size: 14px; }

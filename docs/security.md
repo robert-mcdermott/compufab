@@ -21,6 +21,7 @@ each other's apps. It does not make it safe to let strangers run programs on you
 | Containers | Never privileged, never on the machine's own network, and with no directory of the machine except shared storage that its owner named |
 | Passwords | Stored as slow hashes. Ten wrong ones lock a name for 15 minutes |
 | Tokens and links | Stored as hashes. They expire, and links work once |
+| Files sent with a job | Only its owner and administrators can see them. Only plain files are taken, and none can land outside `/job` |
 | Changes | The [audit log](monitoring.md#what-to-look-at) records who signed in, started and stopped runs, or changed something |
 
 ## What to know

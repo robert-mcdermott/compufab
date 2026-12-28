@@ -459,6 +459,9 @@ func (a *Agent) handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/volumes/{name}", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, a.runs.RemoveVolume(r.Context(), r.PathValue("name")))
 	})
+	mux.HandleFunc("PUT /v1/runs/{id}/files", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, a.runs.Fill(r.Context(), r.PathValue("id"), r.Body))
+	})
 	mux.HandleFunc("GET /v1/runs/{id}/logs", a.logs)
 	mux.HandleFunc("GET /v1/runs/{id}/outputs", func(w http.ResponseWriter, r *http.Request) {
 		src, err := a.runs.Outputs(r.Context(), r.PathValue("id"))

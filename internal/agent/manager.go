@@ -47,6 +47,7 @@ type Runtime interface {
 	Logs(ctx context.Context, name string) (io.ReadCloser, error)
 	IsLink(ctx context.Context, name, path string) (bool, error)
 	Put(ctx context.Context, name string, files ...container.File) error
+	Unpack(ctx context.Context, name string, archive io.Reader) error
 	CopyOut(ctx context.Context, name, dir string) (io.ReadCloser, error)
 	Exec(ctx context.Context, name string, command ...string) (io.ReadWriteCloser, error)
 	DiskUsed(ctx context.Context, name string) (written int64, volumes []string, err error)
@@ -73,6 +74,9 @@ type record struct {
 	EvictedWhy    string `json:"evicted_why,omitempty"` // Older records lack it.
 	TimedOut      bool   `json:"timed_out,omitempty"`
 
+	Filled     bool   `json:"filled,omitempty"`      // The files that were sent with it are in its container.
+	FillFailed string `json:"fill_failed,omitempty"` // Why they cannot get there.
+
 	DiskUsed api.Bytes `json:"disk_used,omitempty"` // Set if it was too much.
 	MemUsed  api.Bytes `json:"mem_used,omitempty"`  // The same, for memory that no container limit covers.
 
@@ -87,6 +91,8 @@ type run struct {
 
 	linking sync.Mutex
 	peer    *tunnel.Peer // To the helper in an app's container. Guarded by linking.
+
+	filling sync.Mutex // Held while its files arrive.
 }
 
 // Manager owns every run on this node.
@@ -195,7 +201,11 @@ func (m *Manager) idle() bool {
 }
 
 // Wait returns when all background work has stopped after ctx ended.
-func (m *Manager) Wait() { m.wg.Wait() }
+func (m *Manager) Wait() {
+	m.mu.Lock() // A run that is being accepted right now counts too. See Ensure.
+	m.mu.Unlock()
+	m.wg.Wait()
+}
 
 // Snapshot returns the state of every run, what each workspace holds, and a
 // channel that closes when that is out of date.
@@ -309,6 +319,9 @@ func (m *Manager) Ensure(id string, spec api.Assignment) error {
 	if _, ok := m.runs[id]; ok {
 		return nil
 	}
+	if err := m.ctx.Err(); err != nil { // The agent is about to end.
+		return err
+	}
 	if err := m.declined[id]; err != nil {
 		return err
 	}
@@ -413,7 +426,7 @@ func (m *Manager) Logs(ctx context.Context, id string, offset int64, w io.Writer
 			close(ended)
 		}
 	}()
-	for {
+	for again := 0; ; {
 		// Check for the end before reading, or the last lines could be missed.
 		rec, began := m.get(r), time.Now()
 		final := rec.State.Final()
@@ -423,13 +436,21 @@ func (m *Manager) Logs(ctx context.Context, id string, offset int64, w io.Writer
 			}
 			return errBusy
 		}
-		n, err := m.copyLog(ctx, id, offset, w)
+		n, short, err := m.copyLog(ctx, id, offset, w)
 		offset += n
 		if err != nil && !(final && container.NotFound(err)) {
 			return err
 		}
-		if final {
+		if final && (!short || err != nil || again == 2) {
 			return nil
+		} else if final { // Podman (5.6 at least) sometimes sends nothing, though there is something.
+			again++
+			select {
+			case <-time.After(200 * time.Millisecond):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+			continue
 		}
 		select {
 		case <-time.After(max(500*time.Millisecond, 10*time.Since(began))):
@@ -440,18 +461,21 @@ func (m *Manager) Logs(ctx context.Context, id string, offset int64, w io.Writer
 	}
 }
 
-func (m *Manager) copyLog(ctx context.Context, id string, offset int64, w io.Writer) (int64, error) {
+// copyLog copies what is new in a log. It is short if it is empty, or has less
+// than before.
+func (m *Manager) copyLog(ctx context.Context, id string, offset int64, w io.Writer) (n int64, short bool, err error) {
 	src, err := m.rt.Logs(ctx, containerName(id))
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	defer src.Close()
 	if _, err := io.CopyN(io.Discard, src, offset); err == io.EOF {
-		return 0, nil // Nothing new.
+		return 0, true, nil
 	} else if err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	return io.Copy(w, src)
+	n, err = io.Copy(w, src)
+	return n, offset+n == 0, err
 }
 
 // Outputs opens the files a finished run left behind, as a tar archive.
@@ -523,6 +547,11 @@ func (m *Manager) Announce() {
 func (m *Manager) update(r *run, change func(*record)) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if r.rec.State.Final() {
+		if _, ok := m.runs[r.id]; !ok {
+			return nil // It was forgotten in the meantime, and must not come back.
+		}
+	}
 	rec := r.rec
 	change(&rec)
 	if err := m.save(rec); err != nil {
@@ -584,7 +613,7 @@ func (m *Manager) finish(r *run, e ending) (bool, error) {
 		if e.started.Year() > 1970 {
 			rec.StartedAt = &e.started
 		}
-		rec.FinishedAt = &e.ended
+		rec.FinishedAt, rec.WantsFiles = &e.ended, false
 		if rec.GPU != nil { // What it used last says nothing now.
 			rec.GPU = &api.GPUUse{Average: rec.GPU.Average, MostMemory: rec.GPU.MostMemory}
 		}
@@ -640,6 +669,12 @@ func (m *Manager) step(r *run) (done bool, err error) {
 			} else if link {
 				return m.finish(r, ending{state: api.Failed, cause: api.CauseStart, reason: "its image has a link at " + rec.Spec.WorkspacePath + ", where the shared storage belongs"})
 			}
+		}
+		if rec.Spec.Upload != "" && !rec.Filled {
+			if rec.FillFailed != "" {
+				return m.finish(r, ending{state: api.Failed, cause: api.CauseStart, reason: rec.FillFailed})
+			}
+			return false, m.awaitFiles(r, rec, name)
 		}
 		files, err := m.files(rec)
 		if err != nil {
@@ -744,6 +779,11 @@ func (m *Manager) create(r *run, rec record) (bool, error) {
 		}
 	}
 	cause = api.CauseStart
+	if rec.Filled || rec.WantsFiles { // They were in a container that has disappeared.
+		if err := m.update(r, func(rec *record) { rec.Filled, rec.WantsFiles = false, false }); err != nil {
+			return false, err
+		}
+	}
 	id, attempt, _ := api.ParseAssignment(rec.ID)
 	vars := map[string]string{"CFAB_RUN_ID": id, "CFAB_ATTEMPT": fmt.Sprint(attempt), "CFAB_OUTPUTS": rec.Spec.Outputs}
 	if rec.Spec.Workspace != "" {
@@ -762,6 +802,9 @@ func (m *Manager) create(r *run, rec record) (bool, error) {
 	cfg := container.Config{
 		Name: containerName(rec.ID), Image: rec.Spec.Image, Command: rec.Spec.Command, Env: env,
 		MilliCPUs: rec.Spec.MilliCPUs(), Memory: int64(rec.Spec.Memory),
+	}
+	if rec.Spec.Upload != "" {
+		cfg.Dir = api.SentPath
 	}
 	for _, g := range rec.Spec.Devices {
 		name := m.gpus.name(g.ID)

@@ -25,6 +25,7 @@ const (
 	runID    = "k3v7q2m5x4"
 	appID    = "p4d5w6n2r7"
 	waitID   = "t6c4j7f3s2"
+	uploadID = "m8x2h5r9d3"
 	exampleA = "GPU-0b6f3c52-8f0e-4b7a-9d53-2f6a1c7e9a10"
 	exampleB = "GPU-7d21e9b4-35c6-4e1f-8a92-c4b05d6f3e21"
 )
@@ -70,6 +71,13 @@ var (
 	outputList = api.OutputList{Files: []api.OutputFile{
 		{Path: "model/weights.bin", Size: 100597760, Modified: at("11:42:31")},
 		{Path: "scores.csv", Size: 65536, Modified: at("11:42:35")},
+	}}
+
+	upload   = api.Upload{ID: uploadID, Files: 2, Size: 70144, ExpiresAt: at("09:14:40").AddDate(0, 0, 1)}
+	sent     = api.Sent{Files: 2, Size: 70144, Until: outputs.Until}
+	sentList = api.OutputList{Files: []api.OutputFile{
+		{Path: "data/labels.csv", Size: 65536, Modified: at("08:31:02")},
+		{Path: "train.py", Size: 4608, Modified: at("09:12:55")},
 	}}
 
 	launch = api.Launch{Template: "jupyterlab", CPUs: 2, Memory: 4 << 30, Workspace: "main"}
@@ -129,8 +137,8 @@ var (
 	newProject = api.Project{Name: "imaging", Quota: project.Quota, Members: []string{}}
 
 	joinToken    = api.JoinToken{Token: "cfj_EXAMPLE", ExpiresAt: at("11:20:00")}
-	serverInfo   = api.ServerInfo{Version: "0.4.0", Fingerprint: strings.Repeat("3f8a51c7", 8), Install: install.Command("0.4.0")}
-	storage      = api.Storage{Keep: api.Keep{LogDays: 365, OutputDays: 90}, Logs: 310 << 20, Outputs: 48 << 30, Free: ptr(api.Bytes(412 << 30))}
+	serverInfo   = api.ServerInfo{Version: "0.4.0", MaxUpload: 1 << 30, Fingerprint: strings.Repeat("3f8a51c7", 8), Install: install.Command("0.4.0")}
+	storage      = api.Storage{Keep: api.Keep{LogDays: 365, OutputDays: 90}, Logs: 310 << 20, Outputs: 48 << 30, Sent: 2 << 30, Free: ptr(api.Bytes(412 << 30))}
 	metricsToken = api.MetricsToken{Token: "cfab_metrics_EXAMPLE", CA: "-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----\n", ServerName: "cfab-server.internal"}
 	auditEntry   = api.AuditEntry{Seq: 1204, At: at("09:15:02"), User: "ann", Action: "run.submit", Target: runID,
 		Detail: "docker.io/library/python:3.12-slim-bookworm in project default", From: "192.0.2.17"}

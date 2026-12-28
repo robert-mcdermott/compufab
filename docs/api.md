@@ -43,7 +43,14 @@ The job goes into the queue of the project `default`, and starts when a machine 
 with its `id`, which you need for everything else. [NewRun](api-reference.md#newrun) lists what you can ask for, such as CPUs,
 memory, GPUs and a time limit.
 
-This shows what it prints, until it ends:
+If the job needs files of yours, such as a script, send them first as a tar archive. The answer has an `id`. Put it into the job
+as its `upload`. The job then finds the files in `/job`, where its command also starts:
+
+```bash
+tar cf - train.py | curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/x-tar" $FAB/api/v1/uploads --data-binary @-
+```
+
+This shows what the job prints, until it ends:
 
 ```bash
 curl -N -H "Authorization: Bearer $TOKEN" "$FAB/api/v1/runs/ID/logs?follow=1"

@@ -18,8 +18,9 @@ type route struct {
 	query []param
 	once  bool // It takes an Idempotency-Key.
 
-	in  any // What is sent, as an example.
-	out any // The answer, as an example. Nil if it is empty.
+	in  any    // What is sent, as an example.
+	tar string // Or what the tar archive has that is sent.
+	out any    // The answer, as an example. Nil if it is empty.
 	raw string
 	ok  int // The status of the answer, if not 200, or 204 for an empty one.
 	and *answer
@@ -56,6 +57,7 @@ type failure struct {
 // segments says what the parts of paths in braces are.
 var segments = map[string]struct{ about, example string }{
 	"runs/{id}":         {"The ID of the run.", runID},
+	"uploads/{id}":      {"The ID of the upload.", uploadID},
 	"tokens/{id}":       {"The ID of the token, not the token itself.", token.ID},
 	"{project}":         {"The name of the project.", "default"},
 	"templates/{name}":  {"The name of the app in the catalog.", "files"},
@@ -98,6 +100,17 @@ var groups = []group{
 		{at: "POST /runs/{id}/lock", id: "lockRun", title: "Lock a run", about: "Nobody can stop it by mistake until it is unlocked, and an app is not stopped because nobody uses it.", out: locked, fails: []failure{noRun, {409, "It has ended, or is stopping"}}},
 		{at: "POST /runs/{id}/unlock", id: "unlockRun", title: "Unlock a run", out: running, fails: []failure{noRun, {409, "It has ended, or is stopping"}}},
 		{at: "POST /runs/{id}/extend", id: "extendRun", title: "Keep an app going", about: "Counts as using the app, so that it gets its full idle time again.", out: appRun, fails: []failure{noRun, {409, "It is not an app that is running"}}},
+	}},
+	{"Files for a job", "Files that you send with a job, such as a script and its data. Send them first, and then submit the job with the ID that you get as its `upload`. It finds them in `/job`, where its command also starts. Each upload is for one job. The files stay as long as its outputs.", []route{
+		{at: "POST /uploads", id: "sendFiles", title: "Send files", tar: "the files",
+			about: "Only plain files and directories are taken. Others, such as links, are left out, and `note` says so. Files that no job was submitted with are deleted after a day. `max_upload` of the server says how large they may be together.",
+			out:   upload, ok: 201, fails: []failure{{400, "This is not a complete tar archive, or there are no files in it"}, {413, "The files are too large"}, {429, "You have 20 uploads already that no job was submitted with"}, {507, "The server's disk is nearly full"}}},
+		{at: "DELETE /uploads/{id}", id: "deleteUpload", title: "Delete files that no job has", fails: []failure{{404, "You have no such upload, or a job has it"}}},
+		{at: "GET /runs/{id}/sent", id: "listSent", title: "List the files that were sent with a run", out: sentList, fails: sentFails},
+		{at: "GET /runs/{id}/sent.tar", id: "downloadAllSent", title: "Download all files that were sent with a run", about: "As one tar archive. A `Range` header works here too.",
+			raw: "application/octet-stream", fails: sentFails},
+		{at: "GET /runs/{id}/sent/{path}", id: "downloadSent", title: "Download one file that was sent with a run", about: "A `Range` header works here too.", raw: "application/octet-stream",
+			fails: append([]failure{{404, "There is no such run, it is not yours, or no such file was sent with it"}}, sentFails[1:]...)},
 	}},
 	{"Output files", "What a run left in its directory for outputs. They are there once `outputs.state` of the run is `ready`.", []route{
 		{at: "GET /runs/{id}/outputs", id: "listOutputs", title: "List the files of a run", out: outputList, fails: outputFails},
@@ -157,12 +170,17 @@ var groups = []group{
 	{"The server", "", []route{
 		{at: "GET /server", id: "getServer", title: "Show the server", about: "Its version, and what is needed to set up the command line.", out: serverInfo},
 		{at: "GET /openapi.json", id: "getDocument", title: "Get the OpenAPI document", who: anyone, about: "It describes the API of exactly this server.", raw: "application/json"},
-		{at: "GET /storage", id: "getStorage", title: "Show what is kept", who: admin, about: "How much room logs and outputs take on the server, and how long they are kept.", out: storage},
+		{at: "GET /storage", id: "getStorage", title: "Show what is kept", who: admin, about: "How much room logs, outputs and sent files take on the server, and how long they are kept.", out: storage},
 		{at: "PUT /storage/keep", id: "setKeep", title: "Change how long things are kept", who: admin, query: []param{force("Do it even if something is deleted right away.")}, in: storage.Keep, fails: []failure{{409, "This would delete something right away. The answer says what"}}},
 		{at: "POST /metrics/token", id: "addMetricsToken", title: "Make a token for monitoring", who: admin, about: "It can only read the numbers at `/metrics`, which is not below `/api/v1`. It replaces the last one.", out: metricsToken, ok: 201},
 		{at: "GET /audit", id: "listAudit", title: "Read the audit log", who: admin, about: "Who did what, the newest first, at most 100 entries at a time.", query: []param{{"before", "Only entries with a lower number. With that of the last one in a list, it gets the next 100.", auditEntry.Seq, nil}}, out: []api.AuditEntry{auditEntry},
 			fails: []failure{{400, "This is not a number"}}},
 	}},
+}
+
+var sentFails = []failure{
+	{404, "There is no such run, it is not yours, or no files were sent with it"},
+	{410, "The files were deleted because of their age"},
 }
 
 var outputFails = []failure{

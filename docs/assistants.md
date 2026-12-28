@@ -36,6 +36,8 @@ The assistant starts `cfab mcp` by itself and uses your saved login. Never paste
 |---|---|
 | See the pool | What is free, which GPUs there are, and the limits of your projects |
 | Start a job | With an image, a command, CPUs, memory, GPUs, a time limit and a workspace |
+| Write files for a job | Such as a script, up to 1 MiB for each job |
+| Send your files with a job | From one folder on your computer, only if you [allow it](#set-limits) |
 | Look at your runs | Their state, why they wait or failed, and how busy their GPUs are |
 | Read their output | The last part, or what is new |
 | Read their files | Text and pictures that are not too large |
@@ -48,8 +50,7 @@ The assistant starts `cfab mcp` by itself and uses your saved login. Never paste
 - **The portal marks its runs,** and so does `cfab show`. The [audit log](monitoring.md#what-to-look-at) names the assistant
   too.
 - **Notebooks are left to you.** It cannot start or open apps.
-- **It cannot send files to a job yet.** A script has to be short enough for the command, or be in a
-  [workspace](files.md) already.
+- **Files for a job** are in `/job`, where its command starts. Its page in the portal lists them, so you can see what ran.
 
 ## Set limits
 
@@ -60,15 +61,16 @@ Put options after `cfab mcp`:
 | `--read-only` | It can look, but not start or stop anything |
 | `--project imaging` | It stays in this project |
 | `--max-gpus 1` | All runs that your assistants started have or wait for at most this many GPUs together. `0` means none |
+| `--send-from .` | It can send files from this folder with a job, but none that often hold passwords, such as `.env` |
 | `--save-to results` | It can save files of runs below this folder. It never replaces a file |
 
 For example, in Claude Code:
 
 ```bash
-claude mcp add compufab -- cfab mcp --max-gpus 1 --save-to results
+claude mcp add compufab -- cfab mcp --max-gpus 1 --send-from . --save-to results
 ```
 
-A folder like `results` is one in the folder where you start Claude Code. For other assistants, give the whole path.
+`.` is the folder where you start Claude Code, and `results` is one in it. For other assistants, give the whole path.
 
 Most assistants also ask you before they use a tool. `cfab mcp` tells them which ones only look. So you can always allow those,
 and still be asked before a job starts.
@@ -91,4 +93,5 @@ and still be asked before a job starts.
 | `log in first` | Do step 2 on this computer, as the same user |
 | It cannot reach the server | Check that `cfab nodes` works in a terminal there |
 | Its runs have no mark | The server is older than version 0.7.0 |
+| `the server is too old to take files` | The server needs version 0.8.0 |
 | `there is none named "default" for you` | Tell it which project to use, or set `--project` |
