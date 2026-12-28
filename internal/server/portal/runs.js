@@ -5,7 +5,7 @@ import { appState, openButton, stopButton, stopsSoon, variables, workspaceField 
 export function runsTable(runs, { admin, empty }) {
   const heads = ['Run', 'State', admin && 'Person', 'Project', 'Reserved', 'Took', 'Submitted'].filter(Boolean);
   return table(heads, runs.map((r) => [
-    h('div', {}, h('a', { href: `#/runs/${r.id}`, 'data-key': r.id }, title(r)), h('small', { class: 'mono' }, r.id)),
+    h('div', {}, h('a', { href: `#/runs/${r.id}`, 'data-key': r.id }, title(r)), h('small', {}, h('span', { class: 'mono' }, r.id), r.assistant && ' · AI assistant')),
     h('div', { class: 'why' }, state(r.state), h('small', {}, r.reason ? sentence(r.reason) : r.node && !final(r.state) ? `On ${r.node}` : '')),
     admin && r.user, r.project, h('span', { class: 'line' }, needs(r.spec)),
     took(r) || '–', ago(r.created_at),
@@ -76,7 +76,7 @@ function facts(r) {
     Image: h('code', {}, s.image),
     Command: s.command?.length ? h('code', { class: 'command' }, s.command.length === 3 && s.command[0] === 'sh' && s.command[1] === '-c' ? s.command[2] : s.command.map(word).join(' ')) : 'The image’s own',
     Variables: env.length > 0 && h('code', {}, env.join(', ')),
-    Person: r.user,
+    Person: r.assistant ? `${r.user}, through an AI assistant (${r.assistant})` : r.user,
     Project: r.project,
     App: s.app && `${s.app.template}, version ${s.app.version}`,
     Workspace: s.workspace && `${s.workspace}, at ${s.workspace_path}`,

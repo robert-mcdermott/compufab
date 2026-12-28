@@ -101,13 +101,13 @@ workflows without help.
 
 Not in order. Pilot users should decide what comes first.
 
-- **Shared workstations:** lend capacity [only at some hours](machines.md#lend-it-only-at-some-hours) (built), or only when the
-  owner is away
+- **Shared workstations:** lend capacity [only at some hours](machines.md#lend-it-only-at-some-hours) (built)
 - **GPU sharing:** hardware partitions first
 - **Templates from Git,** so teams can review and share them
 - **Shared sessions** with named users
 - **Hibernate:** stop an app but keep its place and settings
-- **Agent access:** a small set of tools for AI assistants (MCP)
+- **AI assistants:** a small set of [tools for them](assistants.md) (built)
+- **Sending files to a job,** so that a script need not be in a workspace first
 - **More platforms:** Apple GPUs, which containers cannot use; Windows workers; AMD and Intel GPUs
 - **High availability** for the server
 - **Desktops** in the browser

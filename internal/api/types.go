@@ -195,6 +195,10 @@ func (s *RunSpec) Normalize() error {
 	return nil
 }
 
+// AssistantHeader is how a program that starts a run for an AI assistant says
+// which one that is.
+const AssistantHeader = "CompuFab-Assistant"
+
 // Run is a run as the API shows it.
 type Run struct {
 	ID         string     `json:"id"`
@@ -213,6 +217,7 @@ type Run struct {
 	Outputs    *Outputs   `json:"outputs,omitempty"`
 	App        *AppStatus `json:"app,omitempty"`       // While an app is running.
 	LockedBy   string     `json:"locked_by,omitempty"` // Who asked that it not be stopped.
+	Assistant  string     `json:"assistant,omitempty"` // The AI assistant that started it for its user, by its own account.
 	ExitCode   *int       `json:"exit_code,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
 	AssignedAt *time.Time `json:"assigned_at,omitempty"`

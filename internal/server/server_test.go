@@ -731,3 +731,22 @@ func TestManyRunsAtOnce(t *testing.T) {
 		}
 	}
 }
+
+// A run says which assistant started it, by its own account.
+func TestStartedByAnAssistant(t *testing.T) {
+	w := newWorld(t).up()
+	var r api.Run
+	w.must("POST", "/projects/default/runs", api.RunSpec{Image: "img", Command: []string{"say:x"}}, 201, &r, api.AssistantHeader, " claude-code ")
+	if r.Assistant != "claude-code" || w.until(r.ID, api.Succeeded).Assistant != "claude-code" {
+		t.Fatalf("%+v", r)
+	}
+	if r = w.submit(script("say:x")); r.Assistant != "" {
+		t.Fatalf("%+v", r)
+	}
+	for _, bad := range []string{strings.Repeat("x", 101), "a\tb", "a\xffb"} {
+		w.must("POST", "/projects/default/runs", api.RunSpec{Image: "img"}, 400, nil, api.AssistantHeader, bad)
+	}
+	if status, b := w.call("GET", "/audit", nil); status != 200 || strings.Count(string(b), "img in project default, through the assistant claude-code") != 1 {
+		t.Fatal(status, string(b))
+	}
+}

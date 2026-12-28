@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"compufab/internal/api"
 	"compufab/internal/install"
@@ -338,7 +340,11 @@ func (s *Server) enqueue(w http.ResponseWriter, r *http.Request, u user, spec ap
 	if len(key) > 200 {
 		return &api.Error{Status: 400, Message: "the Idempotency-Key is too long"}
 	}
-	id, created, err := s.store.submit(u.actor(), u.id, project, key, x.workspaceID, spec)
+	assistant := strings.TrimSpace(r.Header.Get(api.AssistantHeader))
+	if len(assistant) > 100 || strings.ContainsFunc(assistant, func(c rune) bool { return c == utf8.RuneError || !unicode.IsPrint(c) }) {
+		return &api.Error{Status: 400, Message: "the " + api.AssistantHeader + " must be at most 100 printable characters"}
+	}
+	id, created, err := s.store.submit(u.actor(), u.id, project, key, x.workspaceID, assistant, spec)
 	if errors.Is(err, errQueueFull) {
 		return &api.Error{Status: 429, Message: err.Error()}
 	} else if err != nil {
@@ -447,7 +453,7 @@ func (s *Server) stopStranger(ctx context.Context, u user, id string) (x run, fo
 }
 
 // restarted separates the output of one attempt from the next.
-const restarted = "\n[CompuFab: the node was lost. The run started again from here]\n"
+const restarted = "\n[CompuFab: its machine was lost or taken back. The run started again from here]\n"
 
 // logs sends the log as plain text. With ?follow=1 it continues until the run
 // has ended and its log is complete. The logs of earlier attempts come first

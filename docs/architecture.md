@@ -127,7 +127,6 @@ shows the IDs. The owner's own programs can still use a GPU that is offered, and
 
 An owner can also set **hours** in the offer file. The agent alone works out what they mean, by the clock of its machine, so
 they hold even when the server cannot be reached. Outside them it reports itself as paused, and says when it is back.
-Lending a machine only while its owner is away may come later.
 
 ## Life of a run
 
@@ -406,6 +405,24 @@ Unknown or misplaced fields are errors, never ignored. Submitting twice with the
 `/metrics`, outside the API, has numbers in the text format of Prometheus. The server counts them in memory, from its
 start. Each agent says why a run failed with one word from a fixed list, so that failures can be counted. `/open/{id}`
 sends a signed-in browser to its app. `/sign-in/callback` is where a sign-in provider sends it back.
+
+## AI assistants
+
+`cfab mcp` lets an [assistant](assistants.md) use the pool. The assistant starts it on its user's computer and talks with it
+over its standard input and output, by the Model Context Protocol. It is one more client of the API, with the user's own token,
+so the server needs no new port and gives no new rights.
+
+- **Few tools.** They cover jobs, their output and their files. An assistant gets nothing for people, machines or settings.
+- **Its limits are in this client,** not on the server. They keep an assistant from mistakes. Real limits are those of the
+  project.
+- **IDs and paths from an assistant are checked** before they become part of an address, so that they cannot lead to a request
+  that no tool offers.
+- **A run says which assistant started it,** from the header `CompuFab-Assistant`. The assistant may stop only such runs.
+- **Two versions of the protocol.** Since 2026-07-28 each request stands alone. Before, there was a handshake. `internal/mcp`
+  speaks both, with the standard library only.
+
+An assistant that runs elsewhere, such as in a web browser, would need the server on the internet and a sign-in of its own. That
+is not planned.
 
 ## Dependencies
 

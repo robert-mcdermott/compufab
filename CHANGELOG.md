@@ -2,6 +2,15 @@
 
 What each release brings. To get the latest one, run `sudo cfab update`, after a [backup](docs/backup.md#back-up).
 
+## 0.7.0
+
+- **AI assistants can use the pool.** `cfab mcp` gives Claude Code, and others that support MCP, tools to see what is free,
+  start jobs, follow them and read their results. You can keep one to looking, to a project, or to a number of GPUs.
+  [The guide](docs/assistants.md) shows how.
+- **Runs that an assistant started are marked** in the portal, in `cfab show` and in the audit log.
+- **A job that started again says why correctly.** Its output said that the node was lost, also when the owner of the machine
+  had only taken that back.
+
 ## 0.6.0
 
 - **Lend a workstation only at some hours,** for example every night and all weekend. Its owner sets them on the machine with

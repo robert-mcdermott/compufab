@@ -43,7 +43,7 @@ steps, and how to do without administrator rights or internet access. Later, `cf
 
 - **To begin:** [what CompuFab is](docs/overview.md), and a [quick start](docs/quick-start.md) on one machine
 - **For people who use a pool:** [notebooks and other apps](docs/notebooks.md), [jobs](docs/jobs.md), [files](docs/files.md),
-  [the command line](docs/command-line.md) and [the API](docs/api.md)
+  [the command line](docs/command-line.md), [the API](docs/api.md) and [AI assistants](docs/assistants.md)
 - **For whoever takes care of one:** [setting it up](docs/setup.md), [machines and GPUs](docs/machines.md),
   [people and projects](docs/people.md), [apps in the catalog](docs/catalog.md), [storage](docs/storage.md),
   [monitoring](docs/monitoring.md), and [signing in with Microsoft Entra ID or another provider](docs/sign-in.md), if you have

@@ -52,6 +52,7 @@ Apps, such as JupyterLab
 Access
   cfab login SERVER --token TOKEN [--fingerprint HEX]
   cfab portal                             make a link that opens the web portal
+  cfab mcp [options]                      let an AI assistant use the pool, as you
 
 This machine, for its owner
   cfab agent join SERVER --token TOKEN    add it to a pool
@@ -198,6 +199,8 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.nodesDrain(ctx, sub, args)
 	case "outputs":
 		return a.outputs(ctx, args)
+	case "mcp":
+		return a.mcp(ctx, args)
 	case "portal":
 		return a.portal(ctx, args)
 	case "agent offer":
@@ -617,6 +620,9 @@ func (a *app) run(ctx context.Context, args []string) error {
 // this never starts a second run.
 func (c *client) submit(ctx context.Context, project, kind string, spec any) (r api.Run, err error) {
 	header := http.Header{"Idempotency-Key": {rand.Text()}}
+	if c.assistant != "" {
+		header.Set(api.AssistantHeader, c.assistant)
+	}
 	for try := 0; try < 3; try++ {
 		var resp *http.Response
 		if resp, err = c.open(ctx, "POST", "/projects/"+url.PathEscape(project)+"/"+kind, header, spec); err == nil {
@@ -774,6 +780,7 @@ func (a *app) show(ctx context.Context, args []string) error {
 	}
 	line("Project", r.Project)
 	line("User", r.User)
+	line("Assistant", r.Assistant)
 	line("Node", r.Node)
 	if t := r.Spec.App; t != nil {
 		line("App", fmt.Sprintf("%s, version %d", t.Template, t.Version))
@@ -947,16 +954,7 @@ func (a *app) nodes(ctx context.Context, args []string) error {
 			fmt.Fprintf(a.out, "%s cannot offer its GPUs: %s.\n", plain(n.Name), plain(n.Info.NoGPUs))
 		}
 		for i, g := range n.Info.GPUs {
-			state := "free"
-			switch {
-			case g.InUse:
-				state = "in use"
-			case g.Kept:
-				state = "kept by its owner"
-			case g.Problem != "":
-				state = "cannot be used: " + g.Problem
-			}
-			fmt.Fprintf(a.out, "GPU %d of %s: %s, %s.\n", i+1, plain(n.Name), plain(g), plain(state))
+			fmt.Fprintf(a.out, "GPU %d of %s: %s, %s.\n", i+1, plain(n.Name), plain(g), plain(gpuState(g)))
 		}
 	}
 	var p api.Pool
@@ -969,6 +967,18 @@ func (a *app) nodes(ctx context.Context, args []string) error {
 	}
 	fmt.Fprintf(a.out, "\nWaiting: %s.\n", count(p.Queued, "run"))
 	return nil
+}
+
+func gpuState(g api.GPU) string {
+	switch {
+	case g.InUse:
+		return "in use"
+	case g.Kept:
+		return "kept by its owner"
+	case g.Problem != "":
+		return "cannot be used: " + g.Problem
+	}
+	return "free"
 }
 
 func (a *app) nodesToken(ctx context.Context, args []string) error {

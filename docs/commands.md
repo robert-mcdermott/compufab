@@ -118,6 +118,17 @@ Log in, with a token from the portal or from an administrator.
 
 Make a link that opens the web portal.
 
+### `cfab mcp [options]`
+
+Let an AI assistant use the pool, as you.
+
+| Option | |
+|---|---|
+| `--max-gpus NUMBER` | Number of GPUs that runs of assistants may have or wait for at once (default: only the project's limit) |
+| `--project PROJECT` | Keep the assistant to this project |
+| `--read-only` | Let the assistant look at runs, but not start or stop any |
+| `--save-to DIRECTORY` | Let the assistant save files of runs, in a directory of their own below this one |
+
 ## This machine, for its owner
 
 ### `cfab agent join SERVER --token TOKEN`
