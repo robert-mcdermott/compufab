@@ -75,13 +75,15 @@ export function appsPage({ signal, user }) {
 }
 
 // workspaceField lets people choose where a run finds their files.
-export function workspaceField(ws, { first, hint }) {
+export function workspaceField(ws, { first, hint, without }) {
   const names = ws.map((w) => w.name);
   if (first === 'main' && !names.includes('main')) names.unshift('main');
   const blocked = Object.fromEntries(ws.filter((w) => w.note).map((w) => [w.name, true]));
   const none = h('option', { value: first ? 'none' : '' }, 'None');
   const others = names.map((n) => h('option', { value: n, selected: n === first, disabled: blocked[n] }, blocked[n] ? `${n} (needs your user ID)` : n));
-  return field('Workspace', h('select', { name: 'workspace' }, first ? [others, none] : [none, others]), hint);
+  const choice = h('select', { name: 'workspace' }, first ? [others, none] : [none, others]), box = field('Workspace', choice, hint);
+  if (without) choice.addEventListener('change', () => (box.querySelector('.hint').textContent = choice.value === 'none' ? without : hint));
+  return box;
 }
 
 export async function launchPage({ signal, args: [name] }) {
@@ -95,7 +97,7 @@ export async function launchPage({ signal, args: [name] }) {
     h('div', {}, h('h1', {}, `Launch ${t.title}`), h('p', { class: 'lead' }, t.description)),
     form({
       fields: [
-        t.workspace && workspaceField(ws, { first: 'main', hint: `Files in ${t.workspace} are kept there when the app ends.` }),
+        t.workspace && workspaceField(ws, { first: 'main', hint: `Files in ${t.workspace} are kept there when the app ends.`, without: 'Nothing is kept. All files are lost when the app ends.' }),
         h('div', { class: 'pair' }, field('CPUs', input('cpus', { value: t.cpus, inputmode: 'decimal' })), field('Memory', input('memory', { value: t.memory })), gpu.number),
         projects.length > 1 && field('Project', h('select', { name: 'project' }, projects.map((p) => h('option', { selected: p.name === 'default' }, p.name)))),
         h('details', {}, h('summary', {}, 'More options'),

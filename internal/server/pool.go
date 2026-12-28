@@ -166,7 +166,7 @@ func (s *Server) tryPlace() error {
 	b := schedule(now, slots, active, waiting, quotas)
 	for _, p := range b.starts {
 		if err := s.store.assign(p.run, p.node, p.gpus); errors.Is(err, errNotFound) {
-			continue // It was cancelled a moment ago.
+			continue // It was cancelled a moment ago, or the node was removed.
 		} else if err != nil {
 			return err
 		}

@@ -21,6 +21,7 @@ import (
 
 	"compufab/internal/agent"
 	"compufab/internal/api"
+	"compufab/internal/container"
 )
 
 func TestMain(m *testing.M) {
@@ -167,6 +168,26 @@ func (w *world) appReady(id string) api.Run {
 	var r api.Run
 	w.eventually("the app to be ready", func() bool { r = w.get(id); return r.App != nil && r.App.Ready })
 	return r
+}
+
+// An app gets the directory that it keeps files in, whether or not it lasts.
+func TestAppWithoutWorkspace(t *testing.T) {
+	w := newWorld(t, withPorts(1)).up()
+	w.must("PUT", "/templates/web", webApp(api.Template{Workspace: "/files"}), 200, nil)
+	for workspace, volumes := range map[string]int{"": 1, "none": 0} {
+		r := w.appReady(w.launch(api.Launch{Template: "web", Workspace: workspace}).ID)
+		cfg, made := w.rt.config(r.ID)
+		if n := len(slices.DeleteFunc(slices.Clone(made), func(f container.File) bool { return f.Path != "/files" || f.Mode != 0o777 })); n != 1 || len(cfg.Mounts) != volumes {
+			t.Errorf("%q: %+v %+v", workspace, made, cfg.Mounts)
+		}
+		w.must("POST", "/runs/"+r.ID+"/stop", nil, 202, nil)
+		w.until(r.ID, api.Cancelled)
+	}
+	w.must("PUT", "/templates/web", webApp(api.Template{}), 200, nil) // This one keeps no files at all.
+	r := w.appReady(w.launch(api.Launch{Template: "web"}).ID)
+	if _, made := w.rt.config(r.ID); slices.ContainsFunc(made, func(f container.File) bool { return f.Path == "/files" || f.Path == "" }) {
+		t.Errorf("%+v", made)
+	}
 }
 
 // TestApp follows the way this is meant to be used, and then what must not

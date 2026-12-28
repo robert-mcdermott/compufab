@@ -189,8 +189,11 @@ func (m *Manager) files(rec record) ([]container.File, error) {
 	if rec.Spec.Outputs != "" { // Empty only in records from before outputs existed.
 		out = append(out, container.File{Path: rec.Spec.Outputs, Mode: 0o1777})
 	}
-	if rec.Spec.Volume != "" {
-		out = append(out, container.File{Path: rec.Spec.WorkspacePath, Mode: 0o777}) // Images differ in the user they run as.
+	switch app := rec.Spec.App; { // Images differ in the user they run as, so anybody may write there.
+	case rec.Spec.Volume != "":
+		out = append(out, container.File{Path: rec.Spec.WorkspacePath, Mode: 0o777})
+	case rec.Spec.Share == "" && app != nil && app.Directory != "":
+		out = append(out, container.File{Path: app.Directory, Mode: 0o777})
 	}
 	if id := rec.Spec.Identity; id != nil {
 		out = append(out, container.File{Path: api.HomePath, Mode: 0o700, UID: id.UID, GID: id.GID})

@@ -23,6 +23,9 @@ type App struct {
 	// Background are paths that the app's page writes to by itself, even with
 	// nobody there. What is sent to them, or below them, does not count as use.
 	Background []string `json:"background,omitempty"`
+	// Directory is where it keeps files. Without a workspace there, the agent
+	// makes an empty one, since the app may not start if there is none.
+	Directory string `json:"directory,omitempty"`
 }
 
 // AppStatus is the present state of an app that is running.
@@ -63,7 +66,7 @@ type Template struct {
 func (t *Template) Spec() RunSpec {
 	return RunSpec{Name: t.Title, Image: t.Image, Command: t.Command, Env: t.Env, CPUs: t.CPUs, Memory: t.Memory, Disk: t.Disk,
 		GPUs: t.GPUs, GPUModel: t.GPUModel, GPUMemory: t.GPUMemory,
-		App: &App{Template: t.Name, Version: t.Version, Port: t.Port, Ready: t.Ready, Open: t.Open, IdleAfter: t.IdleAfter, Background: t.Background}}
+		App: &App{Template: t.Name, Version: t.Version, Port: t.Port, Ready: t.Ready, Open: t.Open, IdleAfter: t.IdleAfter, Background: t.Background, Directory: t.Workspace}}
 }
 
 // Normalize fills in defaults and checks the template.
@@ -87,6 +90,9 @@ func (t *Template) Normalize() error {
 }
 
 func (a *App) normalize() error {
+	if a.Directory != "" && !ownDirectory(a.Directory) {
+		return &FieldError{"directory", "must be an absolute path to a directory of its own, such as /workspace"}
+	}
 	a.Ready, a.Open = cmp.Or(a.Ready, "/"), cmp.Or(a.Open, "/")
 	for _, f := range [][2]string{{"ready", a.Ready}, {"open", a.Open}} {
 		if u, err := url.ParseRequestURI(f[1]); err != nil || u.Host != "" || !strings.HasPrefix(f[1], "/") || strings.HasPrefix(f[1], "//") {

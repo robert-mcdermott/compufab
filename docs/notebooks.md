@@ -64,6 +64,9 @@ The machine lab-1 has the workspace main, but has no GPU. With another workspace
 then choose **Add a workspace** on the Apps page, name it `gpu` for example, and choose it under **Workspace** when you launch.
 To take files along, download them in JupyterLab from the one and upload them in the other.
 
+**To try something without keeping it,** choose **None** under **Workspace**. The file list is then empty at first, and
+everything in it is lost when the app ends.
+
 ## Your apps and workspaces
 
 The **Apps** page has everything in one place: what runs, what you can launch, and where your files are. [Files](files.md)

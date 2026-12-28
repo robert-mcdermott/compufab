@@ -1136,6 +1136,7 @@ How an app is served. It comes from the template.
 | `open` | `string` | The path to show first. |
 | `idle_after` | `span`, optional | It is stopped after this long without use. Without it, never. |
 | `background` | list of `string`, optional | Paths that the app's page uses by itself, even with nobody there. They do not count as use. |
+| `directory` | `string`, optional | Where it keeps files. Without a workspace, this is an empty directory, and what is in it is lost at the end. |
 
 ```json
 {
@@ -1145,7 +1146,8 @@ How an app is served. It comes from the template.
   "ready": "/api",
   "open": "/lab",
   "idle_after": "2h",
-  "background": ["/lab/api/workspaces"]
+  "background": ["/lab/api/workspaces"],
+  "directory": "/workspace"
 }
 ```
 
