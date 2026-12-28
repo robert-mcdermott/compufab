@@ -267,11 +267,13 @@ func TestUploadBreaksOff(t *testing.T) {
 	cancel()
 	in.Close()
 	<-done
-	w.eventually("it to go", func() bool { return len(w.uploads()) == 0 })
-	var n int
-	if err := w.srv.store.db.QueryRow(`SELECT count(*) FROM uploads`).Scan(&n); err != nil || n != 0 {
-		t.Fatal(n, err)
-	}
+	w.eventually("it to go", func() bool {
+		var n int // The file goes first, and then what the database knows of it.
+		if err := w.srv.store.db.QueryRow(`SELECT count(*) FROM uploads`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n == 0 && len(w.uploads()) == 0
+	})
 }
 
 // Files get there completely, whatever breaks on the way.
