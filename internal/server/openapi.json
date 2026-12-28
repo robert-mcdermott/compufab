@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CompuFab",
-    "version": "0.5.1",
+    "version": "0.6.0",
     "description": "Everything that the portal and the command line do goes through this API, so other programs can do it too.\n\nSend a token in the header \"Authorization: Bearer TOKEN\". People make one in the portal, under their name.\n\n- Sizes are text such as \"512MiB\" or \"1.5GiB\", in powers of 1024. The format is called \"size\" here.\n- Lengths of time are text such as \"90m\" or \"1h30m\". The format is called \"span\" here.\n- Moments are in UTC, such as \"2026-03-02T09:15:02Z\".\n- A request with a field that is not listed here is refused. Answers can get new fields at any time, so ignore those that you do not know.\n- Every failure has a status of 400 or above, and says in \"error\" what is wrong.\n\nThe guide is at https://robert-mcdermott.github.io/compufab/api.html",
     "license": {
       "name": "Apache 2.0",
@@ -3712,6 +3712,11 @@
             "type": "string",
             "description": "Why it is in this state, in words, if there is more to say."
           },
+          "stops_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it will be stopped because the owner of its machine takes that back. Set some time before."
+          },
           "waiting": {
             "allOf": [
               {
@@ -4762,7 +4767,51 @@
           },
           "paused": {
             "type": "boolean",
-            "description": "Whether the owner wants it back for now."
+            "description": "Whether it takes no new work, because its owner has paused it or does not lend it at this hour."
+          },
+          "lending": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Lending"
+              }
+            ],
+            "description": "When its owner lends it, if there are hours for that."
+          }
+        }
+      },
+      "Lending": {
+        "type": "object",
+        "description": "When the owner of a machine lends it to the pool. The times have the machine's own time zone. If its owner has paused it, all of them are missing.",
+        "required": [
+          "hours",
+          "at_end"
+        ],
+        "properties": {
+          "hours": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The hours of the week in which it takes new work, by its own clock."
+          },
+          "at_end": {
+            "type": "string",
+            "description": "What running work does when they end. It may finish, or it is stopped. {finish|stop}"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Until when it takes new work, if it does. Missing if that has no end."
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it takes new work again, if it does not now."
+          },
+          "stops_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the work that still runs is stopped. Set some time before."
           }
         }
       },
@@ -5653,7 +5702,7 @@
       },
       "NodeState": {
         "type": "string",
-        "description": "Whether a machine takes new work, and if not, why.\n\n- ready: It takes new work.\n- draining: An administrator is emptying it.\n- paused: Its owner wants it back.\n- problem: Something there has to be repaired.\n- offline: It is not connected.",
+        "description": "Whether a machine takes new work, and if not, why.\n\n- ready: It takes new work.\n- draining: An administrator is emptying it.\n- paused: Its owner wants it back, or does not lend it at this hour.\n- problem: Something there has to be repaired.\n- offline: It is not connected.",
         "enum": [
           "ready",
           "draining",

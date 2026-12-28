@@ -113,6 +113,12 @@ export function clock(at) {
   const d = new Date(at), time = d.toLocaleTimeString([], { timeStyle: 'short' }), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
   return h('time', { datetime: d.toISOString(), title: d.toLocaleString() }, days === 0 ? time : days === 1 ? `Yesterday ${time}` : days === -1 ? `tomorrow ${time}` : d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }));
 }
+// on is a time of the next days, within a sentence.
+export function on(at) {
+  const d = new Date(at), time = d.toLocaleTimeString([], { timeStyle: 'short' }), days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+  const text = days === 0 ? `today at ${time}` : days === 1 ? `tomorrow at ${time}` : days > 1 && days < 7 ? `on ${d.toLocaleDateString([], { weekday: 'long' })} at ${time}` : `on ${d.toLocaleDateString([], { dateStyle: 'medium' })} at ${time}`;
+  return h('time', { datetime: d.toISOString(), title: d.toLocaleString() }, text);
+}
 export const day = (at) => h('time', { datetime: at, title: new Date(at).toLocaleString() }, new Date(at).toLocaleDateString([], { dateStyle: 'medium' }));
 export const moment = (at) => h('time', { datetime: at }, new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }));
 

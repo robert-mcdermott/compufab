@@ -203,6 +203,7 @@ type Run struct {
 	Spec       RunSpec    `json:"spec"`
 	State      State      `json:"state"`
 	Reason     string     `json:"reason,omitempty"`
+	StopsAt    *time.Time `json:"stops_at,omitempty"` // Set shortly before its machine's owner takes that back.
 	Waiting    *Waiting   `json:"waiting,omitempty"`
 	Node       string     `json:"node,omitempty"`
 	Attempt    int        `json:"attempt,omitempty"`
@@ -279,7 +280,8 @@ type RunStatus struct {
 	ID         string     `json:"id"`
 	State      State      `json:"state"`
 	Reason     string     `json:"reason,omitempty"`
-	Lost       bool       `json:"lost,omitempty"` // It failed because of the node, not by itself.
+	Lost       bool       `json:"lost,omitempty"`       // It failed because of the node, not by itself.
+	TakenBack  bool       `json:"taken_back,omitempty"` // Lost because the machine's owner wanted it back.
 	Cause      Cause      `json:"cause,omitempty"`
 	ExitCode   *int       `json:"exit_code,omitempty"`
 	StartedAt  *time.Time `json:"started_at,omitempty"`

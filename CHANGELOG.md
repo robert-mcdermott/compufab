@@ -2,6 +2,16 @@
 
 What each release brings. To get the latest one, run `sudo cfab update`, after a [backup](docs/backup.md#back-up).
 
+## 0.6.0
+
+- **Lend a workstation only at some hours,** for example every night and all weekend. Its owner sets them on the machine with
+  `cfab agent offer --hours`, and chooses whether running work may finish at their end or is stopped after a warning.
+  [The guide](docs/machines.md#lend-it-only-at-some-hours) explains it. An agent that still runs an older version takes no work
+  once hours are set, so restart it after the update.
+- **Waiting runs say when to expect a machine back** that has hours, and the dashboard shows it too.
+- **A job that may start again elsewhere** does so however often the owner of its machine takes that back. Before, the third
+  time was the last.
+
 ## 0.5.1
 
 - **JupyterLab without a workspace.** It failed to start if one chose **None** as the workspace. Now it starts with an empty

@@ -11,8 +11,14 @@ export function appState(r) {
 
 export const openButton = (r) => h('a', { class: 'button main', href: `/open/${encodeURIComponent(r.id)}`, target: '_blank', rel: 'noopener', 'data-key': r.id + 'o', 'aria-label': `Open ${title(r)}` }, 'Open');
 
-// stopsSoon warns before an app that nobody uses is stopped.
+// stopsSoon warns before an app that nobody uses is stopped, and before the
+// owner of a machine takes it back.
 export function stopsSoon(r, refresh) {
+  if (r.stops_at) {
+    return h('div', { class: 'notice', role: 'status' },
+      h('p', {}, h('a', { href: `#/runs/${r.id}` }, title(r)), ' stops in ', until(r.stops_at), `, because the owner of ${r.node} takes that machine back. `,
+        r.spec.app && 'Save your work. ', r.spec.on_node_loss === 'rerun' && 'It will start again by itself, there or on another machine.'));
+  }
   if (!r.app?.stops_at) return null;
   return h('div', { class: 'notice', role: 'status' },
     h('p', {}, h('a', { href: `#/runs/${r.id}` }, title(r)), ' stops in ', until(r.app.stops_at), ', because nobody is using it.'),

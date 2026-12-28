@@ -207,6 +207,81 @@ func TestOwnerTakesTheMachineBack(t *testing.T) {
 	w.eventually("the old copy to be cleaned up", func() bool { return !w.rt.exists(moves.ID) && !w.rt.exists(fixed.ID) })
 }
 
+// otherHours is hours of every day that do not include this one.
+func otherHours() []string {
+	now := time.Now()
+	return []string{now.Add(-3*time.Hour).Format("15:04") + "-" + now.Add(-2*time.Hour).Format("15:04")}
+}
+
+// Outside its hours a machine takes nothing new. What runs may finish, and what
+// waits is told when the machine is back.
+func TestLendingHours(t *testing.T) {
+	w := newWorld(t).up()
+	w.must("POST", "/workspaces", api.NewWorkspace{Name: "data"}, 201, nil)
+	r := w.submit(withData("wait:x"))
+	w.until(r.ID, api.Running)
+	w.offer(agent.Offer{Hours: otherHours()})
+	w.nodeState("node-1", api.NodePaused)
+	n := w.nodeNamed("node-1")
+	l := n.Info.Offer.Lending
+	if l == nil || l.From == nil || l.Until != nil || l.StopsAt != nil || l.AtEnd != agent.Finish {
+		t.Fatalf("%+v", l)
+	}
+	back := "its owner lends it again on " + l.From.Format("Monday at 15:04")
+	if d := time.Until(*l.From); n.Reason != back || d < 20*time.Hour || d > 22*time.Hour+time.Hour { // An hour more when the clocks change.
+		t.Fatalf("%q in %s, want %q", n.Reason, d, back)
+	}
+	some, pinned, large := w.submit(script("say:x")), w.submit(withData("say:x")), w.submit(script("say:x"))
+	for id, want := range map[string]string{
+		some.ID:   "waiting for a node: none is taking new work right now. node-1 could run it, and " + back,
+		pinned.ID: "waiting for node-1, which has the workspace data: " + back,
+		large.ID:  "waiting for a node: none is taking new work right now. node-1 could run it, and " + back,
+	} {
+		w.eventually(want, func() bool { return w.get(id).Reason == want })
+	}
+	if got := w.get(r.ID); got.State != api.Running || got.StopsAt != nil {
+		t.Fatalf("%+v", got)
+	}
+	w.rt.release("x")
+	w.until(r.ID, api.Succeeded)
+
+	until := time.Now().Add(time.Hour)
+	w.offer(agent.Offer{Hours: otherHours(), LendUntil: &until})
+	w.until(some.ID, api.Succeeded)
+	w.until(pinned.ID, api.Succeeded)
+	if l := w.nodeNamed("node-1").Info.Offer.Lending; l == nil || l.Until == nil || !l.Until.Equal(until) || l.From != nil {
+		t.Fatalf("%+v", l)
+	}
+}
+
+// An owner who wants the machine back on time gets it, and its users hear about
+// that before. What may move does so, however often this happens.
+func TestHoursThatStopWork(t *testing.T) {
+	w := newWorld(t).up()
+	fixed := w.submit(script("wait:never"))
+	moves := w.submit(api.RunSpec{OnNodeLoss: api.Rerun, Command: []string{"wait:never"}})
+	w.until(moves.ID, api.Running)
+	w.until(fixed.ID, api.Running)
+	for i := range maxLosses + 1 {
+		end := time.Now().Add(11500 * time.Millisecond) // The last ten seconds are for stopping.
+		w.offer(agent.Offer{Hours: otherHours(), AtEnd: agent.Stop, Warn: api.Duration(11500 * time.Millisecond), LendUntil: &end})
+		if i == 0 {
+			var r api.Run
+			w.eventually("the warning", func() bool { r = w.get(fixed.ID); return r.StopsAt != nil })
+			if d := r.StopsAt.Sub(end); r.State != api.Running || d < 0 || d > time.Second {
+				t.Fatalf("%+v, %s after the end", r, d)
+			}
+			if got := w.until(fixed.ID, api.Failed); got.Reason != "the hours in which the machine's owner lends it are over" || got.StopsAt != nil {
+				t.Fatalf("%+v", got)
+			}
+		}
+		want := "the owner of its machine took that back, so it will start again: "
+		w.eventually(want, func() bool { r := w.get(moves.ID); return r.State == api.Queued && strings.HasPrefix(r.Reason, want) })
+		w.offer(agent.Offer{})
+		w.eventually("it to start again", func() bool { r := w.get(moves.ID); return r.State == api.Running && r.Attempt == i+2 && r.Reason == "" })
+	}
+}
+
 func TestLostNode(t *testing.T) {
 	w := newWorld(t)
 	w.stopServer()
@@ -654,4 +729,10 @@ func TestUpgrade(t *testing.T) {
 	if rs, err := s.runs(``); err != nil || len(rs) != 3 {
 		t.Fatal(rs, err)
 	}
+}
+
+func withData(steps ...string) api.RunSpec {
+	s := script(steps...)
+	s.Workspace = "data"
+	return s
 }

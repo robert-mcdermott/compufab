@@ -20,13 +20,13 @@ const pages = {
 };
 const parents = { new: 'runs', launch: 'apps', template: 'apps', machines: '' };
 
-// watchApps shows on every page when an app is about to stop.
+// watchApps shows on every page when something of one's own is about to stop.
 function watchApps() {
   if (watching?.name === user?.name) return;
   watching?.stop.abort();
   watching = user && { name: user.name, stop: new AbortController() };
   if (!user) return notices.replaceChildren();
-  const region = live(watching.stop.signal, async (o) => (await api('GET', '/runs?apps=1&mine=1&state=active', null, o)).filter((r) => r.app?.stops_at),
+  const region = live(watching.stop.signal, async (o) => (await api('GET', '/runs?mine=1&state=active', null, o)).filter((r) => r.stops_at || r.app?.stops_at),
     (rs) => rs.map((r) => stopsSoon(r, () => region.refresh())), { every: 15000 });
   notices.replaceChildren(region);
 }

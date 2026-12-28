@@ -13,6 +13,7 @@ Look for the message that you see. The first table is for people who use a pool,
 | "no machine in the pool offers that much" | Ask for less, or ask your administrator what there is |
 | "has the workspace main, but has no GPU" | See [A notebook with a GPU](notebooks.md#a-notebook-with-a-gpu) |
 | "the machine restarted while it was running" | Start it again. For a job that is safe to do twice, choose **If its machine is lost, start it again on another** under **More options**, or `--rerun`. Then this happens by itself |
+| "the hours in which the machine's owner lends it are over" | Start it again. If it is safe to do twice, let it start again by itself, as in the row above. A program that saves its progress in a workspace does not lose the night's work |
 | "its node is not connected" | The machine or its network is off. Nothing is lost yet. The run goes on, or is found again when it is back |
 | "nobody used it for 2h" | The app was stopped to make room. Launch it again; your files are there |
 | It fails and you do not know why | Read what it printed, at the bottom of its page. The last lines usually tell |

@@ -39,6 +39,17 @@ type Offer struct {
 	Images []string `json:"allow_images,omitempty"`
 	Paused bool     `json:"paused,omitempty"`
 	Evict  bool     `json:"evict,omitempty"` // While paused, stop running work too.
+
+	// Hours are when the machine takes work, such as "mon-fri 18:00-08:00".
+	// Without them, it does at all times.
+	Hours []string `json:"hours,omitempty"`
+	AtEnd string   `json:"at_end,omitempty"` // Finish, which is the usual, or Stop.
+	// Warn is how long before the end of the hours users are told that their
+	// work will be stopped. From then on the machine takes no new work.
+	Warn      api.Duration `json:"warn,omitzero"`
+	LendUntil *time.Time   `json:"lend_until,omitempty"` // Until then it takes work outside its hours too.
+
+	changed time.Time // When the file was written.
 }
 
 func OfferPath(dir string) string { return filepath.Join(dir, "offer.json") }
@@ -58,6 +69,9 @@ func LoadOffer(dir string) (Offer, error) {
 		return o, fmt.Errorf("%w (to make a new one: cfab agent offer)", err)
 	} else if err != nil {
 		return o, err
+	}
+	if st, err := os.Stat(OfferPath(dir)); err == nil {
+		o.changed = st.ModTime()
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields() // A misspelled limit must not be ignored.
@@ -92,7 +106,7 @@ func (o Offer) check() error {
 			return fmt.Errorf("the offer allows a bad image pattern, %q", p)
 		}
 	}
-	return nil
+	return o.checkHours()
 }
 
 var gpuID = regexp.MustCompile(`^GPU-[0-9a-f][0-9a-f-]{3,35}$`)
@@ -143,9 +157,10 @@ func (o Offer) widest(path string) string {
 	return root
 }
 
-// on limits the offer to what the machine really has. Disk is what runs
-// and workspaces could use, and shares are those that are there.
+// on limits the offer to what the machine really has at this moment. Disk is
+// what runs and workspaces could use, and shares are those that are there.
 func (o Offer) on(machine api.NodeInfo, disk api.Bytes, shares []string) api.Offer {
+	now := o.At(time.Now())
 	cpus, mem := float64(machine.CPUs), machine.Memory/10*9
 	if o.CPUs > 0 {
 		cpus = min(cpus, o.CPUs)
@@ -157,5 +172,6 @@ func (o Offer) on(machine api.NodeInfo, disk api.Bytes, shares []string) api.Off
 		disk = o.Disk
 	}
 	shares = slices.DeleteFunc(slices.Clone(shares), func(s string) bool { return o.Shares[s] == "" })
-	return api.Offer{Amount: api.Amount{CPUs: cpus, Memory: mem, Disk: disk, GPUs: countUsable(o.offered(machine.GPUs))}, Images: o.Images, Shares: shares, Paused: o.Paused}
+	return api.Offer{Amount: api.Amount{CPUs: cpus, Memory: mem, Disk: disk, GPUs: countUsable(o.offered(machine.GPUs))}, Images: o.Images, Shares: shares,
+		Paused: now.Closed != "", Lending: now.Lending}
 }

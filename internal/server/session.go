@@ -327,12 +327,18 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 			continue
 		}
 		final := st.State.Final()
-		if final && st.Lost && r.State != api.Queued && !r.State.Final() && attempt == r.Attempt && r.mayRerun() {
+		if final && st.Lost && r.State != api.Queued && !r.State.Final() && attempt == r.Attempt && (r.mayRerun() || st.TakenBack && r.mayMove()) {
 			if !r.logsDone { // Keep what it had to say first.
 				x.gather(id, func() error { return x.collectLog(ctx, id, name) })
 				continue
 			}
-			n, err := x.s.store.requeueRun(name, attempt, st.Reason)
+			var n int64
+			var err error
+			if st.TakenBack {
+				n, err = x.s.store.requeueTakenBack(name, attempt)
+			} else {
+				n, err = x.s.store.requeueRun(name, attempt, st.Reason)
+			}
 			if err != nil {
 				return freed, err
 			}

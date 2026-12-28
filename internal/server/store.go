@@ -448,13 +448,17 @@ const maxLosses = 3
 // running twice is safe. They keep their node and attempt, so that the old
 // copy can be taken back if it returns before a new one starts.
 func requeue(tx *sql.Tx, where, why string, args ...any) (n int64, err error) {
-	where += ` AND ` + placed + ` AND stop_requested = 0 AND losses + 1 < ` + fmt.Sprint(maxLosses) +
-		` AND json_extract(spec, '$.on_node_loss') = 'rerun'`
+	return requeueAs(tx, `losses + 1 < `+fmt.Sprint(maxLosses), `reason = '', losses = losses + 1`, where, why, args...)
+}
+
+func requeueAs(tx *sql.Tx, allowed, set, where, why string, args ...any) (n int64, err error) {
+	where += ` AND ` + placed + ` AND stop_requested = 0 AND ` + allowed + `
+		AND json_extract(spec, '$.on_node_loss') = 'rerun'`
 	if _, err := tx.Exec(`INSERT INTO audit(at, user, action, target, detail, address)
 		SELECT ?, '', 'run.requeue', id, ?, '' FROM runs WHERE `+where, append([]any{millis(time.Now()), why}, args...)...); err != nil {
 		return 0, err
 	}
-	res, err := tx.Exec(`UPDATE runs SET state = 'queued', reason = '', losses = losses + 1, exit_code = NULL,
+	res, err := tx.Exec(`UPDATE runs SET state = 'queued', `+set+`, exit_code = NULL,
 		assigned_at = NULL, started_at = NULL, ready_at = NULL, finished_at = NULL WHERE `+where, args...)
 	if err != nil {
 		return 0, err
@@ -474,6 +478,19 @@ func (s *Store) requeueRun(id string, attempt int, why string) (n int64, err err
 	err = s.tx(func(tx *sql.Tx) error { n, err = requeue(tx, `id = ? AND attempt = ?`, why, id, attempt); return err })
 	return n, err
 }
+
+// requeueTakenBack does so when the machine's owner wanted it back. That says
+// nothing about the run, so it can happen any number of times, such as at the
+// end of every night.
+func (s *Store) requeueTakenBack(id string, attempt int) (n int64, err error) {
+	err = s.tx(func(tx *sql.Tx) error {
+		n, err = requeueAs(tx, `1`, `reason = '`+takenBack+`'`, `id = ? AND attempt = ?`, takenBack, id, attempt)
+		return err
+	})
+	return n, err
+}
+
+const takenBack = "the owner of its machine took that back"
 
 // takeBack returns a requeued run to the node that turned out to still have
 // it, unless it has been started elsewhere in the meantime.
@@ -529,9 +546,12 @@ type run struct {
 	identity      *api.Identity
 }
 
+// mayMove reports whether requeueTakenBack would accept this run.
+func (r *run) mayMove() bool { return r.Spec.OnNodeLoss == api.Rerun && !r.stopRequested }
+
 // mayRerun reports whether requeue would accept this run.
 func (r *run) mayRerun() bool {
-	return r.Spec.OnNodeLoss == api.Rerun && !r.stopRequested && r.losses+1 < maxLosses
+	return r.mayMove() && r.losses+1 < maxLosses
 }
 
 const runQuery = `SELECT r.seq, r.id, p.name, u.name, r.spec, r.state, r.reason, r.stop_requested, r.logs_done,

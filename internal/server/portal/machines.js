@@ -1,5 +1,5 @@
 // Machines: a card for each on the dashboard, and a page of its own.
-import { h, api, path, bytes, size, sizeOf, round, cpus, kind, count, sentence, state, stateWord, ago, button, copyable, show, ask, table, live, isHere, onlyHere } from './lib.js';
+import { h, api, path, bytes, size, sizeOf, round, cpus, kind, count, sentence, state, stateWord, ago, on, clock, button, copyable, show, ask, table, live, isHere, onlyHere } from './lib.js';
 
 const sum = (xs, f) => xs.reduce((a, x) => a + f(x), 0);
 const open = (n) => n.state === 'ready';
@@ -99,12 +99,15 @@ export function card(n) {
 export function about(n) {
   if (n.state === 'problem') return sentence(n.reason) + '.';
   if (n.state === 'offline') return n.last_seen_at ? ['Last seen ', ago(n.last_seen_at), '.'] : 'Never connected.';
+  const lent = n.info.offer?.lending;
+  if (n.state === 'paused' && lent?.from) return ['Its owner lends it again ', on(lent.from), '.', n.active_runs > 0 && (lent.stops_at ? [' What is running stops ', on(lent.stops_at), '.'] : lent.at_end === 'finish' && ' What is running may finish.')];
   if (n.state === 'paused') return 'Its owner has paused it.';
   if (n.state === 'draining') return 'It takes no new runs, and lets the current ones finish.';
   const { allow_images: only, shares } = n.info.offer || {};
-  return [only?.length && `Only allows ${only.join(', ')}.`, shares?.length && `Has shared storage: ${shares.join(', ')}.`,
+  const limits = [only?.length && `Only allows ${only.join(', ')}.`, shares?.length && `Has shared storage: ${shares.join(', ')}.`,
     n.info.host_os && 'Its CPUs and memory are those of the virtual machine that its containers run in. Its owner can make that larger.',
     n.info.no_apps && `Cannot run apps: ${n.info.no_apps}.`, n.info.no_gpus && `Cannot offer its GPUs: ${n.info.no_gpus}.`].filter(Boolean).join(' ');
+  return lent?.until ? ['Its owner lends it until ', clock(lent.until), lent.at_end === 'stop' ? ', and then stops what is running. ' : '. ', limits] : limits;
 }
 
 function actions(n, refresh) {
@@ -159,6 +162,7 @@ function facts(n) {
     Workspaces: n.workspaces > 0 && `${n.workspaces} kept here${n.workspace_disk ? `, ${size(n.workspace_disk)}` : ''}`,
     'Shared storage': offer.shares?.join(', '),
     'Allowed images': offer.allow_images?.join(', '),
+    'Lent out': offer.lending && `${offer.lending.hours.join('; ')}, by its own clock`,
     'Agent version': agent,
   };
   return h('dl', { class: 'facts' }, Object.entries(rows).map(([k, v]) => v && h('div', {}, h('dt', {}, k), h('dd', {}, v))));

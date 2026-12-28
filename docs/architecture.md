@@ -125,7 +125,9 @@ it a number.
 All GPUs are part of the offer unless `"gpus"` lists the IDs of some, or none: `[]`. `cfab agent offer --gpu` sets it, and
 shows the IDs. The owner's own programs can still use a GPU that is offered, and CompuFab does not notice that.
 
-Sharing a workstation only when its owner is idle comes after the first release. The offer file is where that rule will go.
+An owner can also set **hours** in the offer file. The agent alone works out what they mean, by the clock of its machine, so
+they hold even when the server cannot be reached. Outside them it reports itself as paused, and says when it is back.
+Lending a machine only while its owner is away may come later.
 
 ## Life of a run
 
@@ -155,7 +157,7 @@ minutes (`--lost-after`), or as soon as the node reports that the container is g
 Each start of a run has a number, and the agent and its containers are known by run and number together. So a node that
 returns with an old copy cannot be confused with the new one: the old copy is stopped and deleted. If the node returns
 before a second copy has started, the first simply continues. A run that loses three nodes is given up, in case it
-is the cause.
+is the cause. A node whose owner took it back does not count.
 
 A run can have a **time limit**, which the agent enforces.
 

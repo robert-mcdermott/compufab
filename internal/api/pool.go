@@ -94,7 +94,21 @@ type Offer struct {
 	Amount
 	Images []string `json:"allow_images,omitempty"`
 	Shares []string `json:"shares,omitempty"` // Shared storages it has, by name.
-	Paused bool     `json:"paused,omitempty"`
+	Paused bool     `json:"paused,omitempty"` // Also outside the hours in which its owner lends it.
+
+	Lending *Lending `json:"lending,omitempty"` // If its owner set hours.
+}
+
+// Lending is when a machine's owner lends it to the pool. The times have the
+// machine's own time zone. Until is set while it takes new work, unless that
+// has no end, and From while it does not. If its owner has paused it, both are
+// missing.
+type Lending struct {
+	Hours   []string   `json:"hours"`
+	AtEnd   string     `json:"at_end"` // "finish" or "stop": what running work does then.
+	Until   *time.Time `json:"until,omitempty"`
+	From    *time.Time `json:"from,omitempty"`
+	StopsAt *time.Time `json:"stops_at,omitempty"` // When what still runs is stopped. Set some time before.
 }
 
 // NodeState is whether a node takes new work, and if not, why.

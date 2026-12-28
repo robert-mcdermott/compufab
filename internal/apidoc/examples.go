@@ -108,7 +108,8 @@ var (
 			GPUs:  []api.GPU{gpu, {ID: exampleB, Model: gpu.Model, Memory: gpu.Memory}}},
 		Reserved: api.Amount{CPUs: 4, Memory: 16 << 30, Disk: 17 << 30, GPUs: 1}, Holds: []api.Hold{hold}, ActiveRuns: 1,
 		Workspaces: 1, WorkspaceDisk: 12 << 30, LastSeenAt: ptr(at("10:20:00"))}
-	hold = api.Hold{Run: runID, Name: "train", User: "ann", Mine: true, State: api.Running,
+	lending = api.Lending{Hours: []string{"18:00-08:00", "sat,sun"}, AtEnd: "finish", Until: ptr(at("08:00:00"))}
+	hold    = api.Hold{Run: runID, Name: "train", User: "ann", Mine: true, State: api.Running,
 		Amount: api.Amount{CPUs: 4, Memory: 16 << 30, Disk: 5 << 30, GPUs: 1}, Devices: []string{exampleA}, Use: &use, GPUPercent: ptr(94)}
 	loadHistory = api.LoadHistory{Now: loadAt("10:20:00", 6, 20<<30, 1, 3.8, 9728<<20, 0.94), Every: api.Duration(10 * time.Minute),
 		Points: []api.Load{loadAt("09:50:00", 6, 20<<30, 1, 3.7, 9<<30, 0.91), loadAt("10:00:00", 6, 20<<30, 1, 3.8, 9<<30, 0.93)}}

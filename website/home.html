@@ -43,7 +43,7 @@
 <tr><td>To find a free GPU, you ask around or log in to one machine after the other.</td><td>You say what you need. It finds the machine, or tells you what it is waiting for.</td></tr>
 <tr><td>Two people start on the same GPU, and both run out of memory.</td><td>Whoever has a GPU has it alone, until the work ends.</td></tr>
 <tr><td>Every machine has its own accounts, and results are spread over all of them.</td><td>One account. Results are in the portal, whichever machine did the work.</td></tr>
-<tr><td>A good workstation sits idle all night, because lending it is a bother.</td><td>Its owner offers a part of it, and takes it back with one command.</td></tr>
+<tr><td>A good workstation sits idle all night, because lending it is a bother.</td><td>It takes work every night, and its owner has it back in the morning.</td></tr>
 </tbody>
 </table>
 </section>
@@ -93,10 +93,11 @@
 <p>The owner of each machine decides what the pool may use, on the machine itself. The pool never gets more, whatever people ask for.</p>
 <ul>
 <li><strong>Keep a part.</strong> Offer some CPUs and memory, and leave the GPU out.</li>
+<li><strong>Set the hours.</strong> Lend it every night and all weekend. In the morning, running work may finish, or is stopped after a warning.</li>
 <li><strong>Take it back.</strong> One command stops the pool’s work on it within seconds.</li>
 <li><strong>Open nothing.</strong> The agent connects out to the server. The machine needs no open port, and works behind a router.</li>
 </ul>
-<p class="more"><a href="machines.html">What owners can set</a></p></div>
+<p class="more"><a href="machines.html#lend-it-only-at-some-hours">How to lend it only at some hours</a></p></div>
 <div class="model offer" id="offer">
 <div class="about"><h3>How much of yours would you lend?</h3><p>A workstation with 12 CPUs, 64 GiB of memory and one GPU</p></div>
 <div class="set cpus"><label for="offer-cpus">CPUs</label><output for="offer-cpus">8 of 12</output>
@@ -156,7 +157,7 @@
 <g class="line"><path d="M85 70V112"/><path d="M275 70V112"/><path d="M57 402V358"/><path d="M180 402V358"/><path d="M303 402V358"/></g>
 </svg>
 <div class="fit">
-<div><h3>Made for</h3><ul><li>One lab, group or company, with up to about 100 machines</li><li>Work that fits on one machine</li><li>Machines whose owners want them back at times</li><li>Linux, with or without NVIDIA GPUs</li></ul></div>
+<div><h3>Made for</h3><ul><li>One lab, group or company, with up to about 100 machines</li><li>Work that fits on one machine</li><li>Machines whose owners want them back at times</li><li>Linux with or without NVIDIA GPUs, and Macs</li></ul></div>
 <div><h3>Not made for</h3><ul><li>Strangers who might attack each other</li><li>One program that spans several machines</li><li>Services that must never stop</li><li>GPUs from AMD, Intel or Apple, so far</li></ul></div>
 </div>
 <p class="more"><a href="architecture.html">The architecture, and the reasons for it</a></p>
@@ -166,7 +167,7 @@
 <h2>Good to know</h2>
 <div class="answers">
 <details open><summary>Do I need Kubernetes, or any other cluster?</summary><p>No. The server is one program of about 15 MB, and each machine of the pool needs Docker or Podman. If you want hundreds of machines or services that must never stop, <a href="overview.html#when-it-fits-and-when-not">Kubernetes is the better choice</a>.</p></details>
-<details><summary>Which machines can join?</summary><p>Linux machines with x86-64 or ARM processors, with or without NVIDIA GPUs, all in one pool. A Mac can run jobs, but no notebooks yet. Windows machines cannot join. To use the pool, any computer with a browser will do.</p></details>
+<details><summary>Which machines can join?</summary><p>Linux machines with x86-64 or ARM processors, with or without NVIDIA GPUs, all in one pool. A Mac can too, and runs jobs and notebooks, but without its GPU. Windows machines cannot join. To use the pool, any computer with a browser will do.</p></details>
 <details><summary>What happens to my work when something restarts?</summary><p>Jobs and notebooks go on when the server restarts or is updated, and when the network fails for a while. If the machine itself restarts, a job on it starts again only if you allowed that.</p></details>
 <details><summary>Can others see my notebook?</summary><p>Only you can open it, though it has no password of its own. Whoever has administrator rights on the machine it runs on could look into it there, as on any shared computer. <a href="security.html">What is protected, and what is not</a></p></details>
 <details><summary>Do we need our IT department?</summary><p>Not to begin with. People get local accounts, the server creates its own certificate, and no machine of the pool opens a port. A certificate that browsers trust and single sign-on can come later.</p></details>
