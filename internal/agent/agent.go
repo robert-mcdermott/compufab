@@ -206,6 +206,9 @@ func (a *Agent) readMachine(ctx context.Context) error {
 	a.machine = api.NodeInfo{CPUs: info.NCPU, Memory: api.Bytes(info.MemTotal), OS: info.OSType, Arch: arch,
 		Runtime: strings.TrimSpace(info.OperatingSystem + " / " + info.ServerVersion), Agent: a.version, Level: api.AgentLevel,
 		GPUs: gpus, NoGPUs: noGPUs}
+	if info.OSType != "" && info.OSType != System { // Then containers run in a virtual machine, and these are its CPUs and memory.
+		a.machine.HostOS = System
+	}
 	if _, err := Helper(); err != nil {
 		a.machine.NoApps = err.Error()
 	}

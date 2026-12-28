@@ -26,6 +26,32 @@ need. The machine's page shows how much they hold.
 
 ![The page of the machine gpu-1, with bars for its CPUs and memory and a table of the runs on it](images/machine.webp "A machine, and what runs on it")
 
+## Macs
+
+A Mac runs jobs and apps in Linux containers. Leave out `sudo` in all commands. The agent runs for as long as its terminal is
+open and the Mac is awake.
+
+**A Mac offers less than it has,** because Docker and Podman run containers in a virtual machine, which gets only a part of the
+Mac's CPUs and memory. The dashboard shows the size of that one. This is how to make it larger with Podman, when nothing is
+running:
+
+```bash
+podman machine stop
+```
+
+```bash
+podman machine set --cpus 8 --memory 12288
+```
+
+```bash
+podman machine start
+```
+
+The memory is in MiB. If `podman machine list` shows another name than `podman-machine-default`, add that name to each command.
+With Docker Desktop, the same is in its settings, under **Resources**. The dashboard shows the new size within a minute.
+
+Containers cannot use a Mac's GPU.
+
 ## Pause, repair or remove one
 
 **To keep new work away from a machine** there are two ways. What is running goes on in both:

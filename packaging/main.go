@@ -19,6 +19,7 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -137,14 +138,48 @@ func compile(version, system, arch string) ([]byte, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	program := filepath.Join(dir, "cfab")
-	c := exec.Command("go", "build", "-trimpath", "-ldflags", "-s -w -X main.version="+version, "-o", program, "./cmd/cfab")
+	args := []string{"-ldflags", "-s -w -X main.version=" + version}
+	var helper []byte
+	if system == "darwin" { // Its agent needs a Linux program for apps. See internal/agent/helper.
+		if helper, err = goBuild(filepath.Join(dir, "relay"), "linux", arch, "./internal/agent/relay", "-ldflags", "-s -w"); err != nil {
+			return nil, err
+		}
+		helper = packedUp(helper)
+		// The overlay adds it to what the compiler sees, without changing the source.
+		here, err := os.Getwd()
+		if err != nil {
+			return nil, err
+		}
+		added, overlay := filepath.Join(dir, "relay.gz"), filepath.Join(dir, "overlay.json")
+		list, err := json.Marshal(map[string]any{"Replace": map[string]string{filepath.Join(here, "internal/agent/helper/relay.gz"): added}})
+		if err := errors.Join(err, os.WriteFile(added, helper, 0o644), os.WriteFile(overlay, list, 0o644)); err != nil {
+			return nil, err
+		}
+		args = append(args, "-overlay", overlay)
+	}
+	program, err := goBuild(filepath.Join(dir, "cfab"), system, arch, "./cmd/cfab", args...)
+	if err == nil && !bytes.Contains(program, helper) {
+		err = errors.New("the program for " + system + " lacks its helper for apps")
+	}
+	return program, err
+}
+
+func goBuild(program, system, arch, source string, args ...string) ([]byte, error) {
+	c := exec.Command("go", append(append([]string{"build", "-trimpath", "-o", program}, args...), source)...)
 	c.Env = append(os.Environ(), "GOOS="+system, "GOARCH="+arch, "CGO_ENABLED=0")
 	c.Stderr = os.Stderr
 	if err := c.Run(); err != nil {
 		return nil, err
 	}
 	return os.ReadFile(program)
+}
+
+func packedUp(data []byte) []byte {
+	var out bytes.Buffer
+	z, _ := gzip.NewWriterLevel(&out, gzip.BestCompression)
+	z.Write(data) // Writing to memory does not fail.
+	z.Close()
+	return out.Bytes()
 }
 
 func packages(version string) error {

@@ -240,6 +240,7 @@ type ServerInfo struct {
 	Version     string `json:"version"`
 	Fingerprint string `json:"fingerprint"`
 	Install     string `json:"install,omitempty"` // The command that installs the same version, if it is a release.
+	Address     string `json:"address,omitempty"` // Where other machines probably reach it, for people who know it as localhost.
 }
 
 // AuditEntry records who did what.

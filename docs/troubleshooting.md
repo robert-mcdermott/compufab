@@ -29,6 +29,8 @@ If that does not help, send your administrator the run's ID. It is below the run
 | Apps start, but do not open | People's browsers cannot reach ports 8500 to 8599 on the server |
 | A machine is offline | On it, `sudo systemctl status cfab-agent` tells whether the agent runs, and `sudo journalctl -u cfab-agent` why not |
 | A machine has a problem: "its offer file cannot be read" | `sudo cfab agent offer` says what is wrong with the file |
+| A machine "cannot run apps" | The text after it says why. If it has an old version of CompuFab, `cfab update` may help. Macs need 0.5.0 or newer |
+| A Mac offers much less than it has | Its containers run in a virtual machine. See [Macs](machines.md#macs) |
 | A machine "cannot offer its GPUs" | The text after it says what is missing. See [Machines with GPUs](machines.md#gpus) |
 | An app is "Getting ready" for a long time | The machine is still downloading its image, or the app does not answer. Its page shows what it prints |
 | "could not download the image" | On the machine, try `sudo docker pull` with the same name. It says more |

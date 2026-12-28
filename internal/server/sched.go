@@ -126,6 +126,7 @@ type mismatch struct {
 	here   string // As said about this node: "its owner does not ...".
 	needed string // What it lacks: "allows ...", to say that no node does.
 	gpus   bool   // It is about GPUs.
+	why    string // More about this node, if that helps.
 }
 
 func (s *slot) refuses(c *claim) *mismatch {
@@ -141,7 +142,7 @@ func (s *slot) refuses(c *claim) *mismatch {
 	case s.old && (c.app || c.share != "" || c.workspace != ""):
 		return &mismatch{here: "its agent is too old for this", needed: "has an agent that is new enough"}
 	case s.noApps != "" && c.app:
-		return &mismatch{here: "cannot run apps: " + s.noApps, needed: "can run apps"}
+		return &mismatch{here: "cannot run apps: " + s.noApps, needed: "can run apps", why: s.name + ": " + s.noApps}
 	}
 	return nil
 }

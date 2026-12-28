@@ -24,6 +24,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	agent.System = "linux"                                                // Whatever the tests run on.
 	agent.Helper = func() ([]byte, error) { return []byte("relay"), nil } // The fake runtime has its own.
 	agent.CgroupOf = func(pid int) string { box, _ := gpuProcesses.Load(pid); return fmt.Sprint("0::/", box) }
 	code := m.Run()

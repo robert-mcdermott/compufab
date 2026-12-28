@@ -244,6 +244,7 @@ type NodeInfo struct {
 	CPUs    int    `json:"cpus"`
 	Memory  Bytes  `json:"memory"`
 	OS      string `json:"os"`
+	HostOS  string `json:"host_os,omitempty"` // Its own system, if its containers run in a virtual machine with another one.
 	Arch    string `json:"arch"`
 	Runtime string `json:"runtime"`
 	Agent   string `json:"agent"`

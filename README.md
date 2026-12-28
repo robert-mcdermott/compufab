@@ -53,9 +53,8 @@ steps, and how to do without administrator rights or internet access. Later, `cf
 
 ## Try it
 
-To build it from the source instead, you need Go 1.26 and a Linux machine with Docker or Podman. One machine can play every
-part. A Mac can run the server and the command line, and as a worker it can run jobs in Linux containers, but not web
-applications.
+To build it from the source instead, you need Go 1.26 and a Linux machine or a Mac with Docker or Podman. One machine can play
+every part. On a Mac, run `go generate ./internal/agent` first, which makes the Linux program that apps need there.
 
 ```bash
 CGO_ENABLED=0 go build -o cfab ./cmd/cfab

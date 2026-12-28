@@ -94,6 +94,7 @@ type Server struct {
 	renewBelow time.Duration
 	lostAfter  time.Duration
 	began      time.Time
+	listening  net.Addr // Set once, by Serve.
 
 	mu       sync.Mutex
 	sessions map[string]*session  // By node ID.
@@ -206,6 +207,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 		routes.ServeHTTP(w, r)
 	})), newServer(s.gate)
 	srv.TLSNextProto = map[string]func(*http.Server, *tls.Conn, http.Handler){tunnel.Proto: s.acceptNode}
+	s.listening = l.Addr()
 	failed := make(chan error, 1+len(s.AppListeners))
 	go func() { failed <- srv.ServeTLS(l, "", "") }()
 	for _, l := range s.AppListeners {

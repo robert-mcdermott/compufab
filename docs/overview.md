@@ -45,8 +45,8 @@ A run goes on when the server restarts, when the agent restarts, or when the net
 | Machines that belong to people who want them back at times | Hundreds of machines, or services that must never stop. Kubernetes does that |
 | Linux machines, with or without NVIDIA GPUs | GPUs from AMD, Intel or Apple, so far |
 
-A Mac can run jobs in Linux containers, but no web apps yet. Windows machines cannot join. Any computer with a browser can use
-the portal.
+[A Mac](machines.md#macs) can run jobs and apps in Linux containers, without its GPU. Windows machines cannot join. Any computer
+with a browser can use the portal.
 
 **CompuFab is young.** Try it, but do not rely on it for important work yet. The [roadmap](roadmap.md) says what is
 there and what is missing.

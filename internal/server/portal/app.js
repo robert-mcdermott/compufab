@@ -15,7 +15,7 @@ let watching = null; // Whose apps the notices are about, and how to stop that.
 const pages = {
   '': ['Dashboard', dashboardPage], apps: ['Apps', appsPage], runs: ['Runs', runsPage], projects: ['Projects', projectsPage],
   people: ['People', peoplePage, 'admin'], storage: ['Storage', storagePage, 'admin'], audit: ['Audit log', auditPage, 'admin'],
-  account: ['Account', accountPage, 'hidden'], new: ['New run', newRunPage, 'hidden'],
+  account: ['Account', accountPage, 'hidden'], new: ['New job', newRunPage, 'hidden'],
   machines: ['Machine', machinePage, 'hidden'], launch: ['Launch', launchPage, 'hidden'], template: ['App', templatePage, 'hidden'],
 };
 const parents = { new: 'runs', launch: 'apps', template: 'apps', machines: '' };
@@ -39,7 +39,7 @@ function frame(current) {
   const link = (id, text, props) => h('a', { href: '#/' + id, 'aria-current': id === current && 'page', ...props }, text);
   top.replaceChildren(brand,
     h('nav', { 'aria-label': 'Pages' }, Object.entries(pages).filter(([, p]) => !p[2] || p[2] === user.role).map(([id, [text]]) => link(id, text))),
-    link('account', user.name, { class: 'me' }), h('a', { class: 'button on-band', href: '#/new' }, 'New run'));
+    link('account', user.name, { class: 'me' }), h('a', { class: 'button on-band', href: '#/new' }, 'New job'));
 }
 
 // After Back, a tab shows the title that it remembers until the page changes its own.

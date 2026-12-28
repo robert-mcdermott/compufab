@@ -4,7 +4,7 @@ A job runs a command to its end, with nobody watching.
 
 ## Your first job
 
-Choose **New run** and fill in:
+Choose **New job** and fill in:
 
 - **Container image:** the software to use, for example `docker.io/library/python:3.12-slim-bookworm`. A colleague or the
   documentation of your software can often name one.
@@ -16,9 +16,9 @@ python -c "open('/outputs/squares.txt', 'w').write(' '.join(str(n * n) for n in 
 echo Done
 ```
 
-![The New run form with a container image, a shell command, CPUs and memory filled in](images/new-run.webp "A new run. The form says what could start right away")
+![The New job form with a container image, a shell command, CPUs and memory filled in](images/new-run.webp "A new job. The form says what could start right away")
 
-Choose **Start run**. The page then shows what the command prints. When it has ended, the files it wrote to `/outputs` are there
+Choose **Start job**. The page then shows what the command prints. When it has ended, the files it wrote to `/outputs` are there
 to download. Everything else it wrote is gone.
 
 ![The page of a running training job, with its machine, its two GPUs, how much it uses, and its output so far](images/run.webp "A job while it runs")
@@ -32,7 +32,7 @@ You can close the page, or your computer. The job goes on, and you find it again
 Try things out in a notebook, then let a job do the long work with the same files:
 
 1. In JupyterLab, save your program in the file list, for example as `train.py`.
-2. Choose **New run**, and name the image that your notebook uses. It is on the notebook's own page, under **Image**.
+2. Choose **New job**, and name the image that your notebook uses. It is on the notebook's own page, under **Image**.
 3. As the shell command, write `python /workspace/train.py`.
 4. Under **More options**, choose the workspace with your files. The job finds them at `/workspace`.
 5. If your program needs packages that you added with `--user`, write this under **Variables**:

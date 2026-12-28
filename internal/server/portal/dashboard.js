@@ -21,7 +21,7 @@ function hero(view, headline, lead) {
   const tab = (id, text) => h('a', { href: id ? `#/?view=${id}` : '#/', 'aria-current': id === view && 'page', 'data-key': `view-${id}` }, text);
   return h('section', { class: 'hero' }, h('h1', {}, headline), h('p', {}, lead),
     h('nav', { class: 'views', 'aria-label': 'Views' }, tab('', 'Machines'), tab('load', 'Load')),
-    h('a', { class: 'button on-band phone', href: '#/new', 'data-key': 'new' }, 'New run'));
+    h('a', { class: 'button on-band phone', href: '#/new', 'data-key': 'new' }, 'New job'));
 }
 
 const legend = (items) => h('div', { class: 'legend', 'aria-hidden': 'true' }, items.map(([look, text]) => h('span', { class: look }, text)));

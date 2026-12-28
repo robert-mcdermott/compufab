@@ -1528,7 +1528,8 @@ What an agent says about its machine.
 |---|---|---|
 | `cpus` | `integer` | How many CPU cores it has. |
 | `memory` | `size` | How much memory it has. |
-| `os` | `string` | Its operating system. |
+| `os` | `string` | The operating system of its containers. |
+| `host_os` | `string`, optional | Its own operating system, if its containers run in a virtual machine with another one, as on a Mac. The CPUs and the memory are then those of the virtual machine. |
 | `arch` | `string` | Its kind of processor, such as amd64 or arm64. |
 | `runtime` | `string` | What runs its containers. |
 | `agent` | `string` | The version of its agent. |
@@ -1995,6 +1996,7 @@ The server itself.
 | `version` | `string` | Its version. |
 | `fingerprint` | `string` | What tells its built-in certificate from any other. The command cfab login needs it. |
 | `install` | `string`, optional | The command that installs the same version of the command line, if this is a release. |
+| `address` | `string`, optional | Its address and port in its network, as far as it can tell. Other machines can probably reach it there. |
 
 ```json
 {

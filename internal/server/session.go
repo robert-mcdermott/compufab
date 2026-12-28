@@ -217,7 +217,7 @@ func plausible(snap *api.Snapshot) {
 	count(&n.CPUs)
 	size(&n.Memory)
 	amount(&n.Offer.Amount)
-	for _, v := range []*string{&n.OS, &n.Arch, &n.Runtime, &n.Agent, &n.Problem, &n.NoGPUs, &n.NoApps} {
+	for _, v := range []*string{&n.OS, &n.HostOS, &n.Arch, &n.Runtime, &n.Agent, &n.Problem, &n.NoGPUs, &n.NoApps} {
 		text(v)
 	}
 	for i := range n.GPUs {

@@ -36,7 +36,7 @@ export const scenes = {
     does: `const set = (n, v) => { const e = document.querySelector('[name=' + n + ']'); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
       set('image', 'docker.io/library/python:3.12-slim-bookworm'); set('command', 'python -c "print(sum(range(10)))" > /outputs/result.txt'); set('cpus', '2'); set('memory', '4GiB');`,
     title: 'Start a job', says: 'An image, a command and how much it needs. The form says what could start right away.',
-    alt: 'The New run form with a container image, a shell command, 2 CPUs and 4 GiB of memory filled in.' },
+    alt: 'The New job form with a container image, a shell command, 2 CPUs and 4 GiB of memory filled in.' },
   run: { who: 'maya', at: 'runs/{train-unet-fold3}', ready: 'pre:not([hidden])', size: [1120, 860], kind: 'Work', guide: 'jobs',
     title: 'Follow a job', says: 'Its output as it is written, and how busy its GPUs are.',
     alt: 'The page of the running job train-unet-fold3 with its machine, its two GPUs, how much of them it uses, and the output of the training so far.' },
