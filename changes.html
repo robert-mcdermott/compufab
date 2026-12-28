@@ -37,6 +37,9 @@
 <p class="where">Reference</p>
 <h1>Changes</h1>
 <p>What each release brings. To get the latest one, run <code>sudo cfab update</code>, after a <a href="backup.html#back-up">backup</a>.</p>
+<h2 id="051">0.5.1<a class="anchor" href="#051" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>JupyterLab without a workspace.</strong> It failed to start if one chose <strong>None</strong> as the workspace. Now it starts with an empty
+folder, and the form says that its files are lost when the app ends.</li><li><strong>A job no longer gets stuck</strong> if its machine is removed at the very moment the job is given to it. It goes to another one.</li></ul>
 <h2 id="050">0.5.0<a class="anchor" href="#050" aria-label="Link to this section">#</a></h2>
 <ul><li><strong>Notebooks and other apps on Macs.</strong> A Mac in the pool can now run apps too, and not only jobs. They still run in Linux
 containers, so they cannot use the Mac's GPU. <a href="machines.html#macs">Macs in the pool</a> says how to give them more room.</li><li><strong>An address that works.</strong> If you open the portal as <code>localhost</code>, <strong>Add a machine</strong> now shows the address at which other
@@ -61,7 +64,7 @@ tested with Keycloak, but not yet with real Entra ID.</li><li><strong>Installing
 <p>Known limits: web apps need machines with Linux; a Mac can only run jobs. Podman without root has not been tested.</p>
 <div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="roadmap.html"><span>Previous</span>Roadmap</a><span></span></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/CHANGELOG.md">See this page on GitHub</a></p></div>
 </article>
-<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#050">0.5.0</a></li><li class="level2"><a href="#040">0.4.0</a></li><li class="level2"><a href="#030">0.3.0</a></li><li class="level2"><a href="#020">0.2.0</a></li><li class="level2"><a href="#010">0.1.0</a></li></ul></nav></aside>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#051">0.5.1</a></li><li class="level2"><a href="#050">0.5.0</a></li><li class="level2"><a href="#040">0.4.0</a></li><li class="level2"><a href="#030">0.3.0</a></li><li class="level2"><a href="#020">0.2.0</a></li><li class="level2"><a href="#010">0.1.0</a></li></ul></nav></aside>
 </div>
 
 </main>

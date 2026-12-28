@@ -473,7 +473,7 @@ that have nothing to say, and can get new ones with an update.</p>
 }</code></pre></div>
 <h3 id="app">App<a class="anchor" href="#app" aria-label="Link to this section">#</a></h3>
 <p>How an app is served. It comes from the template.</p>
-<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>template</code></td><td><code>string</code></td><td>The name of the app in the catalog.</td></tr><tr><td><code>version</code></td><td><code>integer</code></td><td>The version of its template.</td></tr><tr><td><code>port</code></td><td><code>integer</code></td><td>The port where it listens, inside its container.</td></tr><tr><td><code>ready</code></td><td><code>string</code></td><td>A path that answers once the app can be used.</td></tr><tr><td><code>open</code></td><td><code>string</code></td><td>The path to show first.</td></tr><tr><td><code>idle_after</code></td><td><code>span</code>, optional</td><td>It is stopped after this long without use. Without it, never.</td></tr><tr><td><code>background</code></td><td>list of <code>string</code>, optional</td><td>Paths that the app's page uses by itself, even with nobody there. They do not count as use.</td></tr></tbody></table></div>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>template</code></td><td><code>string</code></td><td>The name of the app in the catalog.</td></tr><tr><td><code>version</code></td><td><code>integer</code></td><td>The version of its template.</td></tr><tr><td><code>port</code></td><td><code>integer</code></td><td>The port where it listens, inside its container.</td></tr><tr><td><code>ready</code></td><td><code>string</code></td><td>A path that answers once the app can be used.</td></tr><tr><td><code>open</code></td><td><code>string</code></td><td>The path to show first.</td></tr><tr><td><code>idle_after</code></td><td><code>span</code>, optional</td><td>It is stopped after this long without use. Without it, never.</td></tr><tr><td><code>background</code></td><td>list of <code>string</code>, optional</td><td>Paths that the app's page uses by itself, even with nobody there. They do not count as use.</td></tr><tr><td><code>directory</code></td><td><code>string</code>, optional</td><td>Where it keeps files. Without a workspace, this is an empty directory, and what is in it is lost at the end.</td></tr></tbody></table></div>
 <div class="code"><pre tabindex="0"><code>{
   &quot;template&quot;: &quot;jupyterlab&quot;,
   &quot;version&quot;: 1,
@@ -481,7 +481,8 @@ that have nothing to say, and can get new ones with an update.</p>
   &quot;ready&quot;: &quot;/api&quot;,
   &quot;open&quot;: &quot;/lab&quot;,
   &quot;idle_after&quot;: &quot;2h&quot;,
-  &quot;background&quot;: [&quot;/lab/api/workspaces&quot;]
+  &quot;background&quot;: [&quot;/lab/api/workspaces&quot;],
+  &quot;directory&quot;: &quot;/workspace&quot;
 }</code></pre></div>
 <h3 id="appstatus">AppStatus<a class="anchor" href="#appstatus" aria-label="Link to this section">#</a></h3>
 <p>The state of an app that is running.</p>
