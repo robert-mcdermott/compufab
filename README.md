@@ -19,7 +19,7 @@ which machine does the work or how to reach it.
 - Ask for whole NVIDIA GPUs, by number, model or memory, and see how much of them a run used
 - Run a container somewhere in the pool, follow its output, stop it and download the files it leaves
 - Fair turns between projects and people, with limits per project. A job that waits says exactly what it is waiting for
-- The owner of each machine decides how much the pool may use, and can take it back at any time
+- The owner of each machine decides how much the pool may use and at which hours, and can take it back at any time
 - Workers connect out to the server and need no open ports
 - Jobs carry on when the server, the agent or the network between them fails. None is started twice unless you allow it
 - A dashboard of all machines: what is free, which run has which CPUs and GPUs, and how much of it is really used

@@ -839,6 +839,9 @@ func (a *app) show(ctx context.Context, args []string) error {
 		when("Ready", r.App.ReadyAt)
 		when("Stops unless used", r.App.StopsAt)
 	}
+	if r.StopsAt != nil {
+		line("Stops at", r.StopsAt.Local().Format(time.DateTime)+", because the owner of its node takes that back")
+	}
 	when("Finished", r.FinishedAt)
 	return w.Flush()
 }
@@ -918,7 +921,7 @@ func (a *app) nodes(ctx context.Context, args []string) error {
 	if err := a.table("NAME\tSTATE\tRUNS\tCPUS USED\tMEMORY USED\tDISK USED\tGPUS USED\tPLATFORM\tLAST SEEN", func(row func(...any)) {
 		for _, n := range ns {
 			state, seen, platform := string(n.State), "never", ""
-			if n.State == api.NodeProblem {
+			if l := n.Info.Offer.Lending; n.State == api.NodeProblem || n.State == api.NodePaused && l != nil && l.From != nil {
 				state += ": " + n.Reason
 			}
 			if n.LastSeenAt != nil {

@@ -361,15 +361,15 @@ func (a *Agent) tend(ctx context.Context) {
 		}
 		a.policy()
 		a.mu.Lock()
-		offerErr, evict := a.offerErr, a.offerErr == nil && a.offer.Paused && a.offer.Evict
+		offerErr, stop := a.offerErr, a.offer.At(time.Now()).Stop
 		a.mu.Unlock()
-		if evict {
-			if err := a.runs.EvictAll(); err != nil {
+		if offerErr == nil && stop != "" {
+			if err := a.runs.EvictAll(stop); err != nil {
 				a.log.Error("stopping work for the owner", "error", err)
 			}
 		}
-		if now := fmt.Sprintf("%+v", a.describe()); now != last {
-			if last = now; offerErr != nil {
+		if now, _ := json.Marshal(a.describe()); string(now) != last {
+			if last = string(now); offerErr != nil {
 				a.log.Error("taking no new work", "error", offerErr)
 			}
 			a.runs.Announce()

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -194,6 +195,10 @@ func (a *app) agentOffer(ctx context.Context, args []string) error {
 	var shares listFlag
 	fs.Var(&shares, "share", "`NAME=DIRECTORY` of storage that this machine shares with others; may be repeated. {user} in it stands for the user's name. 'none' takes all away")
 	fs.Var(&images, "allow-image", "`pattern` of images that may run, such as 'registry.example.org/*'; may be repeated. 'any' lifts the restriction")
+	var hours listFlag
+	fs.Var(&hours, "hours", "`when` this machine takes work, such as 'mon-fri 18:00-08:00', '18:00-08:00' for every day or 'sat,sun' for whole days; may be repeated. 'always' lifts the restriction")
+	atEnd := fs.String("at-end", "", "`what` running work does at the end of those hours: finish (the default) or stop")
+	warn := fs.Duration("warn", 0, "with --at-end stop: how long before that its users are told, and no more work is taken (default 15m)")
 	if _, err := parse(fs, args, 0); err != nil {
 		return err
 	}
@@ -229,8 +234,19 @@ func (a *app) agentOffer(ctx context.Context, args []string) error {
 			if o.Images, changed = images, true; len(images) == 1 && images[0] == "any" {
 				o.Images = nil
 			}
+		case "hours":
+			if o.Hours, changed = hours, true; len(hours) == 1 && hours[0] == "always" {
+				o.Hours, o.LendUntil = nil, nil
+			}
+		case "at-end":
+			o.AtEnd, changed = *atEnd, true
+		case "warn":
+			o.Warn, changed = api.Duration(*warn), true
 		}
 	})
+	if (*atEnd != "" || *warn != 0) && len(o.Hours) == 0 {
+		return errors.New("--at-end and --warn are about the end of the hours, and this machine has none; set them with --hours")
+	}
 	if changed {
 		if err := o.Save(*dir); err != nil {
 			return err
@@ -256,8 +272,19 @@ func (a *app) agentOffer(ctx context.Context, args []string) error {
 	if len(o.Images) > 0 {
 		allowed = strings.Join(o.Images, ", ")
 	}
+	times, now := "always", o.At(time.Now())
+	if len(o.Hours) > 0 {
+		times = strings.Join(o.Hours, "; ")
+		if o.AtEnd == agent.Stop {
+			times += fmt.Sprintf("\n         At their end, running work is stopped. Its users are told %s before.", api.Duration(o.Warning()))
+		} else {
+			times += "\n         At their end, running work may finish."
+		}
+	}
 	if o.Paused {
 		state = "paused"
+	} else if now.Lending != nil {
+		state = lendingState(now.Lending)
 	}
 	offered := "all"
 	if o.GPUs != nil {
@@ -274,12 +301,29 @@ func (a *app) agentOffer(ctx context.Context, args []string) error {
 		}
 		offered += fmt.Sprintf("\n         %s: %s, %s", g.ID, g, state)
 	}
-	fmt.Fprintf(a.out, "CPUs:    %s\nMemory:  %s\nDisk:    %s\nGPUs:    %s\nShares:  %s\nImages:  %s\nState:   %s\n\nThis is %s, which you can also edit by hand.\n",
-		cpus, memory, disk, offered, shared, allowed, state, agent.OfferPath(*dir))
-	if changed {
+	fmt.Fprintf(a.out, "CPUs:    %s\nMemory:  %s\nDisk:    %s\nGPUs:    %s\nShares:  %s\nImages:  %s\nHours:   %s\nState:   %s\n\nThis is %s, which you can also edit by hand.\n",
+		cpus, memory, disk, offered, shared, allowed, times, state, agent.OfferPath(*dir))
+	if l := now.Lending; changed && l != nil && (l.StopsAt != nil || now.Stop != "") {
+		fmt.Fprintln(a.out, "These are not its hours, so what is running will be stopped.")
+	} else if changed {
 		fmt.Fprintln(a.out, "Work that is already running keeps what it has.")
 	}
 	return nil
+}
+
+const dayAndTime = "Mon Jan 2 at 15:04"
+
+// lendingState says when a machine with hours takes work.
+func lendingState(l *api.Lending) string {
+	switch {
+	case l.From == nil && l.Until == nil:
+		return "taking work"
+	case l.From == nil:
+		return "taking work until " + l.Until.Format(dayAndTime)
+	case l.StopsAt != nil:
+		return fmt.Sprintf("taking no new work until %s; what is running stops at %s", l.From.Format(dayAndTime), l.StopsAt.Format("15:04"))
+	}
+	return "taking no new work until " + l.From.Format(dayAndTime)
 }
 
 func (a *app) agentPause(args []string) error {
@@ -289,7 +333,7 @@ func (a *app) agentPause(args []string) error {
 	if _, err := parse(fs, args, 0); err != nil {
 		return err
 	}
-	if err := changePause(*dir, true, *evict); err != nil {
+	if _, err := changePause(*dir, true, *evict, nil); err != nil {
 		return err
 	}
 	if *evict {
@@ -303,14 +347,47 @@ func (a *app) agentPause(args []string) error {
 func (a *app) agentResume(args []string) error {
 	fs := a.flags("agent resume", "[options]")
 	dir := fs.String("state", defaultDir("agent"), "`directory` of the agent's identity and runs")
+	var until *time.Time
+	fs.Func("for", "take work for this `long` outside the machine's hours too, such as 3h or 7d", func(s string) error {
+		d, err := parseDays(s)
+		at := time.Now().Add(d).Truncate(time.Second)
+		until = &at
+		return err
+	})
 	if _, err := parse(fs, args, 0); err != nil {
 		return err
 	}
-	if err := changePause(*dir, false, false); err != nil {
+	o, err := changePause(*dir, false, false, until)
+	if err != nil {
 		return err
 	}
-	fmt.Fprintln(a.out, "Taking work again.")
+	if now := o.At(time.Now()); now.Lending == nil {
+		fmt.Fprintln(a.out, "Taking work again.")
+	} else if s := lendingState(now.Lending); now.Closed == "" {
+		fmt.Fprintf(a.out, "Now %s.\n", s)
+	} else {
+		fmt.Fprintf(a.out, "Not paused any more, but these are not its hours: %s.\nTo take work now as well: cfab agent resume --for 3h\n", s)
+	}
 	return nil
+}
+
+const longestLoan = 366 * 24 * time.Hour
+
+// parseDays reads a duration that may also have days, such as 7d or 1d12h.
+func parseDays(s string) (d time.Duration, err error) {
+	bad := errors.New("must be a time such as 3h or 7d, and at most 366d")
+	if days, rest, ok := strings.Cut(s, "d"); ok {
+		n, err := strconv.ParseUint(days, 10, 16)
+		if err != nil {
+			return 0, bad
+		}
+		d, s = time.Duration(n)*24*time.Hour, cmp.Or(rest, "0s")
+	}
+	more, err := time.ParseDuration(s)
+	if d += more; err != nil || more < 0 || d < time.Second || d > longestLoan {
+		return 0, bad
+	}
+	return d, nil
 }
 
 // ownOffer reads the offer of the agent in dir. If its file is gone, that is
@@ -325,13 +402,20 @@ func ownOffer(dir string) (o agent.Offer, missing bool, err error) {
 	return agent.Offer{}, true, nil
 }
 
-func changePause(dir string, paused, evict bool) error {
+// changePause also sets or ends the time for which the machine is lent outside
+// its hours.
+func changePause(dir string, paused, evict bool, until *time.Time) (agent.Offer, error) {
 	o, _, err := ownOffer(dir)
 	if err != nil {
-		return err
+		return o, err
 	}
-	o.Paused, o.Evict = paused, evict
-	return o.Save(dir)
+	if o.Paused, o.Evict, o.LendUntil = paused, evict, nil; until != nil && len(o.Hours) > 0 {
+		if o.AtEnd == agent.Stop && time.Until(*until) <= o.Warning() {
+			return o, fmt.Errorf("--for must be longer than %s, because users are told that long before their work is stopped", api.Duration(o.Warning()))
+		}
+		o.LendUntil = until
+	}
+	return o, o.Save(dir)
 }
 
 func (a *app) users(ctx context.Context, args []string) error {

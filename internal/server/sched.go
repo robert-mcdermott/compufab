@@ -115,6 +115,7 @@ type slot struct {
 	images   []string  // Patterns its owner allows. Empty means any.
 	shares   []string  // Shared storages it has.
 	closed   string    // Why it takes no new work, or "".
+	back     time.Time // When it takes some again, if its owner set hours for that.
 	old      bool      // Its agent predates apps, workspaces and disk limits.
 	noApps   string    // Why it cannot run apps, or "".
 	gpus     []api.GPU // All it has. The offer names those that runs can get.
@@ -632,8 +633,29 @@ func overQuota(c claim, used *usage, q limits) string {
 	return ""
 }
 
-// impossible explains why no open node could take c, even when empty.
+// impossible explains why no open node could take c, even when empty. If one
+// that is closed for now could, it says when.
 func (b *board) impossible(c claim) string {
+	why := b.unfit(c)
+	if c.pin != "" { // Then it is about that node already.
+		return why
+	}
+	var first *slot
+	for i, s := range b.slots {
+		if s.back.IsZero() || first != nil && !s.back.Before(first.back) || s.refuses(&c) != nil {
+			continue
+		}
+		if _, ok := c.fits(s.offer); ok {
+			first = &b.slots[i]
+		}
+	}
+	if first == nil {
+		return why
+	}
+	return why + ". " + first.name + " could run it, and " + first.closed
+}
+
+func (b *board) unfit(c claim) string {
 	open, suited := 0, 0
 	var there []api.GPU // On the nodes that take work.
 	var no *mismatch    // From a node that is large enough.

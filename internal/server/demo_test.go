@@ -120,7 +120,7 @@ func (d *demo) fill() {
 	other := d.host("gpu-2", 48, 384, "x86_64", agent.Offer{Disk: 3000 << 30}, "L40S", "46068 MiB", 2)
 	d.play(other, &part{who: "tomas", project: "genomics", name: "finetune-classifier", image: "registry.example.org/genomics/train:3.1", command: "python finetune.py", cpus: 16, memory: 128, gpus: 1, model: "L40S",
 		ago: 5*time.Hour + 20*time.Minute, usedCPUs: 9.1, usedMemory: 64, busy: []int{89}})
-	d.host("desk-15", 12, 32, "x86_64", agent.Offer{Paused: true, Disk: 100 << 30}, "", "", 0)
+	d.host("desk-15", 12, 32, "x86_64", agent.Offer{Hours: later(), Disk: 100 << 30}, "", "", 0)
 
 	d.queue(&part{who: "maya", project: "imaging", name: "train-unet-fold4", image: "registry.example.org/imaging/train:1.8", command: "python train.py --fold 4 --epochs 60", cpus: 16, memory: 96, disk: 80, gpus: 2, model: "RTX A6000", limit: 8 * time.Hour})
 	d.queue(&part{who: "lena", project: "genomics", name: "align-reads-08", image: "registry.example.org/genomics/aligner:2.4", command: "align --threads 16 batch-08", cpus: 16, memory: 48})
@@ -197,12 +197,18 @@ func (d *demo) host(name string, cpus, memory int, arch string, o agent.Offer, g
 	m.join()
 	m.offer(o)
 	m.startAgent()
-	if o.Paused {
+	if o.Hours != nil {
 		d.nodeState(name, api.NodePaused)
 	} else {
 		d.ready(name)
 	}
 	return m
+}
+
+// later is a night that begins soon.
+func later() []string {
+	from := time.Now().Add(4 * time.Hour)
+	return []string{from.Format("15:00-") + from.Add(14*time.Hour).Format("15:00")}
 }
 
 func (d *demo) queue(p *part) string {

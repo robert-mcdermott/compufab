@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -69,6 +70,7 @@ type record struct {
 	Boot          string `json:"boot,omitempty"` // Which start of the machine it ran under.
 	StopRequested bool   `json:"stop_requested"`
 	Evicted       bool   `json:"evicted,omitempty"`
+	EvictedWhy    string `json:"evicted_why,omitempty"` // Older records lack it.
 	TimedOut      bool   `json:"timed_out,omitempty"`
 
 	DiskUsed api.Bytes `json:"disk_used,omitempty"` // Set if it was too much.
@@ -235,6 +237,8 @@ func (m *Manager) allowed(spec *api.Assignment) error {
 	switch {
 	case err != nil:
 		return &decline{err.Error()}
+	case offer.Paused && offer.Lending != nil && offer.Lending.From != nil:
+		return &decline{"the machine's owner does not lend it at this hour"}
 	case offer.Paused:
 		return &decline{"the machine's owner has paused it"}
 	case !offer.Allows(spec.Image):
@@ -335,12 +339,12 @@ func (m *Manager) Stop(id string) error {
 }
 
 // EvictAll ends every run because the owner wants the machine back.
-func (m *Manager) EvictAll() error {
+func (m *Manager) EvictAll(why string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var errs []error
 	for _, r := range m.runs {
-		errs = append(errs, m.halt(r, func(rec *record) { rec.Evicted = true }))
+		errs = append(errs, m.halt(r, func(rec *record) { rec.Evicted, rec.EvictedWhy = true, cmp.Or(rec.EvictedWhy, why) }))
 	}
 	return errors.Join(errs...)
 }
@@ -563,6 +567,7 @@ type ending struct {
 	reason         string
 	cause          api.Cause // If it failed.
 	lost           bool      // The node is to blame, so it may be worth running again.
+	takenBack      bool      // And that is because its owner wanted it back.
 	code           *int
 	started, ended time.Time
 }
@@ -572,7 +577,7 @@ func (m *Manager) finish(r *run, e ending) (bool, error) {
 		e.ended = time.Now()
 	}
 	err := m.update(r, func(rec *record) {
-		rec.State, rec.Reason, rec.Lost, rec.ExitCode, rec.Cause = e.state, e.reason, e.lost, e.code, e.cause
+		rec.State, rec.Reason, rec.Lost, rec.TakenBack, rec.ExitCode, rec.Cause = e.state, e.reason, e.lost, e.takenBack, e.code, e.cause
 		if e.lost {
 			rec.Cause = api.CauseMachine
 		}
@@ -592,7 +597,10 @@ func (m *Manager) finish(r *run, e ending) (bool, error) {
 	return err == nil, err
 }
 
-const evicted = "the machine's owner took it back"
+// takenBack is how a run ends whose machine's owner wants that back.
+func takenBack(rec record) ending {
+	return ending{state: api.Failed, lost: true, takenBack: true, reason: cmp.Or(rec.EvictedWhy, evicted)}
+}
 
 // step moves the run forward. An error means "try again".
 func (m *Manager) step(r *run) (done bool, err error) {
@@ -608,7 +616,7 @@ func (m *Manager) step(r *run) (done bool, err error) {
 		case rec.Launched:
 			return m.finish(r, ending{state: api.Failed, lost: true, reason: "its container disappeared from the node"})
 		case rec.Evicted:
-			return m.finish(r, ending{state: api.Failed, lost: true, reason: evicted})
+			return m.finish(r, takenBack(rec))
 		}
 		return m.create(r, rec)
 	case err != nil:
@@ -620,7 +628,7 @@ func (m *Manager) step(r *run) (done bool, err error) {
 		case rec.StopRequested:
 			return m.finish(r, ending{state: api.Cancelled})
 		case rec.Evicted:
-			return m.finish(r, ending{state: api.Failed, lost: true, reason: evicted})
+			return m.finish(r, takenBack(rec))
 		case rec.Launched && rebooted: // It may have run before the restart.
 			return m.finish(r, ending{state: api.Failed, lost: true, reason: "the machine restarted"})
 		}
@@ -681,7 +689,7 @@ func (m *Manager) step(r *run) (done bool, err error) {
 	case rec.StopRequested:
 		e.state = api.Cancelled
 	case rec.Evicted:
-		e.lost, e.reason = true, evicted
+		e.lost, e.takenBack, e.reason = true, true, cmp.Or(rec.EvictedWhy, evicted)
 	case rec.TimedOut:
 		e.cause, e.reason = api.CauseTime, "reached its time limit ("+rec.Spec.TimeLimit.String()+")"
 	case rec.DiskUsed > 0:
@@ -709,7 +717,7 @@ func (m *Manager) create(r *run, rec record) (bool, error) {
 		case rec.StopRequested:
 			return m.finish(r, ending{state: api.Cancelled})
 		case rec.Evicted:
-			return m.finish(r, ending{state: api.Failed, lost: true, reason: evicted})
+			return m.finish(r, takenBack(rec))
 		}
 		if !container.Refused(err) {
 			return false, err

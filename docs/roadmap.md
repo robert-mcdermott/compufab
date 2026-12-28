@@ -101,7 +101,8 @@ workflows without help.
 
 Not in order. Pilot users should decide what comes first.
 
-- **Shared workstations:** lend capacity only on a schedule or when the owner is away, and give it back quickly
+- **Shared workstations:** lend capacity [only at some hours](machines.md#lend-it-only-at-some-hours) (built), or only when the
+  owner is away
 - **GPU sharing:** hardware partitions first
 - **Templates from Git,** so teams can review and share them
 - **Shared sessions** with named users

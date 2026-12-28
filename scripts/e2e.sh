@@ -357,6 +357,20 @@ wait_for "show $mine" "the machine's owner took it back"
 wait_for nodes 'one  *paused'
 say "an owner can take their machine back"
 
+# Every day for an hour, but not in this one or the next.
+hour=$(date $([ "$AGENT" = native ] || echo -u) +%-H) # Containers have no time zone.
+cfab agent resume --state "$TMP/one" >/dev/null
+cfab agent offer --state "$TMP/one" --hours "$(((hour + 2) % 24)):00-$(((hour + 3) % 24)):00" --at-end stop --warn 12s >/dev/null
+wait_for nodes 'one  *paused: its owner lends it again on'
+late=$(job "$IMAGE" sleep 60)
+wait_for "show $late" 'one could run it, and its owner lends it again on'
+cfab agent resume --state "$TMP/one" --for 16s >/dev/null
+wait_for "show $late" running
+wait_for "show $late" '^Stops at'
+wait_for "show $late" "the hours in which the machine's owner lends it are over"
+wait_for nodes 'one  *paused: its owner lends it again on'
+say "a machine works only in the hours that its owner set, and warns before it stops work"
+
 for _ in $(seq 50); do
 	left=$(containers | wc -l)
 	[ $((left)) -eq 0 ] && break

@@ -56,6 +56,7 @@ user: Who started it.
 spec: What was asked for, with everything that was left out filled in.
 state: Where it is in its life.
 reason: Why it is in this state, in words, if there is more to say.
+stops_at: When it will be stopped because the owner of its machine takes that back. Set some time before.
 waiting: Why it has not started, while it is queued.
 node: The machine it is on, or was on.
 attempt: How often it was given to a machine. It is more than 1 if a machine was lost.
@@ -255,7 +256,15 @@ disk: Disk space. Without it, there is no limit.
 gpus: Whole GPUs.
 allow_images: Patterns for the images that may run there. Without them, any may.
 shares: The names of the shared storages it has.
-paused: Whether the owner wants it back for now.
+paused: Whether it takes no new work, because its owner has paused it or does not lend it at this hour.
+lending: When its owner lends it, if there are hours for that.
+`},
+	{of: lending, about: "When the owner of a machine lends it to the pool. The times have the machine's own time zone. If its owner has paused it, all of them are missing.", words: `
+hours: The hours of the week in which it takes new work, by its own clock.
+at_end: What running work does when they end. It may finish, or it is stopped. {finish|stop}
+until: Until when it takes new work, if it does. Missing if that has no end.
+from: When it takes new work again, if it does not now.
+stops_at: When the work that still runs is stopped. Set some time before.
 `},
 	{of: gpu, about: "A GPU of a machine.", words: `
 id: What its driver calls it.
@@ -447,7 +456,7 @@ var lists = []struct {
 	{"NodeState", "Whether a machine takes new work, and if not, why.", api.NodeReady, [][2]string{
 		{"ready", "It takes new work"},
 		{"draining", "An administrator is emptying it"},
-		{"paused", "Its owner wants it back"},
+		{"paused", "Its owner wants it back, or does not lend it at this hour"},
 		{"problem", "Something there has to be repaired"},
 		{"offline", "It is not connected"},
 	}},

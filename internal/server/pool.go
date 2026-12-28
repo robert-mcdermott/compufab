@@ -52,7 +52,7 @@ func (s *Server) survey() ([]api.Node, []run, error) {
 		case n.Info.Problem != "":
 			n.State, n.Reason = api.NodeProblem, n.Info.Problem
 		case n.Info.Offer.Paused:
-			n.State, n.Reason = api.NodePaused, "paused by its owner"
+			n.State, n.Reason = api.NodePaused, pausedWhy(n.Info.Offer)
 		case n.Draining:
 			n.Reason = "taking no new work"
 		default:
@@ -76,6 +76,20 @@ func (s *Server) survey() ([]api.Node, []run, error) {
 	return nodes, held, nil
 }
 
+// pausedWhy is why a node's owner lets no new work in. A time is as the clocks
+// at that machine show it, since the reader's are not known here.
+func pausedWhy(o api.Offer) string {
+	if o.Lending == nil || o.Lending.From == nil {
+		return "paused by its owner"
+	}
+	from, where := *o.Lending.From, ""
+	_, there := from.Zone()
+	if _, here := from.Local().Zone(); here != there {
+		where = ", its local time"
+	}
+	return "its owner lends it again on " + from.Format("Monday at 15:04") + where
+}
+
 // slotOf is a node as the scheduler sees it. What its workspaces hold is not
 // there for runs, even when these are gone.
 func slotOf(n api.Node) slot {
@@ -86,7 +100,11 @@ func slotOf(n api.Node) slot {
 		disk = int64(o.Disk) - kept
 	}
 	usable := slices.DeleteFunc(slices.Clone(n.Info.GPUs), func(g api.GPU) bool { return !g.Usable() })
-	return slot{id: n.ID, name: n.Name, images: o.Images, shares: o.Shares, closed: n.Reason, old: n.Info.Level < 1, noApps: n.Info.NoApps,
+	var back time.Time
+	if o.Lending != nil && o.Lending.From != nil && n.State == api.NodePaused {
+		back = *o.Lending.From
+	}
+	return slot{id: n.ID, name: n.Name, back: back, images: o.Images, shares: o.Shares, closed: n.Reason, old: n.Info.Level < 1, noApps: n.Info.NoApps,
 		gpus: n.Info.GPUs, noGPUs: n.Info.NoGPUs, kept: kept,
 		offer: room{size{o.MilliCPUs(), int64(o.Memory), disk, int64(len(usable))}, usable}}
 }
@@ -311,13 +329,16 @@ func (s *Server) view(x run) api.Run {
 	switch {
 	case x.State == api.Queued:
 		x.Node, x.GPUs, x.GPUUse = "", nil, nil
+		before := x.Reason
 		x.Waiting = &api.Waiting{Summary: "waiting to be scheduled"}
 		if b := s.board.Load(); b != nil && b.waiting[x.ID] != nil {
 			w := *b.waiting[x.ID]
 			x.Waiting = &w
 		}
 		x.Reason = x.Waiting.Summary
-		if x.losses > 0 {
+		if before != "" {
+			x.Reason = before + ", so it will start again: " + x.Reason
+		} else if x.losses > 0 {
 			x.Reason = "its node was lost, so it will start again: " + x.Reason
 		}
 	case x.State.Final():
@@ -344,6 +365,9 @@ func (s *Server) view(x run) api.Run {
 		if y := s.session(x.nodeID); y != nil {
 			st := y.status(api.AssignmentID(x.ID, x.Attempt))
 			x.GPUUse, x.Use = st.GPU, st.Use
+			if n := y.info(); n != nil && n.Offer.Lending != nil {
+				x.StopsAt = n.Offer.Lending.StopsAt
+			}
 		}
 		at := s.goneSince(x.nodeID)
 		switch {
@@ -353,7 +377,7 @@ func (s *Server) view(x run) api.Run {
 				x.Reason += fmt.Sprintf(". It will start again elsewhere if the node stays away until %s", at.Add(s.lostAfter).UTC().Format("15:04 MST"))
 			}
 		case x.stopRequested:
-			x.State, x.Reason = api.Stopping, x.stopReason
+			x.State, x.Reason, x.StopsAt = api.Stopping, x.stopReason, nil
 		case x.Spec.App != nil && x.State == api.Running:
 			x.App = &api.AppStatus{Ready: x.readyAt != nil, ReadyAt: x.readyAt}
 			if at := s.stopsAt(x); at != nil && time.Until(*at) < warning(time.Duration(x.Spec.App.IdleAfter)) {

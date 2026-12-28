@@ -146,12 +146,15 @@ Show or change what the pool may use.
 | Option | |
 |---|---|
 | `--allow-image PATTERN` | Pattern of images that may run, such as 'registry.example.org/\*'; may be repeated. 'any' lifts the restriction |
+| `--at-end WHAT` | What running work does at the end of those hours: finish (the default) or stop |
 | `--cpus NUMBER` | CPUs the pool may use; 0 means all |
 | `--disk SPACE` | Disk space the pool may use, such as 200GiB; 0 means most of what is free |
 | `--gpu ID` | ID of a GPU the pool may use, or how it begins; may be repeated. 'all' and 'none' work too |
+| `--hours WHEN` | When this machine takes work, such as 'mon-fri 18:00-08:00', '18:00-08:00' for every day or 'sat,sun' for whole days; may be repeated. 'always' lifts the restriction |
 | `--memory MEMORY` | Memory the pool may use, such as 32GiB; 0 means all but a tenth |
 | `--share NAME=DIRECTORY` | NAME=DIRECTORY of storage that this machine shares with others; may be repeated. {user} in it stands for the user's name. 'none' takes all away |
 | `--state DIRECTORY` | Directory of the agent's identity and runs (default "~/.config/cfab/agent", or as root "/var/lib/cfab/agent") |
+| `--warn DURATION` | With --at-end stop: how long before that its users are told, and no more work is taken (default 15m) |
 
 ### `cfab agent pause [--evict]`
 
@@ -168,6 +171,7 @@ Take work again.
 
 | Option | |
 |---|---|
+| `--for LONG` | Take work for this long outside the machine's hours too, such as 3h or 7d |
 | `--state DIRECTORY` | Directory of the agent's identity and runs (default "~/.config/cfab/agent", or as root "/var/lib/cfab/agent") |
 
 ## The pool, for administrators

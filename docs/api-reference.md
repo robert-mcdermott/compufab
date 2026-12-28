@@ -1027,6 +1027,7 @@ A job or an app, from the moment it was submitted.
 | `spec` | [RunSpec](#runspec) | What was asked for, with everything that was left out filled in. |
 | `state` | [RunState](#runstate) | Where it is in its life. |
 | `reason` | `string`, optional | Why it is in this state, in words, if there is more to say. |
+| `stops_at` | `time`, optional | When it will be stopped because the owner of its machine takes that back. Set some time before. |
 | `waiting` | [Waiting](#waiting), optional | Why it has not started, while it is queued. |
 | `node` | `string`, optional | The machine it is on, or was on. |
 | `attempt` | `integer`, optional | How often it was given to a machine. It is more than 1 if a machine was lost. |
@@ -1580,10 +1581,28 @@ What the owner of a machine lets the pool use.
 | `gpus` | `integer`, optional | Whole GPUs. |
 | `allow_images` | list of `string`, optional | Patterns for the images that may run there. Without them, any may. |
 | `shares` | list of `string`, optional | The names of the shared storages it has. |
-| `paused` | `boolean`, optional | Whether the owner wants it back for now. |
+| `paused` | `boolean`, optional | Whether it takes no new work, because its owner has paused it or does not lend it at this hour. |
+| `lending` | [Lending](#lending), optional | When its owner lends it, if there are hours for that. |
 
 ```json
 {"cpus": 32, "memory": "128GiB", "disk": "600GiB", "gpus": 2, "shares": ["lab"]}
+```
+
+### Lending
+
+When the owner of a machine lends it to the pool. The times have the machine's own time zone. If its owner has paused it, all of
+them are missing.
+
+| Field | Type | |
+|---|---|---|
+| `hours` | list of `string` | The hours of the week in which it takes new work, by its own clock. |
+| `at_end` | `string` | What running work does when they end. It may finish, or it is stopped. {finish|stop} |
+| `until` | `time`, optional | Until when it takes new work, if it does. Missing if that has no end. |
+| `from` | `time`, optional | When it takes new work again, if it does not now. |
+| `stops_at` | `time`, optional | When the work that still runs is stopped. Set some time before. |
+
+```json
+{"hours": ["18:00-08:00", "sat,sun"], "at_end": "finish", "until": "2026-03-02T08:00:00Z"}
 ```
 
 ### GPU
@@ -2122,6 +2141,6 @@ Whether a machine takes new work, and if not, why.
 |---|---|
 | `ready` | It takes new work |
 | `draining` | An administrator is emptying it |
-| `paused` | Its owner wants it back |
+| `paused` | Its owner wants it back, or does not lend it at this hour |
 | `problem` | Something there has to be repaired |
 | `offline` | It is not connected |

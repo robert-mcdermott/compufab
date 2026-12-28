@@ -26,6 +26,39 @@ need. The machine's page shows how much they hold.
 
 ![The page of the machine gpu-1, with bars for its CPUs and memory and a table of the runs on it](images/machine.webp "A machine, and what runs on it")
 
+## Lend it only at some hours
+
+**A workstation can take work at night and give itself back in the morning.** Its owner sets the hours on the machine:
+
+```bash
+sudo cfab agent offer --hours 18:00-08:00 --hours sat,sun
+```
+
+This one takes work every night and all weekend. `--hours 'mon-fri 18:00-08:00'` would mean five nights, the last from Friday
+to Saturday, because the days say when the hours begin. They follow the machine's own clock, also when that changes for summer.
+After you have changed its time zone, restart the agent. `--hours always` takes the hours away again.
+
+**When the hours end, no new work comes, and what is running may finish.** That can take a while, above all for notebooks and
+for jobs without a time limit. If you need the whole machine back on time, have the work stopped:
+
+```bash
+sudo cfab agent offer --at-end stop --warn 30m
+```
+
+Then the machine takes no new work in the last 30 minutes, and the portal tells the people whose work still runs there.
+Without `--warn`, that is 15 minutes. At the end of the hours their work is stopped. Jobs whose owners allowed it start again on
+another machine, or here in the evening. The others count as failed. Files in workspaces stay.
+
+| To | Command |
+|---|---|
+| See the hours, and what they mean right now | `sudo cfab agent offer` |
+| Take the machine back at once | `sudo cfab agent pause --evict` |
+| Go back to the hours after that | `sudo cfab agent resume` |
+| Lend it all day too while you are on vacation | `sudo cfab agent resume --for 7d` |
+
+The dashboard shows until when such a machine is lent, or when it is back. A run that needs that machine, for example because
+its workspace is there, says so on its page and waits.
+
 ## Macs
 
 A Mac runs jobs and apps in Linux containers. Leave out `sudo` in all commands. The agent runs for as long as its terminal is
