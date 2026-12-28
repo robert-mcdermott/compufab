@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"maps"
 	"reflect"
 	"strings"
 )
@@ -9,6 +10,15 @@ import (
 // the tag "about", and those that may be left out have omitempty. A type that
 // reads itself from JSON is text to the assistant.
 func Schema(of any) any { return schema(reflect.TypeOf(of)) }
+
+// Without is a schema that does not mention one of its fields.
+func Without(schema any, field string) any {
+	out := maps.Clone(schema.(object))
+	fields := maps.Clone(out["properties"].(object))
+	delete(fields, field)
+	out["properties"] = fields
+	return out
+}
 
 func schema(t reflect.Type) object {
 	if reflect.PointerTo(t).Implements(reflect.TypeFor[interface{ UnmarshalJSON([]byte) error }]()) {

@@ -241,6 +241,12 @@ func (s *RunSpec) normalizeFiles() error {
 		return &FieldError{"disk", "must be at least 16MiB"}
 	case s.Workspace == "" && s.WorkspacePath != "":
 		return &FieldError{"workspace_path", "needs a workspace"}
+	case s.Upload != "" && !uploadID.MatchString(s.Upload): // It names a file on the server.
+		return &FieldError{"upload", "must be the ID that the server gave to the files"}
+	case s.Upload != "" && s.App != nil:
+		return &FieldError{"upload", "is only for jobs; an app finds files in its workspace"}
+	case s.Upload != "" && (within(s.Outputs, SentPath) || within(SentPath, s.Outputs)):
+		return &FieldError{"outputs", "must not overlap with " + SentPath + ", where the files are that were sent"}
 	case s.Workspace == "":
 		return nil
 	}
@@ -250,6 +256,9 @@ func (s *RunSpec) normalizeFiles() error {
 	}
 	if within(s.WorkspacePath, s.Outputs) || within(s.Outputs, s.WorkspacePath) {
 		return &FieldError{"workspace_path", fmt.Sprintf("must not overlap with %s, where outputs go", s.Outputs)}
+	}
+	if s.Upload != "" && (within(s.WorkspacePath, SentPath) || within(SentPath, s.WorkspacePath)) {
+		return &FieldError{"workspace_path", "must not overlap with " + SentPath + ", where the files are that were sent"}
 	}
 	if strings.HasPrefix(s.Workspace, SharedPrefix) {
 		return s.CheckShared()

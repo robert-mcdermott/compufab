@@ -113,7 +113,7 @@ func TestDiskWithWorkspaces(t *testing.T) {
 
 // The agent checks what a server sends, which may be up to no good.
 func TestUntrustedServer(t *testing.T) {
-	m := &Manager{runs: map[string]*run{}, declined: map[string]error{}, log: slog.New(slog.DiscardHandler),
+	m := &Manager{ctx: t.Context(), runs: map[string]*run{}, declined: map[string]error{}, log: slog.New(slog.DiscardHandler),
 		policy: func() (api.NodeInfo, error) {
 			return api.NodeInfo{GPUs: []api.GPU{{ID: "GPU-1", SharesMemory: true}}, Offer: api.Offer{Amount: api.Amount{CPUs: 1, Memory: 1 << 30}, Shares: []string{"lab"}, Images: []string{"good/*"}}}, nil
 		}}

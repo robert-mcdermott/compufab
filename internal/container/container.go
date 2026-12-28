@@ -224,6 +224,7 @@ type Config struct {
 	Memory    int64
 	User      string // "UID:GID", or empty for the image's own.
 	Groups    []string
+	Dir       string // Where the command starts, or empty for the image's own.
 	Mounts    []Mount
 	Devices   []string // By their names for the Container Device Interface.
 }
@@ -257,6 +258,9 @@ func (c *Client) Create(ctx context.Context, cfg Config) error {
 	body := map[string]any{"Image": withTag(cfg.Image), "Env": cfg.Env, "Labels": cfg.Labels, "HostConfig": host}
 	if cfg.User != "" {
 		body["User"] = cfg.User
+	}
+	if cfg.Dir != "" {
+		body["WorkingDir"] = cfg.Dir
 	}
 	if len(cfg.Command) > 0 {
 		body["Cmd"] = cfg.Command
@@ -368,7 +372,13 @@ func (c *Client) Put(ctx context.Context, name string, files ...File) error {
 	if err := w.Close(); err != nil {
 		return err
 	}
-	return c.do(ctx, "PUT", "/containers/"+name+"/archive", url.Values{"path": {"/"}}, &b, nil)
+	return c.Unpack(ctx, name, &b)
+}
+
+// Unpack puts what is in a tar archive into a container that has not started.
+// The paths in it begin at the top of the container.
+func (c *Client) Unpack(ctx context.Context, name string, archive io.Reader) error {
+	return c.do(ctx, "PUT", "/containers/"+name+"/archive", url.Values{"path": {"/"}}, archive, nil)
 }
 
 // Exec starts another program in a running container and connects to its input
@@ -490,7 +500,20 @@ func (c *Client) CopyOut(ctx context.Context, name, dir string) (io.ReadCloser, 
 	if err != nil {
 		return nil, err
 	}
-	return resp.Body, nil
+	body := bufio.NewReader(resp.Body)
+	if _, err := body.Peek(1); err != nil {
+		resp.Body.Close()
+		if err == io.EOF {
+			// Podman (5.6 at least) sometimes does that when the container has
+			// just ended. An archive has at least the directory itself.
+			err = errors.New("the runtime sent an empty archive")
+		}
+		return nil, err
+	}
+	return struct {
+		io.Reader
+		io.Closer
+	}{body, resp.Body}, nil
 }
 
 // Logs returns everything the container has written so far, from its first

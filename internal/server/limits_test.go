@@ -82,6 +82,29 @@ func TestHugeOutput(t *testing.T) {
 	}
 }
 
+// Podman sometimes sends nothing at all when a container has just ended. That
+// does not mean that the job left nothing.
+func TestEmptyArchive(t *testing.T) {
+	w := newWorld(t).up()
+	w.rt.mu.Lock()
+	w.rt.empty, w.rt.silent = 2, 2
+	w.rt.mu.Unlock()
+	r := w.submit(script("write:a.txt=results", "say:the end"))
+	w.until(r.ID, api.Succeeded)
+	w.eventually("the files", func() bool { r := w.get(r.ID); return r.Outputs != nil && r.Outputs.State == "ready" })
+	if _, b := w.call("GET", "/runs/"+r.ID+"/outputs/a.txt", nil); string(b) != "results" {
+		t.Fatalf("%s", b)
+	}
+	if got := w.log(r.ID); got != "the end\n" {
+		t.Fatalf("log: %q", got)
+	}
+	w.rt.mu.Lock()
+	defer w.rt.mu.Unlock()
+	if w.rt.empty != 0 || w.rt.silent != 0 {
+		t.Fatal("this tested nothing")
+	}
+}
+
 type endless struct{}
 
 func (endless) Read(p []byte) (int, error) { clear(p); return len(p), nil }

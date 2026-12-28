@@ -32,11 +32,12 @@ export const scenes = {
   launch: { who: 'maya', at: 'launch/jupyterlab-gpu', ready: 'form', size: form, kind: 'Work', guide: 'notebooks',
     title: 'Launch a notebook', says: 'The defaults are fine to begin with. Ask for more when you need it.',
     alt: 'A form to launch JupyterLab with a GPU, with fields for the workspace, CPUs, memory, GPUs and project.' },
-  'new-run': { who: 'maya', at: 'new', ready: 'form', size: form, kind: 'Work', guide: 'jobs',
+  'new-run': { who: 'maya', at: 'new', ready: 'form', size: [1000, 1040], kind: 'Work', guide: 'jobs',
     does: `const set = (n, v) => { const e = document.querySelector('[name=' + n + ']'); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
-      set('image', 'docker.io/library/python:3.12-slim-bookworm'); set('command', 'python -c "print(sum(range(10)))" > /outputs/result.txt'); set('cpus', '2'); set('memory', '4GiB');`,
-    title: 'Start a job', says: 'An image, a command and how much it needs. The form says what could start right away.',
-    alt: 'The New job form with a container image, a shell command, 2 CPUs and 4 GiB of memory filled in.' },
+      set('image', 'docker.io/library/python:3.12-slim-bookworm'); set('command', 'python train.py --out /outputs'); set('cpus', '2'); set('memory', '4GiB');
+      const d = new DataTransfer(), i = document.querySelector('.drop input'); d.items.add(new File(['x'.repeat(4608)], 'train.py')); d.items.add(new File(['x'.repeat(65536)], 'labels.csv')); i.files = d.files; i.dispatchEvent(new Event('change'));`,
+    title: 'Start a job', says: 'An image, a command, files from your computer and how much it needs. The form says what could start right away.',
+    alt: 'The New job form with a container image, a shell command, two files to send, 2 CPUs and 4 GiB of memory filled in.' },
   run: { who: 'maya', at: 'runs/{train-unet-fold3}', ready: 'pre:not([hidden])', size: [1120, 860], kind: 'Work', guide: 'jobs',
     title: 'Follow a job', says: 'Its output as it is written, and how busy its GPUs are.',
     alt: 'The page of the running job train-unet-fold3 with its machine, its two GPUs, how much of them it uses, and the output of the training so far.' },

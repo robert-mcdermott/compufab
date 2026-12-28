@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -26,6 +28,8 @@ type pretend struct {
 	log      string
 	files    map[string]string
 	asked    []string // Everything that was asked for.
+	most     api.Bytes
+	uploads  []map[string]string
 }
 
 func (p *pretend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -39,6 +43,26 @@ func (p *pretend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(api.Me{User: api.User{Name: "ann", Role: api.Admin}})
 	case path == "/projects":
 		answer(p.projects)
+	case path == "/server":
+		answer(api.ServerInfo{MaxUpload: p.most})
+	case path == "/uploads":
+		got := map[string]string{}
+		for in := tar.NewReader(r.Body); ; {
+			h, err := in.Next()
+			if err == io.EOF {
+				break
+			} else if err != nil {
+				w.WriteHeader(400)
+				answer(api.Error{Message: "the files did not arrive completely"})
+				return
+			}
+			b, _ := io.ReadAll(in)
+			got[h.Name] = string(b)
+		}
+		p.uploads = append(p.uploads, got)
+		answer(api.Upload{ID: fmt.Sprint("up", len(p.uploads)), Files: len(got)})
+	case strings.HasPrefix(path, "/uploads/"):
+		w.WriteHeader(204)
 	case path == "/pool":
 		answer(api.Pool{Free: api.Amount{CPUs: 30, Memory: 100 << 30, GPUs: 1}, Largest: api.Amount{CPUs: 30, Memory: 100 << 30}, LargestNode: "lab-1"})
 	case path == "/nodes":
@@ -61,6 +85,11 @@ func (p *pretend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		n := api.Run{ID: fmt.Sprintf("new%d", len(p.runs)), Project: strings.Split(path, "/")[2], User: "ann", State: api.Queued, Assistant: r.Header.Get(api.AssistantHeader)}
 		if err := json.NewDecoder(r.Body).Decode(&n.Spec); err != nil {
 			p.t.Error(err)
+		}
+		if n.Spec.Image == "refused" {
+			w.WriteHeader(400)
+			answer(api.Error{Message: "no machine is large enough"})
+			return
 		}
 		p.runs = append([]api.Run{n}, p.runs...)
 		answer(n)
@@ -99,7 +128,7 @@ func (p *pretend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func pretending(t *testing.T) (*pretend, *helper) {
-	p := &pretend{t: t, projects: []api.Project{{Name: "default"}, {Name: "imaging", Quota: api.Quota{GPUs: 4}}}}
+	p := &pretend{t: t, most: 1 << 30, projects: []api.Project{{Name: "default"}, {Name: "imaging", Quota: api.Quota{GPUs: 4}}}}
 	add := func(id, user, project, assistant string, state api.State, gpus int) {
 		p.runs = append(p.runs, api.Run{ID: id, User: user, Project: project, Assistant: assistant, State: state,
 			Spec: api.RunSpec{Image: "img", CPUs: 1, Memory: 1 << 30, GPUs: gpus, Env: map[string]string{"KEY": "hidden-value"}}})
@@ -328,6 +357,66 @@ func TestAssistantReadsFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(h.saveTo, "helped")); !os.IsNotExist(err) {
 		t.Error("half of the files are left: ", err)
+	}
+}
+
+func TestAssistantSendsFiles(t *testing.T) {
+	p, h := pretending(t)
+	schema := func() string {
+		i := slices.IndexFunc(h.tools(), func(x mcp.Tool) bool { return x.Name == "start_job" })
+		b, _ := json.Marshal(h.tools()[i].Input)
+		return string(b)
+	}
+	if s := schema(); !strings.Contains(s, `"files":{"`) || strings.Contains(s, `"send":{`) {
+		t.Error(s)
+	}
+	h.expect(t, "start_job", `{"image":"img","files":[{"path":"train.py","text":"print()"},{"path":"lib/a.txt","text":""}]}`, `"state":"queued"`)
+	if got := p.uploads[0]; !maps.Equal(got, map[string]string{"train.py": "print()", "lib/a.txt": ""}) || p.runs[0].Spec.Upload != "up1" {
+		t.Errorf("%q %+v", got, p.runs[0].Spec)
+	}
+	for _, name := range []string{"../a", "/etc/a", "", ".", "a//b"} {
+		in, _ := json.Marshal(map[string]any{"image": "img", "files": []jobFile{{name, "x"}}})
+		h.expect(t, "start_job", string(in), "error: files: ", "is not a path below /job")
+	}
+	h.expect(t, "start_job", `{"image":"img","files":[{"path":"a","text":"x"},{"path":"a","text":"y"}]}`, "error: two of the files would be called a")
+	h.expect(t, "start_job", `{"image":"img","files":[{"path":"a","text":"x"},{"path":"a/b","text":"y"}]}`, "error: a would be both")
+	in, _ := json.Marshal(map[string]any{"image": "img", "files": []jobFile{{"a", strings.Repeat("x", mostText+1)}}})
+	h.expect(t, "start_job", string(in), "error: files: these are larger than 1 MiB")
+	h.expect(t, "start_job", `{"image":"img","send":["a"]}`, "error: send: the user has not allowed")
+
+	// With leave, it can also send what is in one directory, and nothing else.
+	out := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree(t, out, "private")
+	tree(t, dir, "train.py", "data/x.csv", ".git/config", ".env", "sub/.env.local", "sub/ok")
+	for link, to := range map[string]string{"away": out, "file": filepath.Join(out, "private"), "nice": ".env"} {
+		if err := os.Symlink(to, filepath.Join(dir, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.sendFrom = dir
+	if s := schema(); !strings.Contains(s, `"send":{`) {
+		t.Error(s)
+	}
+	n := len(p.uploads)
+	for _, name := range []string{"..", "/etc/passwd", out, "../" + filepath.Base(out), "away", "away/private", "file", "", "data/../../x"} {
+		in, _ := json.Marshal(map[string]any{"image": "img", "send": []string{name}})
+		h.expect(t, "start_job", string(in), "error: send: ")
+	}
+	for _, name := range []string{".env", "nice", "sub/.env.local", ".", "sub"} {
+		in, _ := json.Marshal(map[string]any{"image": "img", "send": []string{name}})
+		h.expect(t, "start_job", string(in), "error: send: ", "often holds passwords or keys")
+	}
+	h.expect(t, "start_job", `{"image":"img","send":["none"]}`, "error: send: there is no none in ")
+	if len(p.uploads) != n {
+		t.Errorf("it sent %q", p.uploads[n:])
+	}
+	h.expect(t, "start_job", `{"image":"img","send":["data","train.py"],"files":[{"path":"run.sh","text":"go"}]}`, `"state":"queued"`)
+	if got := p.uploads[n]; !maps.Equal(got, map[string]string{"train.py": "train.py", "data/": "", "data/x.csv": "data/x.csv", "run.sh": "go"}) {
+		t.Errorf("%q", got)
 	}
 }
 

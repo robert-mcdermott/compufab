@@ -178,7 +178,8 @@ say "a stopped job was asked to exit first"
 cfab nodes resume two
 cfab nodes drain one
 once=$(job "$IMAGE" sh -c 'echo once; sleep 8; echo finished')
-again=$(job --rerun "$IMAGE" sh -c 'echo begun; sleep 5; echo finished')
+echo 'echo begun; test ! -e mine; echo >mine; sleep 5; echo finished' >"$TMP/again.sh"
+again=$(job --rerun --send "$TMP/again.sh" "$IMAGE" sh -e again.sh 2>/dev/null)
 wait_for "logs $once" once
 wait_for "logs $again" begun
 kill_agent two
@@ -189,7 +190,7 @@ start_agent two
 same "$(cfab logs -f "$again" | grep -v '^$' | flat)" 'begun [CompuFab: its machine was lost or taken back. The run started again from here] begun finished '
 same "$(cfab logs -f "$once" | flat)" 'once finished '
 wait_for "show $once" succeeded
-say "after losing a node, only the job that allowed it ran again"
+say "after losing a node, only the job that allowed it ran again, with the file that was sent with it"
 
 (
 	set +e
@@ -240,7 +241,29 @@ d=$!
 	same "$(cfab outputs "$id" | awk 'NR == 2 {print $NF}')" y
 ) && say "files a job leaves can be downloaded" &
 e=$!
-for p in $a $b $m $c $d $e; do wait $p; done
+(
+	mkdir -p "$TMP/work/data/.git" "$TMP/work/empty" "$TMP/work/two words"
+	cd "$TMP/work"
+	printf '#!/bin/sh\npwd; stat -c %%a . run.sh data; ls -A; ls -A data; cat "two words/ünï"; echo new >data/new; cksum <large\n' >run.sh
+	chmod +x run.sh
+	echo hello >'two words/ünï'
+	echo secret >.env
+	echo x >data/.git/config
+	ln -s run.sh link
+	seq 1 900000 >large
+	! cfab run --send . "$IMAGE" ./run.sh >/dev/null 2>"$TMP/sent" || die 'should have failed'
+	grep -q '.env often holds passwords or keys' "$TMP/sent" || die "$(cat "$TMP/sent")"
+	echo .env >.cfabignore
+	id=$(job --send . "$IMAGE" ./run.sh 2>"$TMP/sent")
+	grep -q '^sending 3 files, 5.9 MiB; left out: .git, links, what .cfabignore says$' "$TMP/sent" || die "$(cat "$TMP/sent")"
+	same "$(cfab logs -f "$id" | flat)" "/job 777 777 777 data empty large run.sh two words hello $(cksum <large) "
+	cfab outputs --sent --to "$TMP/back" "$id" >/dev/null 2>&1
+	cmp large "$TMP/back/large"
+	[ -x "$TMP/back/run.sh" ] || die 'run.sh is no longer a program'
+	cfab show "$id" | grep '^Sent with it  *3 files, 5.9 MiB' >/dev/null || die "$(cfab show "$id")"
+) && say "files sent with a job are in its container, and can be downloaded again" &
+f=$!
+for p in $a $b $m $c $d $e $f; do wait $p; done
 
 # The script from docs/api.md, as someone would copy it from there.
 sed -n '/^```python$/,/^```$/p' docs/api.md | sed '1d;$d' >"$TMP/run.py"
@@ -272,20 +295,23 @@ def use(tool, **given):
 ask("initialize", protocolVersion="2025-11-25", capabilities={}, clientInfo={"name": "e2e", "version": "1"})
 print(len(ask("tools/list")["tools"]), "tools")
 if "--read-only" not in options:
-    run = json.loads(use("start_job", image=image, memory="64MiB", command=["sh", "-c", "echo hello; echo 42 >/outputs/answer"]))["run"]
+    run = json.loads(use("start_job", image=image, memory="64MiB", command=["sh", "-c", "sh hello.sh; cp note.txt /outputs/answer"],
+        files=[{"path": "hello.sh", "text": "echo hello\n"}], send=["note.txt"]))["run"]
     print(json.loads(use("show_run", run=run, wait_seconds=50))["state"], run)
     print(use("read_run_output", run=run).split()[-1], use("read_run_file", run=run, path="answer").split()[-1])
     print(use("save_run_files", run=run).split()[0], use("start_job", image=image, gpus=1))
 mcp.stdin.close()
 sys.exit(mcp.wait(5))
 EOP
-${PYTHON:-python3} "$TMP/assistant.py" "$TMP/cfab" "$IMAGE" --max-gpus 0 --save-to "$TMP/kept" >"$TMP/assistant" || die "$(cat "$TMP/assistant")"
+mkdir "$TMP/notes"
+echo 42 >"$TMP/notes/note.txt"
+${PYTHON:-python3} "$TMP/assistant.py" "$TMP/cfab" "$IMAGE" --max-gpus 0 --save-to "$TMP/kept" --send-from "$TMP/notes" >"$TMP/assistant" || die "$(cat "$TMP/assistant")"
 id=$(sed -n 's/^succeeded //p' "$TMP/assistant")
 same "$(sed "s/ $id//" "$TMP/assistant" | flat)" '9 tools succeeded hello 42 Saved gpus: the user allows you 0 GPUs at a time '
 same "$(cat "$TMP/kept/$id/answer")" 42
-cfab show "$id" | grep -q '^Assistant  *e2e' || die "$(cfab show "$id")"
+cfab show "$id" | grep '^Assistant  *e2e' >/dev/null || die "$(cfab show "$id")"
 same "$(${PYTHON:-python3} "$TMP/assistant.py" "$TMP/cfab" "$IMAGE" --read-only)" '6 tools'
-say "an AI assistant runs a job and reads its results, within its limits"
+say "an AI assistant sends files with a job and reads its results, within its limits"
 
 # A notebook, as two people's browsers would use it.
 web() { # PERSON, then arguments for curl. Prints the status, and leaves the answer in $TMP/answer.

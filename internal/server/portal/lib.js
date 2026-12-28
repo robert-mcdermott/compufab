@@ -32,14 +32,14 @@ export class ApiError extends Error {
 }
 
 // api calls the server. It throws ApiError if the server refuses, and another
-// error if there was no answer.
+// error if there was no answer. A Blob is sent as it is.
 export async function api(method, path, body, options = {}) {
   const resp = await fetch('/api/v1' + path, {
     method,
     cache: 'no-store',
     ...options,
-    headers: { ...(body && { 'Content-Type': 'application/json' }), ...options.headers },
-    body: body && JSON.stringify(body),
+    headers: { ...(body && !(body instanceof Blob) && { 'Content-Type': 'application/json' }), ...options.headers },
+    body: body instanceof Blob ? body : body && JSON.stringify(body),
   });
   if (resp.ok) return resp.status === 204 ? null : resp.json();
   const error = new ApiError(resp.status, await resp.json().catch(() => ({})));

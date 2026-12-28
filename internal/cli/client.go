@@ -107,6 +107,10 @@ func (c *client) open(ctx context.Context, method, path string, header http.Head
 		}
 		body = bytes.NewReader(b)
 	}
+	return c.request(ctx, method, path, header, body)
+}
+
+func (c *client) request(ctx context.Context, method, path string, header http.Header, body io.Reader) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.Server+c.address(path), body)
 	if err != nil {
 		return nil, err

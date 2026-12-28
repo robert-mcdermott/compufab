@@ -252,10 +252,18 @@ the templates that came with it, unless an administrator has changed or removed 
 | Shared workspace | A shared filesystem already mounted on several nodes | Files that should follow the user to any node |
 | Local workspace | One node, in a Docker or Podman volume | Pools with no shared storage. Later runs that use it must go to the same node |
 | Outputs | Copied to the server when a job ends | Results to download |
+| Sent files | The server, and a copy in the container | Scripts and small data for one job |
 
 Every run gets an empty directory, `/outputs` unless it asks for another, whose files are kept when it ends, also when it
 fails. The server copies them before the container is deleted. It keeps only plain files and directories, up to 10 GiB per
 run, and always sends them as downloads, so that nothing a job wrote can act as part of the portal.
+
+**Files can be sent with a job.** They go to the server first, on their own, and the job then names them. So a job never starts
+with half of its files, and one that waits, or starts again elsewhere, gets them as they were. The agent makes the container and
+says that it is there. The server then sends the files over the agent's connection, and the agent puts them straight into
+`/job`, before anything starts. It takes only plain files and directories, and lists every directory before what is in it, so
+that a link in the image cannot lead them elsewhere. With shared storage, an image that already has something at `/job` is
+refused. Agents that are too old for this get no such jobs. The files stay as long as the outputs of the job.
 
 **Logs and outputs stay for good unless an administrator sets after how many days they are deleted,** separately for the two.
 Every run then says until when its own are kept. The days count from when the files arrived on the server, not from when the
@@ -415,6 +423,8 @@ so the server needs no new port and gives no new rights.
 - **Few tools.** They cover jobs, their output and their files. An assistant gets nothing for people, machines or settings.
 - **Its limits are in this client,** not on the server. They keep an assistant from mistakes. Real limits are those of the
   project.
+- **Files of the user** go with a job only from the directory in `--send-from`. A link that leads out of it is refused, and so
+  is any file that often holds passwords.
 - **IDs and paths from an assistant are checked** before they become part of an address, so that they cannot lead to a request
   that no tool offers.
 - **A run says which assistant started it,** from the header `CompuFab-Assistant`. The assistant may stop only such runs.

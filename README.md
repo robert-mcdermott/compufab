@@ -17,7 +17,7 @@ which machine does the work or how to reach it.
 - Only the person who started an app can open it, though it runs on a machine that opens no port
 - Apps that nobody uses are stopped, after a warning
 - Ask for whole NVIDIA GPUs, by number, model or memory, and see how much of them a run used
-- Run a container somewhere in the pool, follow its output, stop it and download the files it leaves
+- Run a container somewhere in the pool, with files from your computer. Follow its output and download the files it leaves
 - Fair turns between projects and people, with limits per project. A job that waits says exactly what it is waiting for
 - The owner of each machine decides how much the pool may use and at which hours, and can take it back at any time
 - Workers connect out to the server and need no open ports

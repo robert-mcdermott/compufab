@@ -82,6 +82,10 @@ type RunSpec struct {
 	// Outputs is the directory whose files are kept when the run ends.
 	Outputs string `json:"outputs,omitempty"`
 
+	// Upload is the ID of files that were sent to the server before. They are in
+	// SentPath when the run starts, which is also where its command begins.
+	Upload string `json:"upload,omitempty"`
+
 	// Workspace names files that outlive the run, and WorkspacePath is where
 	// the container finds them.
 	Workspace     string `json:"workspace,omitempty"`
@@ -122,6 +126,11 @@ const (
 	Rerun          = "rerun"
 	DefaultOutputs = "/outputs"
 )
+
+// SentPath is where a run finds the files that were sent with it.
+const SentPath = "/job"
+
+var uploadID = regexp.MustCompile(`^[a-z0-9]{1,40}$`)
 
 // GPUVariable asks NVIDIA's own container runtime for GPUs. The agent sets it to
 // give none, because where that runtime is the default, an image or a person
@@ -214,6 +223,7 @@ type Run struct {
 	GPUs       []GPU      `json:"gpus,omitempty"`    // Those it holds, or held at its end.
 	GPUUse     *GPUUse    `json:"gpu_use,omitempty"` // Once measured.
 	Use        *Use       `json:"use,omitempty"`     // While it runs, once measured.
+	Sent       *Sent      `json:"sent,omitempty"`    // The files that were sent with it.
 	Outputs    *Outputs   `json:"outputs,omitempty"`
 	App        *AppStatus `json:"app,omitempty"`       // While an app is running.
 	LockedBy   string     `json:"locked_by,omitempty"` // Who asked that it not be stopped.
@@ -266,9 +276,10 @@ type NodeInfo struct {
 }
 
 // AgentLevel goes up when runs can ask for something that older agents would
-// silently leave out. Level 1 brought apps, workspaces and disk limits.
-// GPUs needed no new level, since an agent that does not know them reports none.
-const AgentLevel = 1
+// silently leave out. Level 1 brought apps, workspaces and disk limits, and
+// level 2 files that are sent with a job. GPUs needed no new level, since an
+// agent that does not know them reports none.
+const AgentLevel = 2
 
 // Snapshot is everything an agent knows. Agents send a full one every time
 // something changes, so a missed message never leaves the server wrong.
@@ -288,6 +299,7 @@ type RunStatus struct {
 	Lost       bool       `json:"lost,omitempty"`       // It failed because of the node, not by itself.
 	TakenBack  bool       `json:"taken_back,omitempty"` // Lost because the machine's owner wanted it back.
 	Cause      Cause      `json:"cause,omitempty"`
+	WantsFiles bool       `json:"wants_files,omitempty"` // Its container is there, and waits for the files that were sent with it.
 	ExitCode   *int       `json:"exit_code,omitempty"`
 	StartedAt  *time.Time `json:"started_at,omitempty"`
 	ReadyAt    *time.Time `json:"ready_at,omitempty"` // When an app first answered.

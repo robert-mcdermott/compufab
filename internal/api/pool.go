@@ -35,6 +35,24 @@ type Outputs struct {
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
 }
 
+// Upload is a set of files on the server that a job can be started with, once.
+type Upload struct {
+	ID        string    `json:"id"`
+	Files     int       `json:"files"`
+	Size      Bytes     `json:"size"`
+	Note      string    `json:"note,omitempty"`
+	ExpiresAt time.Time `json:"expires_at"` // Then they are deleted, unless a job has them.
+}
+
+// Sent describes the files that were sent with a run. They stay as long as its
+// outputs.
+type Sent struct {
+	Files     int        `json:"files"`
+	Size      Bytes      `json:"size"`
+	Until     *time.Time `json:"until,omitempty"` // When they will be deleted, if ever.
+	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+}
+
 // Keep is how many days after a run logs and outputs are deleted. 0 means that
 // they stay for good.
 type Keep struct {
@@ -62,6 +80,7 @@ type Storage struct {
 	Keep    Keep   `json:"keep"`
 	Logs    Bytes  `json:"logs"`
 	Outputs Bytes  `json:"outputs"`
+	Sent    Bytes  `json:"sent"`           // Files that were sent with jobs. They go when the outputs do.
 	Free    *Bytes `json:"free,omitempty"` // On the same disk, if known.
 }
 
@@ -253,8 +272,9 @@ type NewProject struct {
 type ServerInfo struct {
 	Version     string `json:"version"`
 	Fingerprint string `json:"fingerprint"`
-	Install     string `json:"install,omitempty"` // The command that installs the same version, if it is a release.
-	Address     string `json:"address,omitempty"` // Where other machines probably reach it, for people who know it as localhost.
+	Install     string `json:"install,omitempty"`    // The command that installs the same version, if it is a release.
+	MaxUpload   Bytes  `json:"max_upload,omitempty"` // The most that can be sent with one job. A server older than 0.8 takes no files.
+	Address     string `json:"address,omitempty"`    // Where other machines probably reach it, for people who know it as localhost.
 }
 
 // AuditEntry records who did what.

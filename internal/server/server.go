@@ -68,6 +68,7 @@ type Options struct {
 	Cert, Key  string
 	LostAfter  time.Duration // How long a node may be away before its rerunnable work moves.
 	MaxOutputs int64         // Bytes kept per run.
+	MaxUpload  int64         // Bytes that can be sent with one.
 	// Every app is served at one of AppListeners, or if AppDomain is set, at a
 	// host name of its own below that. With neither, apps cannot be opened.
 	AppListeners []net.Listener
@@ -113,6 +114,9 @@ type Server struct {
 	tidy    chan struct{} // Looks for old files at once.
 }
 
+// filesOfRuns are the directories with what belongs to runs.
+var filesOfRuns = []string{"logs", "outputs", "uploads"}
+
 func loadCA(dir string) (*pki.CA, error) {
 	ca, err := pki.LoadCA(dir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -130,8 +134,10 @@ func Open(dir string, o Options) (*Server, error) {
 	if _, err := os.Stat(filepath.Join(dir, "cfab.db")); err != nil { // Or an empty one would be made.
 		return nil, fmt.Errorf("the server's database is gone: %w", err)
 	}
-	if err := errors.Join(os.MkdirAll(filepath.Join(dir, "logs"), 0o700), os.MkdirAll(filepath.Join(dir, "outputs"), 0o700)); err != nil {
-		return nil, err
+	for _, kind := range filesOfRuns {
+		if err := os.MkdirAll(filepath.Join(dir, kind), 0o700); err != nil {
+			return nil, err
+		}
 	}
 	store, err := openStore(dir)
 	if err != nil {
@@ -140,7 +146,7 @@ func Open(dir string, o Options) (*Server, error) {
 	s := &Server{Options: o, dir: dir, store: store, ca: ca, log: o.Log, renewBelow: pki.NodeRenewBelow,
 		lostAfter: cmp.Or(o.LostAfter, 5*time.Minute), began: time.Now(),
 		sessions: map[string]*session{}, gone: map[string]time.Time{}, tally: newTally(), tidy: make(chan struct{}, 1)}
-	s.MaxOutputs = cmp.Or(s.MaxOutputs, 10<<30)
+	s.MaxOutputs, s.MaxUpload = cmp.Or(s.MaxOutputs, 10<<30), cmp.Or(s.MaxUpload, 1<<30)
 	s.signIns = throttle{fails: map[string][]time.Time{}, waiting: map[string]int{}, busy: make(chan struct{}, 2)}
 	s.used.last = map[string]time.Time{}
 	if o.SignIn != nil {

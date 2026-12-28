@@ -23,6 +23,7 @@ Run a job and follow its output.
 | `--outputs DIRECTORY` | Directory in the container whose files are kept (default "/outputs") |
 | `--project PROJECT` | Project to run in (default: the only one you have, or "default") |
 | `--rerun` | If its machine is lost, start it again on another; only for work that is safe to repeat |
+| `--send FILE` | A file or folder for the job, which finds it in /job and starts there; . means what is in this folder; may be repeated |
 | `--time-limit DURATION` | Stop it after this long, such as 2h; short runs can often start sooner |
 | `--workspace NAME` | One of your workspaces by name, or shared/NAME; it appears at /workspace |
 
@@ -48,6 +49,7 @@ List or download the files a run left.
 
 | Option | |
 |---|---|
+| `--sent` | Instead of what the run left, the files that were sent with it |
 | `--to DIRECTORY` | Download into this directory, which is created if needed |
 
 ### `cfab stop RUN`
@@ -128,6 +130,7 @@ Let an AI assistant use the pool, as you.
 | `--project PROJECT` | Keep the assistant to this project |
 | `--read-only` | Let the assistant look at runs, but not start or stop any |
 | `--save-to DIRECTORY` | Let the assistant save files of runs, in a directory of their own below this one |
+| `--send-from DIRECTORY` | Let the assistant send files from this directory with a job |
 
 ## This machine, for its owner
 
@@ -210,6 +213,7 @@ Run the server.
 | `--listen ADDRESS` | Address to listen on (default ":8443") |
 | `--lost-after DURATION` | How long a node may be away before runs that allow it start again elsewhere (default 5m0s) |
 | `--max-outputs SIZE` | Largest size of the files kept for one run (default 10GiB) |
+| `--max-upload SIZE` | Largest size of the files that are sent with one job (default 1GiB) |
 | `--oidc-client ID` | The client ID that the provider gave to CompuFab |
 | `--oidc-issuer ADDRESS` | Let people also sign in through the OpenID Connect provider at this address, such as https://login.microsoftonline.com/TENANT-ID/v2.0 |
 | `--oidc-name NAME` | What people call the provider, for the button: "Sign in with NAME" |

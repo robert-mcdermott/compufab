@@ -28,8 +28,8 @@ From then on, `shared/home` and `shared/lab` are among Ann's workspaces.
 
 ## Keep the disk from filling up
 
-The server keeps the log of every run and the files it leaves, for good unless you decide otherwise. An administrator sees what
-that takes up, and what is free, under **Storage** in the portal or with:
+The server keeps the log of every run, the files it leaves and those that were sent with it, for good unless you decide
+otherwise. An administrator sees what that takes up, and what is free, under **Storage** in the portal or with:
 
 ```bash
 cfab storage
@@ -44,5 +44,9 @@ cfab storage keep --logs 90 --outputs 30
 ```
 
 If that deletes something right away, it says what and does nothing, unless you add `--force`. From then on, every run shows
-until when its files are kept, so tell people to download what they need for longer. Workspaces are not affected, and backups
-still have what was deleted after they were made.
+until when its files are kept. Files that were sent with a job go when its outputs do. So tell people to download what they need
+for longer. Workspaces are not affected, and backups still have what was deleted after they were made.
+
+People can [send files with a job](files.md#send-files-with-a-job), up to 1 GiB each time. `--max-upload` for `cfab server`
+changes that. The server takes none while less than 1 GiB of its disk is free, and deletes those that no job was started with
+after a day.

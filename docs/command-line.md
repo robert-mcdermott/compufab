@@ -45,6 +45,7 @@ cfab run -d --name squares --cpus 2 --memory 2GiB --time-limit 2h --workspace ma
 | `cfab runs` | Your latest runs |
 | `cfab show ID` | Everything about one, and why it is waiting |
 | `cfab logs -f ID` | What it prints, until it ends |
+| `cfab run --send train.py IMAGE python train.py` | Start a job with [files from this computer](files.md#send-files-with-a-job) |
 | `cfab outputs --to results ID` | Download its files into the folder `results` |
 | `cfab stop ID` | Stop it |
 | `cfab lock ID` | Keep yourself and others from stopping it by mistake |

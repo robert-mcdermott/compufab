@@ -384,6 +384,9 @@ func (t *types) operation(g group, r *route) (object, error) {
 			return nil, err
 		}
 		o.set("requestBody", object{{"required", true}, {"content", b}})
+	} else if r.tar != "" {
+		o.set("requestBody", object{{"required", true}, {"description", "A tar archive with " + r.tar + "."},
+			{"content", object{{"application/x-tar", object{{"schema", object{{"type", "string"}, {"format", "binary"}}}}}}}})
 	}
 	answer := object{{"description", "Done"}}
 	switch {
