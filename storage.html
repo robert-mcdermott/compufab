@@ -50,15 +50,18 @@ them, <code>id ann</code> shows them:</p>
 <div class="code shell"><pre tabindex="0"><code>cfab users identity ann <span>--uid</span> 5001 <span>--gid</span> 5001 <span>--groups</span> 6000</code></pre></div>
 <p>From then on, <code>shared/home</code> and <code>shared/lab</code> are among Ann's workspaces.</p>
 <h2 id="keep-the-disk-from-filling-up">Keep the disk from filling up<a class="anchor" href="#keep-the-disk-from-filling-up" aria-label="Link to this section">#</a></h2>
-<p>The server keeps the log of every run and the files it leaves, for good unless you decide otherwise. An administrator sees what
-that takes up, and what is free, under <strong>Storage</strong> in the portal or with:</p>
+<p>The server keeps the log of every run, the files it leaves and those that were sent with it, for good unless you decide
+otherwise. An administrator sees what that takes up, and what is free, under <strong>Storage</strong> in the portal or with:</p>
 <div class="code shell"><pre tabindex="0"><code>cfab storage</code></pre></div>
 <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: What runs have left on the server"><picture><source media="(prefers-color-scheme: dark)" srcset="images/storage-dark.webp"><img src="images/storage.webp" alt="The Storage page with how long logs and outputs are kept and how much space they use" width="1960" height="1190" loading="lazy" decoding="async"></picture></button><figcaption>What runs have left on the server</figcaption></figure>
 <p>There you can also set after how many days they are deleted. This keeps logs for 90 days and outputs for 30:</p>
 <div class="code shell"><pre tabindex="0"><code>cfab storage keep <span>--logs</span> 90 <span>--outputs</span> 30</code></pre></div>
 <p>If that deletes something right away, it says what and does nothing, unless you add <code>--force</code>. From then on, every run shows
-until when its files are kept, so tell people to download what they need for longer. Workspaces are not affected, and backups
-still have what was deleted after they were made.</p>
+until when its files are kept. Files that were sent with a job go when its outputs do. So tell people to download what they need
+for longer. Workspaces are not affected, and backups still have what was deleted after they were made.</p>
+<p>People can <a href="files.html#send-files-with-a-job">send files with a job</a>, up to 1 GiB each time. <code>--max-upload</code> for <code>cfab server</code>
+changes that. The server takes none while less than 1 GiB of its disk is free, and deletes those that no job was started with
+after a day.</p>
 <div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="catalog.html"><span>Previous</span>Apps in the catalog</a><a class="next" href="sign-in.html"><span>Next</span>Single sign-on</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/storage.md">See this page on GitHub</a></p></div>
 </article>
 <aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#shared-storage">Shared storage</a></li><li class="level2"><a href="#keep-the-disk-from-filling-up">Keep the disk from filling up</a></li></ul></nav></aside>

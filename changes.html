@@ -37,6 +37,14 @@
 <p class="where">Reference</p>
 <h1>Changes</h1>
 <p>What each release brings. To get the latest one, run <code>sudo cfab update</code>, after a <a href="backup.html#back-up">backup</a>.</p>
+<h2 id="080">0.8.0<a class="anchor" href="#080" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Send files with a job.</strong> <code>cfab run --send train.py</code> puts a script or a whole folder into the job's container, where its
+command starts. In the portal, drop them on the <strong>New job</strong> form. Before, they had to be in a workspace.
+<a href="files.html#send-files-with-a-job">The guide</a> shows how. The files are kept as long as the job's results.</li><li><strong>AI assistants can write files for a job,</strong> such as a script. With <code>cfab mcp --send-from</code>, they can also send files from one
+folder on your computer.</li><li><strong>Results no longer get lost with Podman.</strong> If a machine was busy, Podman sometimes sent nothing when asked for the files of a
+job that had just ended. CompuFab took that for a job without files, and deleted them. Now it asks again. The same could
+happen to the last lines that a job printed.</li></ul>
+<p>Update the server first, then the machines. Jobs with files go only to machines whose agent has this version.</p>
 <h2 id="070">0.7.0<a class="anchor" href="#070" aria-label="Link to this section">#</a></h2>
 <ul><li><strong>AI assistants can use the pool.</strong> <code>cfab mcp</code> gives Claude Code, and others that support MCP, tools to see what is free,
 start jobs, follow them and read their results. You can keep one to looking, to a project, or to a number of GPUs.
@@ -75,7 +83,7 @@ tested with Keycloak, but not yet with real Entra ID.</li><li><strong>Installing
 <p>Known limits: web apps need machines with Linux; a Mac can only run jobs. Podman without root has not been tested.</p>
 <div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="roadmap.html"><span>Previous</span>Roadmap</a><span></span></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/CHANGELOG.md">See this page on GitHub</a></p></div>
 </article>
-<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#070">0.7.0</a></li><li class="level2"><a href="#060">0.6.0</a></li><li class="level2"><a href="#051">0.5.1</a></li><li class="level2"><a href="#050">0.5.0</a></li><li class="level2"><a href="#040">0.4.0</a></li><li class="level2"><a href="#030">0.3.0</a></li><li class="level2"><a href="#020">0.2.0</a></li><li class="level2"><a href="#010">0.1.0</a></li></ul></nav></aside>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#080">0.8.0</a></li><li class="level2"><a href="#070">0.7.0</a></li><li class="level2"><a href="#060">0.6.0</a></li><li class="level2"><a href="#051">0.5.1</a></li><li class="level2"><a href="#050">0.5.0</a></li><li class="level2"><a href="#040">0.4.0</a></li><li class="level2"><a href="#030">0.3.0</a></li><li class="level2"><a href="#020">0.2.0</a></li><li class="level2"><a href="#010">0.1.0</a></li></ul></nav></aside>
 </div>
 
 </main>

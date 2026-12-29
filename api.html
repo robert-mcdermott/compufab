@@ -58,7 +58,10 @@ CompuFab into something else, or where you cannot install a program.</p>
 <p>The job goes into the queue of the project <code>default</code>, and starts when a machine has room. The answer describes it, and begins
 with its <code>id</code>, which you need for everything else. <a href="api-reference.html#newrun">NewRun</a> lists what you can ask for, such as CPUs,
 memory, GPUs and a time limit.</p>
-<p>This shows what it prints, until it ends:</p>
+<p>If the job needs files of yours, such as a script, send them first as a tar archive. The answer has an <code>id</code>. Put it into the job
+as its <code>upload</code>. The job then finds the files in <code>/job</code>, where its command also starts:</p>
+<div class="code shell"><pre tabindex="0"><code>tar cf <span>-</span> train.py | curl <span>-H</span> &quot;Authorization: Bearer $TOKEN&quot; <span>-H</span> <span>&quot;Content-Type:</span> <span>application/x-tar&quot;</span> $FAB/api/v1/uploads <span>--data-binary</span> <span>@-</span></code></pre></div>
+<p>This shows what the job prints, until it ends:</p>
 <div class="code shell"><pre tabindex="0"><code>curl <span>-N</span> <span>-H</span> &quot;Authorization: Bearer $TOKEN&quot; &quot;$FAB/api/v1/runs/ID/logs?follow=1&quot;</code></pre></div>
 <p>And this shows how it went:</p>
 <div class="code shell"><pre tabindex="0"><code>curl <span>-H</span> &quot;Authorization: Bearer $TOKEN&quot; $FAB/api/v1/runs/ID</code></pre></div>

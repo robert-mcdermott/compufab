@@ -44,12 +44,17 @@ documentation of your software can often name one.</li><li><strong>Shell command
 <div class="code shell"><pre tabindex="0"><code>echo Counting
 python <span>-c</span> &quot;open('/outputs/squares.txt', 'w').write(' '.join(str(n * n) for n in range(10)))&quot;
 echo Done</code></pre></div>
-<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: A new job. The form says what could start right away"><picture><source media="(prefers-color-scheme: dark)" srcset="images/new-run-dark.webp"><img src="images/new-run.webp" alt="The New job form with a container image, a shell command, CPUs and memory filled in" width="1750" height="1435" loading="lazy" decoding="async"></picture></button><figcaption>A new job. The form says what could start right away</figcaption></figure>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: A new job. The form says what could start right away"><picture><source media="(prefers-color-scheme: dark)" srcset="images/new-run-dark.webp"><img src="images/new-run.webp" alt="The New job form with a container image, a shell command, two files to send, CPUs and memory filled in" width="1750" height="1820" loading="lazy" decoding="async"></picture></button><figcaption>A new job. The form says what could start right away</figcaption></figure>
 <p>Choose <strong>Start job</strong>. The page then shows what the command prints. When it has ended, the files it wrote to <code>/outputs</code> are there
 to download. Everything else it wrote is gone.</p>
 <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: A job while it runs"><picture><source media="(prefers-color-scheme: dark)" srcset="images/run-dark.webp"><img src="images/run.webp" alt="The page of a running training job, with its machine, its two GPUs, how much it uses, and its output so far" width="1960" height="1505" loading="lazy" decoding="async"></picture></button><figcaption>A job while it runs</figcaption></figure>
 <p>You can close the page, or your computer. The job goes on, and you find it again under <strong>Runs</strong>.</p>
 <figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: All your runs"><picture><source media="(prefers-color-scheme: dark)" srcset="images/runs-dark.webp"><img src="images/runs.webp" alt="A table of jobs and apps with their state, project, what they reserved and how long they took" width="2310" height="1330" loading="lazy" decoding="async"></picture></button><figcaption>All your runs</figcaption></figure>
+<h2 id="use-your-own-script">Use your own script<a class="anchor" href="#use-your-own-script" aria-label="Link to this section">#</a></h2>
+<p>Drop your script, or a folder, where the form says <strong>Files for the job</strong>. The job finds them in <code>/job</code>, and its command starts
+there, so the command is just:</p>
+<div class="code shell"><pre tabindex="0"><code>python train.py</code></pre></div>
+<p><a href="files.html#send-files-with-a-job">Send files with a job</a> has the details, and shows the same on the command line.</p>
 <h2 id="from-a-notebook-to-a-job">From a notebook to a job<a class="anchor" href="#from-a-notebook-to-a-job" aria-label="Link to this section">#</a></h2>
 <p>Try things out in a notebook, then let a job do the long work with the same files:</p>
 <ol><li>In JupyterLab, save your program in the file list, for example as <code>train.py</code>.</li><li>Choose <strong>New job</strong>, and name the image that your notebook uses. It is on the notebook's own page, under <strong>Image</strong>.</li><li>As the shell command, write <code>python /workspace/train.py</code>.</li><li>Under <strong>More options</strong>, choose the workspace with your files. The job finds them at <code>/workspace</code>.</li><li>If your program needs packages that you added with <code>--user</code>, write this under <strong>Variables</strong>:</li></ol>
@@ -75,7 +80,7 @@ the person who uses the least.</p>
 <p>A run that no machine could ever hold is refused at once, with the most that you can ask for.</p>
 <div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="notebooks.html"><span>Previous</span>Notebooks and apps</a><a class="next" href="files.html"><span>Next</span>Files</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/jobs.md">See this page on GitHub</a></p></div>
 </article>
-<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#your-first-job">Your first job</a></li><li class="level2"><a href="#from-a-notebook-to-a-job">From a notebook to a job</a></li><li class="level2"><a href="#how-much-to-ask-for">How much to ask for</a></li><li class="level2"><a href="#when-it-has-to-wait">When it has to wait</a></li></ul></nav></aside>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#your-first-job">Your first job</a></li><li class="level2"><a href="#use-your-own-script">Use your own script</a></li><li class="level2"><a href="#from-a-notebook-to-a-job">From a notebook to a job</a></li><li class="level2"><a href="#how-much-to-ask-for">How much to ask for</a></li><li class="level2"><a href="#when-it-has-to-wait">When it has to wait</a></li></ul></nav></aside>
 </div>
 
 </main>

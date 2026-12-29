@@ -177,10 +177,16 @@ names the image and command, the port, the path to open, the path that answers o
 and defaults for the rest. Each change makes a new version, and a run records the version it used. A newer CompuFab updates
 the templates that came with it, unless an administrator has changed or removed them.</p>
 <h2 id="storage">Storage<a class="anchor" href="#storage" aria-label="Link to this section">#</a></h2>
-<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Kind</th><th scope="col">Lives on</th><th scope="col">Use</th></tr></thead><tbody><tr><td>Scratch</td><td>The worker, deleted with the run</td><td>Temporary files</td></tr><tr><td>Shared workspace</td><td>A shared filesystem already mounted on several nodes</td><td>Files that should follow the user to any node</td></tr><tr><td>Local workspace</td><td>One node, in a Docker or Podman volume</td><td>Pools with no shared storage. Later runs that use it must go to the same node</td></tr><tr><td>Outputs</td><td>Copied to the server when a job ends</td><td>Results to download</td></tr></tbody></table></div>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Kind</th><th scope="col">Lives on</th><th scope="col">Use</th></tr></thead><tbody><tr><td>Scratch</td><td>The worker, deleted with the run</td><td>Temporary files</td></tr><tr><td>Shared workspace</td><td>A shared filesystem already mounted on several nodes</td><td>Files that should follow the user to any node</td></tr><tr><td>Local workspace</td><td>One node, in a Docker or Podman volume</td><td>Pools with no shared storage. Later runs that use it must go to the same node</td></tr><tr><td>Outputs</td><td>Copied to the server when a job ends</td><td>Results to download</td></tr><tr><td>Sent files</td><td>The server, and a copy in the container</td><td>Scripts and small data for one job</td></tr></tbody></table></div>
 <p>Every run gets an empty directory, <code>/outputs</code> unless it asks for another, whose files are kept when it ends, also when it
 fails. The server copies them before the container is deleted. It keeps only plain files and directories, up to 10 GiB per
 run, and always sends them as downloads, so that nothing a job wrote can act as part of the portal.</p>
+<p><strong>Files can be sent with a job.</strong> They go to the server first, on their own, and the job then names them. So a job never starts
+with half of its files, and one that waits, or starts again elsewhere, gets them as they were. The agent makes the container and
+says that it is there. The server then sends the files over the agent's connection, and the agent puts them straight into
+<code>/job</code>, before anything starts. It takes only plain files and directories, and lists every directory before what is in it, so
+that a link in the image cannot lead them elsewhere. With shared storage, an image that already has something at <code>/job</code> is
+refused. Agents that are too old for this get no such jobs. The files stay as long as the outputs of the job.</p>
 <p><strong>Logs and outputs stay for good unless an administrator sets after how many days they are deleted,</strong> separately for the two.
 Every run then says until when its own are kept. The days count from when the files arrived on the server, not from when the
 run ended, so that what a machine brings after a long absence is not deleted before anybody has seen it. A rule that would
@@ -283,7 +289,8 @@ sends a signed-in browser to its app. <code>/sign-in/callback</code> is where a 
 over its standard input and output, by the Model Context Protocol. It is one more client of the API, with the user's own token,
 so the server needs no new port and gives no new rights.</p>
 <ul><li><strong>Few tools.</strong> They cover jobs, their output and their files. An assistant gets nothing for people, machines or settings.</li><li><strong>Its limits are in this client,</strong> not on the server. They keep an assistant from mistakes. Real limits are those of the
-project.</li><li><strong>IDs and paths from an assistant are checked</strong> before they become part of an address, so that they cannot lead to a request
+project.</li><li><strong>Files of the user</strong> go with a job only from the directory in <code>--send-from</code>. A link that leads out of it is refused, and so
+is any file that often holds passwords.</li><li><strong>IDs and paths from an assistant are checked</strong> before they become part of an address, so that they cannot lead to a request
 that no tool offers.</li><li><strong>A run says which assistant started it,</strong> from the header <code>CompuFab-Assistant</code>. The assistant may stop only such runs.</li><li><strong>Two versions of the protocol.</strong> Since 2026-07-28 each request stands alone. Before, there was a handshake. <code>internal/mcp</code>
 speaks both, with the standard library only.</li></ul>
 <p>An assistant that runs elsewhere, such as in a web browser, would need the server on the internet and a sign-in of its own. That

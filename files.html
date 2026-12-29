@@ -38,12 +38,32 @@
 <h1>Files</h1>
 <p>A run can use any machine of the pool, so it matters where it puts its files.</p>
 <h2 id="what-is-kept-and-where">What is kept, and where<a class="anchor" href="#what-is-kept-and-where" aria-label="Link to this section">#</a></h2>
-<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Where</th><th scope="col">What happens to it</th><th scope="col">Use it for</th></tr></thead><tbody><tr><td><code>/workspace</code></td><td>Stays until you delete the workspace</td><td>Notebooks, programs, data</td></tr><tr><td><code>/outputs</code></td><td>Copied to the server when a run ends, to download from its page</td><td>Results of jobs</td></tr><tr><td>What a run prints</td><td>Kept with the run</td><td>Finding out what happened</td></tr><tr><td>Anywhere else</td><td>Gone when the run ends</td><td>Temporary files</td></tr></tbody></table></div>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Where</th><th scope="col">What happens to it</th><th scope="col">Use it for</th></tr></thead><tbody><tr><td><code>/job</code></td><td>Holds <a href="#send-files-with-a-job">what you send with a job</a>. A copy stays with the job</td><td>Scripts and small data</td></tr><tr><td><code>/workspace</code></td><td>Stays until you delete the workspace</td><td>Notebooks, programs, data</td></tr><tr><td><code>/outputs</code></td><td>Copied to the server when a run ends, to download from its page</td><td>Results of jobs</td></tr><tr><td>What a run prints</td><td>Kept with the run</td><td>Finding out what happened</td></tr><tr><td>Anywhere else</td><td>Gone when the run ends</td><td>Temporary files</td></tr></tbody></table></div>
 <ul><li><strong>A workspace is on one machine only, and is not backed up.</strong> If that machine is off, your runs that need it wait. If it
 breaks, the files are lost. Download what you cannot do without.</li><li><strong>Results may be deleted after some time.</strong> If your administrator has set that, each run's page says until when they are kept.</li><li><strong>Shared storage,</strong> if your pool has any, appears among the workspaces as <code>shared/</code> and a name. Your files there are the same
-on every machine that has it, with the permissions you have there.</li><li>A run may write up to its <strong>disk space</strong>, 5 GiB unless you ask for more, counting what is in the workspace. One that goes over
-it is stopped.</li><li><strong>Delete workspaces that you no longer need.</strong> What they hold is not free for anybody else, also while you use none of them.
+on every machine that has it, with the permissions you have there.</li><li>A run may write up to its <strong>disk space</strong>, 5 GiB unless you ask for more, counting what is in the workspace and in <code>/job</code>. One
+that goes over it is stopped.</li><li><strong>Delete workspaces that you no longer need.</strong> What they hold is not free for anybody else, also while you use none of them.
 The Apps page shows how much that is.</li></ul>
+<h2 id="send-files-with-a-job">Send files with a job<a class="anchor" href="#send-files-with-a-job" aria-label="Link to this section">#</a></h2>
+<p>If your script is on your own computer, send it along. It need not be in a workspace.</p>
+<p>In the portal, drop files or a folder on the <strong>New job</strong> form, or choose them there. On the command line, name each with
+<code>--send</code>:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab run <span>--send</span> train.py <span>--send</span> data <span>docker.io/library/python:3.12-slim-bookworm</span> python train.py</code></pre></div>
+<ul><li><strong>They are in <code>/job</code>,</strong> and the command starts there. A file or folder keeps its name, so <code>data</code> becomes <code>/job/data</code>.
+<code>--send .</code> sends what is in the current folder.</li><li><strong>The job gets a copy.</strong> What it changes in <code>/job</code> is gone when it ends. Results belong in <code>/outputs</code>.</li><li><strong>The job's page lists them,</strong> to look at or download again. They are kept as long as its results. Only you and administrators
+can see them.</li><li><strong>Up to 1 GiB for each job,</strong> unless your administrator has set another limit. Put larger data, or data that many jobs use,
+into a workspace.</li><li><strong>Some things are left out of a folder:</strong> <code>.git</code>, <code>.venv</code>, <code>node_modules</code>, <code>__pycache__</code> and links. <code>cfab</code> says so.</li><li><strong>Passwords stay with you.</strong> If a folder has a file that often holds some, such as <code>.env</code>, <code>cfab</code> sends nothing and says why.
+The portal leaves it out. To send it on purpose, name the file itself.</li></ul>
+<p>To leave out more, put a file <code>.cfabignore</code> into the folder. <code>cfab</code> reads it, and the portal does not:</p>
+<div class="code"><pre tabindex="0"><code># Names, at any depth
+*.ckpt
+.env
+
+# A path from this folder, and a name that only means folders
+/data/raw
+results/</code></pre></div>
+<p>This downloads what was sent with a job:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab outputs <span>--sent</span> <span>--to</span> sent ID</code></pre></div>
 <h2 id="get-the-results-of-a-job">Get the results of a job<a class="anchor" href="#get-the-results-of-a-job" aria-label="Link to this section">#</a></h2>
 <p>What a job writes to <code>/outputs</code> is copied to the server when it ends. You download it from the job's page, one file or all of
 them, whichever machine it ran on.</p>
@@ -52,7 +72,7 @@ them, whichever machine it ran on.</p>
 <div class="code shell"><pre tabindex="0"><code>cfab outputs <span>--to</span> results ID</code></pre></div>
 <div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="jobs.html"><span>Previous</span>Jobs</a><a class="next" href="command-line.html"><span>Next</span>The command line</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/files.md">See this page on GitHub</a></p></div>
 </article>
-<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#what-is-kept-and-where">What is kept, and where</a></li><li class="level2"><a href="#get-the-results-of-a-job">Get the results of a job</a></li></ul></nav></aside>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#what-is-kept-and-where">What is kept, and where</a></li><li class="level2"><a href="#send-files-with-a-job">Send files with a job</a></li><li class="level2"><a href="#get-the-results-of-a-job">Get the results of a job</a></li></ul></nav></aside>
 </div>
 
 </main>

@@ -57,9 +57,10 @@ Nothing updates by itself.</p>
 database is kept as <code>replaced.db</code>.</p>
 <h2 id="back-up">Back up<a class="anchor" href="#back-up" aria-label="Link to this section">#</a></h2>
 <div class="code shell"><pre tabindex="0"><code>sudo cfab server backup <span>/srv/backup/cfab-monday.tar.gz</span></code></pre></div>
-<p>The server can stay on. The file holds its database, its identity, and the logs and outputs of all runs. <code>--no-outputs</code> leaves
-out the outputs, which may be most of it. An existing file is never overwritten, so put the date in the name if you do this
-every night. With <code>-</code> as the name it goes to another program, such as <code>ssh</code> to another machine.</p>
+<p>The server can stay on. The file holds its database, its identity, the logs and outputs of all runs, and the files that were
+sent with them. <code>--no-outputs</code> leaves out the outputs, which may be most of it, and what was sent with runs that have ended. An
+existing file is never overwritten, so put the date in the name if you do this every night. With <code>-</code> as the name it goes to
+another program, such as <code>ssh</code> to another machine.</p>
 <p><strong>Keep the file safe.</strong> Whoever has it can pose as the server.</p>
 <p>Not in it:</p>
 <ul><li><strong>People's workspaces.</strong> They are on the machines of the pool. Back those up separately, or use shared storage that is.</li><li><code>/etc/cfab</code>, with your options and certificate.</li><li>Anything about the other machines. If one is lost, install it again and let it join as a new one.</li></ul>
