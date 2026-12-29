@@ -3,6 +3,7 @@ import { h, svg, api, ApiError, button, field, form, sentence, live } from './li
 import { dashboardPage } from './dashboard.js';
 import { machinePage } from './machines.js';
 import { appsPage, launchPage, templatePage, stopsSoon } from './apps.js';
+import { teamPage, addTeamPage, openPage } from './team.js';
 import { runsPage, runPage, newRunPage } from './runs.js';
 import { projectsPage, peoplePage, storagePage, imageLoginsPage, auditPage, accountPage, passwordForm } from './admin.js';
 
@@ -17,8 +18,9 @@ const pages = {
   people: ['People', peoplePage, 'admin'], registries: ['Private images', imageLoginsPage, 'admin'], storage: ['Storage', storagePage, 'admin'], audit: ['Audit log', auditPage, 'admin'],
   account: ['Account', accountPage, 'hidden'], new: ['New job', newRunPage, 'hidden'],
   machines: ['Machine', machinePage, 'hidden'], launch: ['Launch', launchPage, 'hidden'], template: ['App', templatePage, 'hidden'],
+  open: ['Open', openPage, 'hidden'], team: ['Team app', teamPage, 'hidden'], 'team-add': ['Add a team app', addTeamPage, 'hidden'],
 };
-const parents = { new: 'runs', launch: 'apps', template: 'apps', machines: '' };
+const parents = { new: 'runs', launch: 'apps', template: 'apps', open: 'apps', team: 'apps', 'team-add': 'apps', machines: '' };
 
 // watchApps shows on every page when something of one's own is about to stop.
 function watchApps() {
@@ -138,7 +140,7 @@ function signInByLink(link) {
       submit: async () => {
         user = await api('POST', '/sign-in', { code });
         if (run) {
-          history.replaceState(null, '', `#/runs/${encodeURIComponent(run)}`);
+          history.replaceState(null, '', `#/${/^[a-z2-7]{10}$/.test(run) ? 'runs' : 'open'}/${encodeURIComponent(run)}`); // Or an app of a team.
           return location.assign(`/open/${encodeURIComponent(run)}`);
         }
         if (!user.choose_password) { location.hash = '#/'; return route(); }

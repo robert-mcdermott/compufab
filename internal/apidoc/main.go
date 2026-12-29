@@ -195,7 +195,10 @@ func describe() (*types, error) {
 func flat(t reflect.Type) (out []reflect.StructField) {
 	for i := range t.NumField() {
 		if f := t.Field(i); f.Anonymous {
-			out = append(out, flat(f.Type)...)
+			for _, x := range flat(f.Type) {
+				x.Index = append(slices.Clone(f.Index), x.Index...)
+				out = append(out, x)
+			}
 		} else {
 			out = append(out, f)
 		}

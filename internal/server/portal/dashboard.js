@@ -29,7 +29,7 @@ const legend = (items) => h('div', { class: 'legend', 'aria-hidden': 'true' }, i
 function waiting(queued, others, user) {
   return h('section', {}, h('h2', {}, queued.length ? `${count(queued.length, 'run')} ${queued.length === 1 ? 'is' : 'are'} waiting` : others ? 'None of your runs are waiting' : 'Nothing is waiting'),
     queued.length > 0 && h('ul', { class: 'list' }, queued.slice(0, 6).map((r) => h('li', {}, state('queued', ''), h('div', {},
-      h('a', { href: `#/runs/${r.id}`, 'data-key': r.id }, title(r)), h('span', { class: 'sub' }, ` ${user.role === 'admin' ? (r.user === user.name ? 'You, ' : `${r.user}, `) : ''}${needs(r.spec)}`),
+      h('a', { href: `#/runs/${r.id}`, 'data-key': r.id }, title(r)), h('span', { class: 'sub' }, ` ${user.role === 'admin' ? (r.team_app ? 'Team app, ' : r.user === user.name ? 'You, ' : `${r.user}, `) : ''}${needs(r.spec)}`),
       h('div', {}, sentence(r.reason) + '.', r.waiting?.starts_by && [' Starts by ', clock(r.waiting.starts_by), ' at the latest.']))))),
     queued.length > 6 && h('p', {}, h('a', { href: '#/runs?state=queued' }, `See all ${queued.length}`)),
     others > 0 && h('p', { class: 'sub' }, `${count(others, 'run')} of other people ${others === 1 ? 'is' : 'are'} waiting${queued.length ? ' too' : ''}.`),
@@ -40,7 +40,7 @@ function waiting(queued, others, user) {
 function say(e, user) {
   if (!e.run) return [h('b', {}, e.node), { joined: ' joined', drained: ' takes no new runs', resumed: ' takes new runs again', removed: ' was removed', lost: ' went offline' }[e.what]];
   const took = e.started_at && ` after ${duration(new Date(e.at) - new Date(e.started_at))}`;
-  return [e.user === user.name ? 'Your ' : `${e.user}’s `, h('a', { href: `#/runs/${e.run}`, 'data-key': e.at + e.run }, e.name),
+  return [e.team_app ? 'The team app ' : e.user === user.name ? 'Your ' : `${e.user}’s `, h('a', { href: `#/runs/${e.run}`, 'data-key': e.at + e.run }, e.name),
     ` ${{ started: 'started', succeeded: 'finished', failed: 'failed', cancelled: 'was stopped' }[e.what]}`,
     h('span', { class: 'sub' }, e.what === 'started' ? e.node && ` on ${e.node}` : took)];
 }

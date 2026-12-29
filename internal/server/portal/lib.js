@@ -203,6 +203,15 @@ export function whole(name, text) {
   return Number(text);
 }
 
+// variables reads one NAME=value per line.
+export function variables(text) {
+  return Object.fromEntries(text.split('\n').filter((x) => x.trim()).map((line) => {
+    const at = line.indexOf('=');
+    if (at < 1) throw Object.assign(new Error(`“${line}” has no “=”`), { field: 'env' });
+    return [line.slice(0, at).trim(), line.slice(at + 1)];
+  }));
+}
+
 // gpuFields ask for GPUs. The number comes separately, because it stands next
 // to the CPUs.
 export function gpuFields(nodes, { gpus = 0, gpu_model = '', gpu_memory = '' } = {}) {

@@ -109,6 +109,8 @@ Not in order. Pilot users should decide what comes first.
 - **AI assistants:** a small set of [tools for them](assistants.md) (built)
 - **Sending files with a job,** so that a script [need not be in a workspace](files.md#send-files-with-a-job) first (built)
 - **[Private images](private-images.md)** that need a login, for the projects that may use them (built)
+- **[Apps for a team](team-apps.md)** that belong to a project, stay at one address and start again by themselves (built). Next
+  come backups of their files
 - **More platforms:** Apple GPUs, which containers cannot use; Windows workers; AMD and Intel GPUs
 - **High availability** for the server
 - **Desktops** in the browser

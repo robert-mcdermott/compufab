@@ -373,6 +373,65 @@ if [ "$LAB" != no ]; then
 	say "a notebook also starts without a workspace"
 fi
 
+# An app that says who asks, what it was given and how often it has started.
+catalog() { # VERSION
+	cat >"$TMP/page.json" <<-END
+		{"title": "Page", "image": "$IMAGE", "port": 8000, "workspace": "/data", "cpus": 0.1, "memory": "64MiB", "disk": "100MiB",
+		 "env": {"VERSION": "$1"}, "command": ["sh", "-c", "mkdir -p /tmp/www/cgi-bin; cd /tmp/www; touch index.html; echo started >>/data/starts; echo started; trap 'exit 0' TERM; trap 'exit 3' USR1; printf '#!/bin/sh\\necho; echo \"user=\$HTTP_COMPUFAB_USER secret=\$SECRET version=\$VERSION starts=\$(wc -l </data/starts)\"\\n' >cgi-bin/page; printf '#!/bin/sh\\necho; kill -USR1 1\\n' >cgi-bin/crash; chmod +x cgi-bin/*; httpd -f -p 127.0.0.1:8000 -h /tmp/www & wait"]}
+	END
+	cfab templates set page "$TMP/page.json" >/dev/null
+}
+page() { # Opens the team's app as dora, sets app to its address, and compares what it says.
+	local link
+	link=$(curl -sk -b "$TMP/dora.jar" -o /dev/null -w '%{redirect_url}' "https://localhost:$PORT/open/team-page")
+	app=${link%%/.cfab*}
+	same "$(web dora "$link")" 303
+	same "$(web dora -H 'CompuFab-User: eve' -H 'CompuFab_User: eve' "$app/cgi-bin/page")" 200
+	same "$(cat "$TMP/answer")" "user=dora secret=s3cret $1"
+}
+person dora
+person emil
+cfab projects add web >/dev/null
+cfab projects join web dora >/dev/null
+catalog 1
+echo "s3cret" | cfab team-apps add team-page --app page --project web --secret SECRET >/dev/null
+wait_for "team-apps show team-page" '^State .*running'
+page "version=1 starts=1"
+same "$(curl -sk -b "$TMP/emil.jar" -o /dev/null -w '%{redirect_url}' "https://localhost:$PORT/open/team-page")" "https://localhost:$PORT/#/open/team-page?wait=1"
+same "$(web emil "$app/cgi-bin/page")" 403
+! cfab team-apps show team-page | grep s3cret || die "the secret can be read"
+say "a team's app opens for its members, learns who they are, and is closed to others"
+
+web dora -m 5 "$app/cgi-bin/crash" >/dev/null || true
+wait_for "team-apps show team-page" 'exited with code 3'
+wait_for "team-apps show team-page" '^State .*running'
+page "version=1 starts=2"
+kill_server
+for n in one two; do kill_agent $n; done
+start_server
+for n in one two; do start_agent $n; done
+wait_for nodes 'one  *ready'
+wait_for nodes 'two  *ready'
+wait_for "team-apps show team-page" '^State .*running'
+page "version=1 starts=2"
+say "it starts again after a crash, and runs on while the server and the agents restart"
+
+catalog 2
+sleep 2
+page "version=1 starts=2"
+cfab team-apps update team-page >/dev/null
+wait_for "team-apps show team-page" '^State .*running'
+page "version=2 starts=3"
+cfab team-apps update team-page --back >/dev/null
+wait_for "team-apps show team-page" '^State .*running'
+page "version=1 starts=4"
+same "$(cfab team-apps logs team-page)" started
+cfab projects leave web dora >/dev/null
+same "$(web dora "$app/cgi-bin/page")" 403
+! cfab team-apps remove team-page >/dev/null 2>&1 || die "it was removed with its files"
+cfab team-apps remove --delete-files team-page >/dev/null
+say "it is updated only when asked, goes back, keeps its files, and closes for those who leave"
+
 if [ "$GPU" != no ]; then
 	cfab nodes drain two # Both nodes are this machine, with the same GPUs.
 	gpus=$(cfab nodes | grep -c "^GPU [0-9]* of one: .* free") || die "$(cfab nodes)"

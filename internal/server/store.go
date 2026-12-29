@@ -124,6 +124,19 @@ CREATE TABLE image_logins (
 CREATE TABLE image_login_projects (
 	registry TEXT NOT NULL REFERENCES image_logins(registry) ON DELETE CASCADE, project_id INTEGER NOT NULL REFERENCES projects(id),
 	PRIMARY KEY (registry, project_id)) WITHOUT ROWID;
+`, `
+CREATE TABLE team_apps (
+	name TEXT PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), user_id INTEGER NOT NULL REFERENCES users(id),
+	template TEXT NOT NULL, version INTEGER NOT NULL, previous INTEGER NOT NULL DEFAULT 0, settings TEXT NOT NULL,
+	stopped INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
+	run_id TEXT REFERENCES runs(id), workspace_id TEXT REFERENCES workspaces(id), app_port INTEGER,
+	restarts INTEGER NOT NULL DEFAULT 0, streak INTEGER NOT NULL DEFAULT 0, start_after INTEGER,
+	last_end TEXT NOT NULL DEFAULT '', last_end_at INTEGER);
+CREATE TABLE team_app_secrets (
+	app TEXT NOT NULL REFERENCES team_apps(name) ON DELETE CASCADE, name TEXT NOT NULL, value TEXT NOT NULL,
+	PRIMARY KEY (app, name)) WITHOUT ROWID;
+ALTER TABLE runs ADD COLUMN team_app TEXT;
+ALTER TABLE workspaces ADD COLUMN team_app TEXT;
 `}
 
 // Runs that have not ended, and those that also hold capacity on a node. A
@@ -434,6 +447,9 @@ func (s *Store) removeNode(by actor, id, name string, force bool) error {
 		if err := audit(tx, by, "node.remove", name, "with %d unfinished runs and %d workspaces", n, files); err != nil {
 			return err
 		}
+		if err := giveUpTeamApps(tx, id, name, now); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`UPDATE workspaces SET deleted_at = ? WHERE node_id = ? AND filled AND deleted_at IS NULL`, now, id); err != nil {
 			return err
 		}
@@ -454,14 +470,14 @@ func (s *Store) removeNode(by actor, id, name string, force bool) error {
 }
 
 // maxLosses stops a run that takes its nodes down from working through the
-// whole pool.
+// whole pool. An app of a team is to go on in any case.
 const maxLosses = 3
 
 // requeue puts runs that lost their node back in the queue, if they said that
 // running twice is safe. They keep their node and attempt, so that the old
 // copy can be taken back if it returns before a new one starts.
 func requeue(tx *sql.Tx, where, why string, args ...any) (n int64, err error) {
-	return requeueAs(tx, `losses + 1 < `+fmt.Sprint(maxLosses), `reason = '', losses = losses + 1`, where, why, args...)
+	return requeueAs(tx, `(team_app IS NOT NULL OR losses + 1 < `+fmt.Sprint(maxLosses)+`)`, `reason = '', losses = losses + 1`, where, why, args...)
 }
 
 func requeueAs(tx *sql.Tx, allowed, set, where, why string, args ...any) (n int64, err error) {
@@ -553,6 +569,8 @@ type run struct {
 	outputsGone   *time.Time // When its outputs were deleted.
 	port          int        // The app's own port on the server, once it has one.
 	stranger      bool       // It is not in the database. See session.stranger.
+	team          string     // The app of a team that it belongs to, or empty.
+	startAfter    *time.Time // When that may start again after it ended.
 
 	workspaceID   string // Set if it has one that lives on one node.
 	workspaceNode string
@@ -564,14 +582,15 @@ func (r *run) mayMove() bool { return r.Spec.OnNodeLoss == api.Rerun && !r.stopR
 
 // mayRerun reports whether requeue would accept this run.
 func (r *run) mayRerun() bool {
-	return r.mayMove() && r.losses+1 < maxLosses
+	return r.mayMove() && (r.team != "" || r.losses+1 < maxLosses)
 }
 
 const runQuery = `SELECT r.seq, r.id, p.name, u.name, r.spec, r.state, r.reason, r.stop_requested, r.logs_done,
 	r.attempt, r.losses, r.outputs, r.outputs_done,
 	coalesce(r.node_id, ''), coalesce(n.name, ''), r.exit_code, r.created_at, r.assigned_at, r.started_at, r.finished_at,
 	r.ready_at, coalesce(r.locked_by, ''), r.stop_reason, coalesce(r.app_port, 0), coalesce(w.id, ''), coalesce(w.node_id, ''), u.identity,
-	r.gpus, r.gpu_use, r.saved_at, r.log_deleted_at, r.outputs_deleted_at, r.assistant, up.files, up.size
+	r.gpus, r.gpu_use, r.saved_at, r.log_deleted_at, r.outputs_deleted_at, r.assistant, up.files, up.size,
+	coalesce(r.team_app, ''), (SELECT start_after FROM team_apps WHERE run_id = r.id)
 	FROM runs r JOIN projects p ON p.id = r.project_id JOIN users u ON u.id = r.user_id LEFT JOIN nodes n ON n.id = r.node_id
 	LEFT JOIN workspaces w ON w.id = r.workspace_id LEFT JOIN uploads up ON up.run_id = r.id `
 
@@ -586,12 +605,13 @@ func (s *Store) runs(where string, args ...any) ([]run, error) {
 		var r run
 		var spec string
 		var outputs, identity, gpus, gpuUse sql.NullString
-		var code, created, assigned, started, finished, ready, saved, logGone, outputsGone, sentFiles, sentSize sql.NullInt64
+		var code, created, assigned, started, finished, ready, saved, logGone, outputsGone, sentFiles, sentSize, after sql.NullInt64
 		if err := rows.Scan(&r.seq, &r.ID, &r.Project, &r.User, &spec, &r.State, &r.Reason, &r.stopRequested, &r.logsDone,
 			&r.Attempt, &r.losses, &outputs, &r.outputsDone,
 			&r.nodeID, &r.Node, &code, &created, &assigned, &started, &finished,
 			&ready, &r.LockedBy, &r.stopReason, &r.port, &r.workspaceID, &r.workspaceNode, &identity,
-			&gpus, &gpuUse, &saved, &logGone, &outputsGone, &r.Assistant, &sentFiles, &sentSize); err != nil {
+			&gpus, &gpuUse, &saved, &logGone, &outputsGone, &r.Assistant, &sentFiles, &sentSize,
+			&r.team, &after); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(spec), &r.Spec); err != nil {
@@ -610,6 +630,7 @@ func (s *Store) runs(where string, args ...any) ([]run, error) {
 		if sentFiles.Valid {
 			r.Sent = &api.Sent{Files: int(sentFiles.Int64), Size: api.Bytes(sentSize.Int64)}
 		}
+		r.TeamApp, r.startAfter = r.team, fromMillis(after)
 		if code.Valid {
 			c := int(code.Int64)
 			r.ExitCode = &c
@@ -738,19 +759,24 @@ func (s *Store) requestStop(by actor, id, why string) error {
 		} else if locked {
 			return errLocked
 		}
-		err := oneRow(tx.Exec(`UPDATE runs SET stop_requested = 1, stop_reason = ? WHERE id = ? AND stop_requested = 0 AND `+active, why, id))
-		if errors.Is(err, errNotFound) {
-			return nil // It has ended, or was asked before.
-		} else if err != nil {
-			return err
-		}
-		if err := audit(tx, by, "run.stop", id, "%s", why); err != nil {
-			return err
-		}
-		_, err = tx.Exec(`UPDATE runs SET state = 'cancelled', reason = '', logs_done = 1, outputs_done = 1, finished_at = ?
-			WHERE id = ? AND state = 'queued'`, millis(time.Now()), id)
-		return err
+		return stopRun(tx, by, id, why)
 	})
+}
+
+// stopRun does that as part of something larger.
+func stopRun(tx *sql.Tx, by actor, id, why string) error {
+	err := oneRow(tx.Exec(`UPDATE runs SET stop_requested = 1, stop_reason = ? WHERE id = ? AND stop_requested = 0 AND `+active, why, id))
+	if errors.Is(err, errNotFound) {
+		return nil // It has ended, or was asked before.
+	} else if err != nil {
+		return err
+	}
+	if err := audit(tx, by, "run.stop", id, "%s", why); err != nil {
+		return err
+	}
+	_, err = tx.Exec(`UPDATE runs SET state = 'cancelled', reason = '', logs_done = 1, outputs_done = 1, finished_at = ?
+			WHERE id = ? AND state = 'queued'`, millis(time.Now()), id)
+	return err
 }
 
 // report stores what a node says about one of its runs. A final state is
@@ -812,7 +838,7 @@ func (s *Store) outputsDone(id string, o *api.Outputs) error {
 	return err
 }
 
-func (s *Store) logsDone(id string) error {
-	_, err := s.db.Exec(`UPDATE runs SET logs_done = 1, saved_at = ? WHERE id = ?`, millis(time.Now()), id)
+func (s *Store) logsDone(id string, attempt int) error {
+	_, err := s.db.Exec(`UPDATE runs SET logs_done = 1, saved_at = ? WHERE id = ? AND attempt = ?`, millis(time.Now()), id, attempt)
 	return err
 }

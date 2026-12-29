@@ -8,7 +8,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -144,6 +143,13 @@ func (s *Server) routes() http.Handler {
 	handle("GET /api/v1/workspaces", s.listWorkspaces)
 	handle("POST /api/v1/workspaces", s.addWorkspace)
 	handle("DELETE /api/v1/workspaces/{name}", s.deleteWorkspace)
+	handle("GET /api/v1/team-apps", s.listTeamApps)
+	admin("POST /api/v1/team-apps", s.addTeamApp)
+	handle("GET /api/v1/team-apps/{name}", s.showTeamApp)
+	admin("PATCH /api/v1/team-apps/{name}", s.changeTeamApp)
+	admin("DELETE /api/v1/team-apps/{name}", s.removeTeamApp)
+	admin("POST /api/v1/team-apps/{name}/stop", s.stopTeamApp(true))
+	admin("POST /api/v1/team-apps/{name}/start", s.stopTeamApp(false))
 	mux.HandleFunc("GET /open/{id}", s.openApp)
 
 	handle("POST /api/v1/projects/{project}/runs", s.submit)
@@ -378,10 +384,18 @@ func (s *Server) enqueue(w http.ResponseWriter, r *http.Request, u user, spec ap
 // runFor finds a run the user may see. Others look as if they do not exist.
 func (s *Server) runFor(u user, id string) (run, error) {
 	x, err := s.store.run(id)
-	if err == nil && u.Role != api.Admin && x.User != u.Name {
+	if err == nil && u.Role != api.Admin && (x.User != u.Name || x.team != "") {
 		return run{}, errNotFound
 	}
 	return x, err
+}
+
+// notOfTeam refuses what only makes sense for a run of a person.
+func notOfTeam(x run) error {
+	if x.team == "" {
+		return nil
+	}
+	return &api.Error{Status: 409, Message: "this run belongs to the team app " + x.team + "; change, stop or start that instead"}
 }
 
 // listRuns returns the newest runs first. It can be narrowed with project,
@@ -396,7 +410,7 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request, u user) error 
 	if q.Get("apps") == "1" {
 		where += " AND json_extract(r.spec, '$.app') IS NOT NULL"
 	}
-	rows, err := s.store.runs(`WHERE (? OR u.name = ?) AND (? = '' OR p.name = ?)
+	rows, err := s.store.runs(`WHERE (? OR u.name = ? AND r.team_app IS NULL) AND (? = '' OR p.name = ?)
 		AND (? = '' OR r.seq < (SELECT seq FROM runs WHERE id = ?)) AND `+where+` ORDER BY r.seq DESC LIMIT 100`,
 		u.Role == api.Admin && q.Get("mine") != "1", u.Name, q.Get("project"), q.Get("project"), q.Get("before"), q.Get("before"))
 	if err != nil {
@@ -420,6 +434,9 @@ func (s *Server) stopRun(w http.ResponseWriter, r *http.Request, u user) error {
 			return stopErr
 		}
 		return send(w, 202, y.Run)
+	}
+	if err := notOfTeam(x); err != nil {
+		return err
 	}
 	if err := s.store.requestStop(u.actor(), x.ID, ""); errors.Is(err, errLocked) {
 		return &api.Error{Status: 409, Message: err.Error()}
@@ -469,6 +486,8 @@ func (s *Server) stopStranger(ctx context.Context, u user, id string) (x run, fo
 // restarted separates the output of one attempt from the next.
 const restarted = "\n[CompuFab: its machine was lost or taken back. The run started again from here]\n"
 
+const startedAgain = "\n[CompuFab: it ended, or its machine was lost or taken back. It started again from here]\n"
+
 // logs sends the log as plain text. With ?follow=1 it continues until the run
 // has ended and its log is complete. The logs of earlier attempts come first
 // and no longer change, so a client can always continue by position.
@@ -485,37 +504,30 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request, u user) error {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	rc := http.NewResponseController(w)
 	rc.Flush()
-	var f *os.File
-	defer func() {
-		if f != nil {
-			f.Close()
-		}
-	}()
-	for attempt := 1; ; {
+	attempt, between := 1, restarted
+	if x.team != "" {
+		attempt, between = max(1, x.Attempt-keptAttempts+1), startedAgain
+	}
+	log := &logReader{s: s, id: api.AssignmentID(x.ID, attempt)}
+	defer func() { log.Close() }()
+	for {
 		// Check for the end before reading, or the last lines could be missed.
 		complete, old := x.State.Final() && x.logsDone, attempt < x.Attempt
-		if f == nil {
-			if f, err = os.Open(s.logPath(api.AssignmentID(x.ID, attempt))); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if n, err := log.copyTo(w); err != nil {
+			if r.Context().Err() == nil {
 				s.log.Error("reading a log", "run", x.ID, "error", err)
-				return nil
-			} else if err != nil {
-				f = nil
 			}
-		}
-		if f != nil {
-			if n, err := io.Copy(w, f); err != nil {
-				return nil
-			} else if n > 0 {
-				rc.Flush()
-			}
+			return nil
+		} else if n > 0 {
+			rc.Flush()
 		}
 		if old {
-			if f != nil {
-				io.WriteString(w, restarted)
-				f.Close()
-				f = nil
+			if log.f != nil {
+				io.WriteString(w, between)
+				log.Close()
 			}
 			attempt++
+			log = &logReader{s: s, id: api.AssignmentID(x.ID, attempt)}
 			continue
 		}
 		if complete || !follow {

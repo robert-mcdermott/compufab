@@ -115,6 +115,9 @@ type Server struct {
 
 	logins   atomic.Pointer[[]api.ImageLogin]
 	learning sync.Mutex // Held while logins is replaced.
+
+	tending    sync.Mutex    // Held while looking after the apps of teams.
+	againAfter time.Duration // How long one that ended waits the first time.
 }
 
 // filesOfRuns are the directories with what belongs to runs.
@@ -147,7 +150,7 @@ func Open(dir string, o Options) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{Options: o, dir: dir, store: store, ca: ca, log: o.Log, renewBelow: pki.NodeRenewBelow,
-		lostAfter: cmp.Or(o.LostAfter, 5*time.Minute), began: time.Now(),
+		lostAfter: cmp.Or(o.LostAfter, 5*time.Minute), began: time.Now(), againAfter: againAfter,
 		sessions: map[string]*session{}, gone: map[string]time.Time{}, tally: newTally(), tidy: make(chan struct{}, 1)}
 	s.MaxOutputs, s.MaxUpload = cmp.Or(s.MaxOutputs, 10<<30), cmp.Or(s.MaxUpload, 1<<30)
 	s.signIns = throttle{fails: map[string][]time.Time{}, waiting: map[string]int{}, busy: make(chan struct{}, 2)}
@@ -232,6 +235,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	watching.Go(s.watchNodes)
 	watching.Go(func() { s.checkProvider(s.ctx) })
 	watching.Go(s.watchIdle)
+	watching.Go(s.watchTeamApps)
 	watching.Go(s.watchLoad)
 	watching.Go(s.watchOld)
 	watching.Go(s.gate.sweep)

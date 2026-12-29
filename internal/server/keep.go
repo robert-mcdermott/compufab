@@ -33,7 +33,7 @@ var keptKinds = []kept{{
 	"logs", func(k api.Keep) int { return k.LogDays }, "log_deleted_at", "attempt > 0",
 	func(s *Server, r oldRun) (out []string) {
 		for n := 1; n <= r.attempts; n++ {
-			out = append(out, s.logPath(api.AssignmentID(r.id, n)))
+			out = append(out, s.logFiles(api.AssignmentID(r.id, n))...)
 		}
 		return out
 	},

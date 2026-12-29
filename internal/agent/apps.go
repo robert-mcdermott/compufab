@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"net"
@@ -75,8 +76,9 @@ func (m *Manager) awaitReady(ctx context.Context, r *run) {
 		Transport:     &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return m.dial(ctx, r) }},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	began, told := time.Now(), false
+	began, told, says := time.Now(), false, ""
 	for wait := 200 * time.Millisecond; ; wait = min(wait*3/2, 2*time.Second) {
+		says = fmt.Sprintf("does not answer on port %d", app.Port)
 		req, err := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("http://localhost:%d%s", app.Port, app.Ready), nil)
 		if err == nil {
 			var resp *http.Response
@@ -85,7 +87,8 @@ func (m *Manager) awaitReady(ctx context.Context, r *run) {
 				if resp.StatusCode < 400 {
 					break
 				}
-				err = fmt.Errorf("%s answers with status %d", app.Ready, resp.StatusCode)
+				says = fmt.Sprintf("answers %s with status %d", app.Ready, resp.StatusCode)
+				err = errors.New(says)
 			}
 		}
 		if ctx.Err() != nil {
@@ -95,7 +98,7 @@ func (m *Manager) awaitReady(ctx context.Context, r *run) {
 			told = true
 			m.log.Warn("an app is not ready yet", "run", r.id, "error", err)
 			m.update(r, func(rec *record) {
-				rec.Reason = fmt.Sprintf("it does not answer on port %d yet; its output may say why", app.Port)
+				rec.Reason = "it " + says + ", so it is not ready yet; its output may say why"
 			})
 		}
 		select {

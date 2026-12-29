@@ -11,7 +11,6 @@ import (
 	"maps"
 	"net/http"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -333,9 +332,19 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 			continue
 		}
 		final := st.State.Final()
+		if final && r.team != "" && !st.TakenBack && r.State != api.Queued && !r.State.Final() && !r.stopRequested && attempt == r.Attempt {
+			if !r.logsDone { // Keep what it had to say first.
+				x.gather(id, func() error { return x.collectLog(ctx, id, r) })
+				continue
+			}
+			if err := x.startAgain(r, st); err != nil {
+				return freed, err
+			}
+			r.State, r.Attempt = api.Assigned, r.Attempt+1
+		}
 		if final && st.Lost && r.State != api.Queued && !r.State.Final() && attempt == r.Attempt && (r.mayRerun() || st.TakenBack && r.mayMove()) {
 			if !r.logsDone { // Keep what it had to say first.
-				x.gather(id, func() error { return x.collectLog(ctx, id, name) })
+				x.gather(id, func() error { return x.collectLog(ctx, id, r) })
 				continue
 			}
 			var n int64
@@ -399,7 +408,7 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 		}
 		switch {
 		case !r.logsDone && (final || st.State == api.Running):
-			x.gather(id, func() error { return x.collectLog(ctx, id, name) })
+			x.gather(id, func() error { return x.collectLog(ctx, id, r) })
 		case r.logsDone && final && !r.outputsDone:
 			x.gather(id, func() error { return x.collectOutputs(ctx, id, r) })
 		case r.logsDone && r.outputsDone && final:
@@ -424,6 +433,9 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 		}
 		var st api.RunStatus
 		now := time.Now()
+		if r.State == api.Assigned && !r.stopRequested && r.startAfter != nil && now.Before(*r.startAfter) {
+			continue // It has just ended. See watchTeamApps.
+		}
 		switch {
 		case r.State != api.Assigned:
 			st.State, st.Cause, st.Reason, st.StartedAt, st.FinishedAt = api.Failed, api.CauseMachine, "the node lost track of this run", r.StartedAt, &now
@@ -443,13 +455,24 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 		default:
 			a := r.assignment()
 			a.Logins = rulesFor(*x.s.logins.Load(), r.Project)
+			if r.team != "" {
+				secrets, err := x.s.store.secretsOf(r.team)
+				if err != nil {
+					return freed, err
+				}
+				a.Env = maps.Clone(a.Env)
+				if a.Env == nil {
+					a.Env = map[string]string{}
+				}
+				maps.Copy(a.Env, secrets)
+			}
 			spec, err := json.Marshal(a)
 			if err != nil {
 				return freed, err
 			}
 			// Nothing has come from this copy yet. A log with its name is from
 			// one that a server knew before it was restored from a backup.
-			if err := os.Remove(x.s.logPath(id)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if err := x.s.removeLog(id); err != nil {
 				return freed, err
 			}
 			_, err = x.call(ctx, "PUT", "/v1/runs/"+id, spec)
@@ -470,6 +493,12 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 			}
 			if refused(err, http.StatusBadRequest) {
 				st.State, st.Cause, st.Reason, st.FinishedAt = api.Failed, api.CauseStart, err.Error(), &now
+				if r.team != "" {
+					if err := x.startAgain(r, st); err != nil {
+						return freed, err
+					}
+					continue
+				}
 				break
 			}
 			// The run stays "assigned" until the agent itself reports it. A
@@ -479,7 +508,7 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 			errs = append(errs, err)
 			continue
 		}
-		if err := errors.Join(x.s.store.report(x.nodeID, r.ID, r.Attempt, st), x.s.store.logsDone(r.ID), x.s.store.outputsDone(r.ID, nil)); err != nil {
+		if err := errors.Join(x.s.store.report(x.nodeID, r.ID, r.Attempt, st), x.s.store.logsDone(r.ID, r.Attempt), x.s.store.outputsDone(r.ID, nil)); err != nil {
 			return freed, err
 		}
 		x.s.tally.changed(r, st, now)
@@ -541,11 +570,6 @@ func (x *session) sendFiles(ctx context.Context, id string, r run) error {
 	return resp.Body.Close()
 }
 
-// logPath is where the log of one attempt is kept.
-func (s *Server) logPath(assignment string) string {
-	return filepath.Join(s.dir, "logs", assignment+".log")
-}
-
 // gather copies something from the node, or to it, in the background, one thing
 // per run at a time. The loop looks again when it is done.
 func (x *session) gather(id string, copy func() error) {
@@ -580,11 +604,15 @@ func (x *session) gather(id string, copy func() error) {
 
 // collectLog copies a run's log until it is complete. It continues where the
 // last copy stopped, so a lost connection costs nothing.
-func (x *session) collectLog(ctx context.Context, id, run string) error {
-	if err := x.copyLog(ctx, id); err != nil {
+func (x *session) collectLog(ctx context.Context, id string, r run) error {
+	copy := x.copyLog
+	if r.team != "" {
+		copy = x.copyNewest
+	}
+	if err := copy(ctx, id); err != nil {
 		return err
 	}
-	return x.s.store.logsDone(run)
+	return x.s.store.logsDone(r.ID, r.Attempt)
 }
 
 func (x *session) copyLog(ctx context.Context, id string) (err error) {

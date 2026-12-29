@@ -19,6 +19,8 @@ type Hold struct {
 	User string `json:"user,omitempty"`
 	Mine bool   `json:"mine,omitempty"`
 
+	TeamApp string `json:"team_app,omitempty"` // The app of a team that it belongs to, if so.
+
 	State State `json:"state"`
 	Amount
 	Devices []string `json:"devices,omitempty"` // The IDs of its GPUs.
@@ -60,5 +62,6 @@ type Event struct {
 	Run       string     `json:"run,omitempty"`
 	Name      string     `json:"name,omitempty"`
 	User      string     `json:"user,omitempty"`
+	TeamApp   string     `json:"team_app,omitempty"`
 	StartedAt *time.Time `json:"started_at,omitempty"` // Of a run that ended.
 }

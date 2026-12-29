@@ -429,7 +429,7 @@ func (m *Manager) Logs(ctx context.Context, id string, offset int64, w io.Writer
 			close(ended)
 		}
 	}()
-	for again := 0; ; {
+	for again, cut := 0, 0; ; {
 		// Check for the end before reading, or the last lines could be missed.
 		rec, began := m.get(r), time.Now()
 		final := rec.State.Final()
@@ -439,8 +439,18 @@ func (m *Manager) Logs(ctx context.Context, id string, offset int64, w io.Writer
 			}
 			return errBusy
 		}
-		n, short, err := m.copyLog(ctx, id, offset, w)
-		offset += n
+		had, n, err := m.copyLog(ctx, id, offset, w)
+		short := had == 0 || had < offset
+		if err == nil && !final && had > 0 && had < offset {
+			// The runtime began anew, because the log had become too long. One
+			// more look makes sure of that.
+			if cut++; cut == 2 {
+				offset, cut = 0, 0
+				continue
+			}
+		} else {
+			offset, cut = offset+n, 0
+		}
 		if err != nil && !(final && container.NotFound(err)) {
 			return err
 		}
@@ -464,21 +474,21 @@ func (m *Manager) Logs(ctx context.Context, id string, offset int64, w io.Writer
 	}
 }
 
-// copyLog copies what is new in a log. It is short if it is empty, or has less
-// than before.
-func (m *Manager) copyLog(ctx context.Context, id string, offset int64, w io.Writer) (n int64, short bool, err error) {
+// copyLog copies what comes after offset in a log. It returns how much there
+// was in all, and how much of that was new.
+func (m *Manager) copyLog(ctx context.Context, id string, offset int64, w io.Writer) (had, n int64, err error) {
 	src, err := m.rt.Logs(ctx, containerName(id))
 	if err != nil {
-		return 0, false, err
+		return 0, 0, err
 	}
 	defer src.Close()
-	if _, err := io.CopyN(io.Discard, src, offset); err == io.EOF {
-		return 0, true, nil
+	if had, err = io.CopyN(io.Discard, src, offset); err == io.EOF {
+		return had, 0, nil
 	} else if err != nil {
-		return 0, false, err
+		return had, 0, err
 	}
 	n, err = io.Copy(w, src)
-	return n, offset+n == 0, err
+	return had + n, n, err
 }
 
 // Outputs opens the files a finished run left behind, as a tar archive.

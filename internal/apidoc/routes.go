@@ -61,6 +61,7 @@ var segments = map[string]struct{ about, example string }{
 	"tokens/{id}":       {"The ID of the token, not the token itself.", token.ID},
 	"{project}":         {"The name of the project.", "default"},
 	"templates/{name}":  {"The name of the app in the catalog.", "files"},
+	"team-apps/{name}":  {"The name of the team app.", "wiki"},
 	"workspaces/{name}": {"The name of the workspace.", "main"},
 	"users/{name}":      {"The name of the person.", "ann"},
 	"{user}":            {"The name of the person.", "ann"},
@@ -73,6 +74,7 @@ var (
 	noRun     = failure{404, "There is no such run, or it is not yours"}
 	noProject = failure{404, "You have no project by this name"}
 	noNode    = failure{404, "There is no such machine"}
+	noTeamApp = failure{404, "There is no such team app"}
 	queueFull = failure{429, "The project has 1000 runs waiting already"}
 	force     = func(about string) param { return param{"force", about, 1, []string{"1"}} }
 )
@@ -97,10 +99,10 @@ var groups = []group{
 			query: []param{{"follow", "Go on until the run has ended. The answer then ends only when the output is complete. If it breaks off, ask again: it begins at the start, and what you already have has not changed.", 1, []string{"1"}}},
 			raw:   "text/plain", out: "epoch 1 loss 0.412\nepoch 2 loss 0.287\n", fails: []failure{noRun, {410, "The output was deleted because of its age"}}},
 		{at: "POST /runs/{id}/stop", id: "stopRun", title: "Stop a run", about: "Its program is asked to end, and is killed if it does not. The answer does not wait for that. Stopping a run that has ended changes nothing.",
-			ok: 202, out: stopping, fails: []failure{noRun, {409, "It is locked"}}},
-		{at: "POST /runs/{id}/lock", id: "lockRun", title: "Lock a run", about: "Nobody can stop it by mistake until it is unlocked, and an app is not stopped because nobody uses it.", out: locked, fails: []failure{noRun, {409, "It has ended, or is stopping"}}},
-		{at: "POST /runs/{id}/unlock", id: "unlockRun", title: "Unlock a run", out: running, fails: []failure{noRun, {409, "It has ended, or is stopping"}}},
-		{at: "POST /runs/{id}/extend", id: "extendRun", title: "Keep an app going", about: "Counts as using the app, so that it gets its full idle time again.", out: appRun, fails: []failure{noRun, {409, "It is not an app that is running"}}},
+			ok: 202, out: stopping, fails: []failure{noRun, {409, "It is locked, or belongs to a team app, which has to be stopped instead"}}},
+		{at: "POST /runs/{id}/lock", id: "lockRun", title: "Lock a run", about: "Nobody can stop it by mistake until it is unlocked, and an app is not stopped because nobody uses it.", out: locked, fails: []failure{noRun, {409, "It has ended, is stopping, or belongs to a team app"}}},
+		{at: "POST /runs/{id}/unlock", id: "unlockRun", title: "Unlock a run", out: running, fails: []failure{noRun, {409, "It has ended, is stopping, or belongs to a team app"}}},
+		{at: "POST /runs/{id}/extend", id: "extendRun", title: "Keep an app going", about: "Counts as using the app, so that it gets its full idle time again.", out: appRun, fails: []failure{noRun, {409, "It is not an app of your own that is running"}}},
 	}},
 	{"Files for a job", "Files that you send with a job, such as a script and its data. Send them first, and then submit the job with the ID that you get as its `upload`. It finds them in `/job`, where its command also starts. Each upload is for one job. The files stay as long as its outputs.", []route{
 		{at: "POST /uploads", id: "sendFiles", title: "Send files", tar: "the files",
@@ -124,6 +126,18 @@ var groups = []group{
 		{at: "GET /templates/{name}", id: "listTemplateVersions", title: "Show all versions of an app", about: "The latest first. Apps that were removed from the catalog are still here.", out: []api.Template{template}, fails: []failure{{404, "There never was such an app"}}},
 		{at: "PUT /templates/{name}", id: "saveTemplate", title: "Add or change an app", who: admin, about: "Makes a new version, unless nothing has changed. A name consists of 1 to 63 lowercase letters, digits, or . _ @ -, and begins with a letter or digit.", in: newTemplate, out: template},
 		{at: "DELETE /templates/{name}", id: "retireTemplate", title: "Remove an app", who: admin, about: "Nobody can launch it any more. Those that are running go on.", fails: []failure{{404, "There is no such app"}}},
+	}},
+	{"Team apps", "Apps that belong to a project instead of a person, such as a wiki. All members of the project can open one in a browser at `/open/{name}` on the same server, while signed in to the portal. It keeps its address, and starts again by itself when it ends. Programs cannot use it through the API.", []route{
+		{at: "GET /team-apps", id: "listTeamApps", title: "List team apps", about: "Those of your projects. Administrators see all, and more about each.", out: []api.TeamApp{teamApp}},
+		{at: "POST /team-apps", id: "addTeamApp", title: "Add a team app", who: admin, about: "It starts at once, and keeps what it needs reserved for as long as it exists. It uses the newest version of the app in the catalog until you change that.",
+			in: newTeamApp, out: teamApp, ok: 201, fails: []failure{{409, "The name is taken"}, {503, "This server has no address to open apps at"}}},
+		{at: "GET /team-apps/{name}", id: "getTeamApp", title: "Show a team app", about: "Administrators get its output with the ID in `manage.run`.", out: teamApp, fails: []failure{{404, "There is no such team app, or you are not in its project"}}},
+		{at: "PATCH /team-apps/{name}", id: "changeTeamApp", title: "Change a team app", who: admin, about: "If that matters to the app, it stops and starts again with the change. Its files stay as they are.",
+			in: teamAppChange, out: teamApp, fails: []failure{noTeamApp, {409, "Someone else has just changed it, or the app is not in the catalog any more and so has no newest version"}}},
+		{at: "POST /team-apps/{name}/stop", id: "stopTeamApp", title: "Stop a team app", who: admin, about: "It stays stopped until someone starts it. It keeps its address and files.", out: stoppedTeamApp, fails: []failure{noTeamApp}},
+		{at: "POST /team-apps/{name}/start", id: "startTeamApp", title: "Start a team app", who: admin, out: teamApp, fails: []failure{noTeamApp}},
+		{at: "DELETE /team-apps/{name}", id: "removeTeamApp", title: "Remove a team app", who: admin, query: []param{{"files", "Delete its files too, for good. Without this, an app that has files is not removed.", "delete", []string{"delete"}}},
+			fails: []failure{noTeamApp, {409, "It has files, which would be deleted"}}},
 	}},
 	{"Workspaces", "Places for files that outlive runs.", []route{
 		{at: "GET /workspaces", id: "listWorkspaces", title: "List workspaces", about: "Your own, then the shared storage that machines have.", out: []api.Workspace{workspace, shared}},

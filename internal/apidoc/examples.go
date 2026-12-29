@@ -102,6 +102,20 @@ var (
 		return t
 	}()
 
+	newTeamApp    = api.NewTeamApp{Name: "wiki", Project: "default", Template: "wiki", TeamAppSettings: teamSettings, Secrets: map[string]string{"ADMIN_PASSWORD": "EXAMPLE"}}
+	teamSettings  = api.TeamAppSettings{Title: "Team wiki", Memory: 1 << 30, Env: map[string]string{"THEME": "dark"}}
+	teamAppChange = api.TeamAppChange{Version: ptr(0)}
+	teamApp       = api.TeamApp{Name: "wiki", Title: "Team wiki", Description: "Pages that everyone in the project can edit.", Project: "default", State: api.TeamRunning, CanOpen: true, ReadyAt: ptr(at("08:20:09")), Manage: &teamDetails}
+	teamDetails   = api.TeamAppDetails{Template: "wiki", Version: 2, Latest: 2, Previous: 1, Settings: teamSettings, Secrets: []string{"ADMIN_PASSWORD"}, Run: "w5e3k7i2q6", Node: "lab-2", FilesOn: "lab-2", FilesSize: 340 << 20,
+		CreatedBy: "root", CreatedAt: at("08:04:31"), Spec: api.RunSpec{Name: "Team wiki", Image: "ghcr.io/acme/wiki:2.1", Env: teamSettings.Env, CPUs: 1, Memory: 1 << 30, Disk: 10 << 30, OnNodeLoss: "rerun", Outputs: "/outputs",
+			Workspace: "wiki", WorkspacePath: "/data", App: &api.App{Template: "wiki", Version: 2, Port: 8080, Ready: "/healthz", Open: "/", Directory: "/data"}}}
+	stoppedTeamApp = func() api.TeamApp {
+		a, d := teamApp, teamDetails
+		d.Node = ""
+		a.State, a.ReadyAt, a.Manage = api.TeamStopped, nil, &d
+		return a
+	}()
+
 	workspace = api.Workspace{Name: "main", Nodes: []string{"lab-1"}, Runs: []string{runID}, Size: 12 << 30,
 		Created: ptr(at("08:47:30")), LastUsed: ptr(at("09:15:02"))}
 	shared = api.Workspace{Name: "shared/lab", Shared: true, Nodes: []string{"lab-1", "lab-2"}}

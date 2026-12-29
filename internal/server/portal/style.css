@@ -232,6 +232,8 @@ a.hold:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .card { display: grid; grid-template-rows: auto 1fr auto auto; gap: 6px; padding: 20px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
 .card p { color: var(--soft); }
 .card .buttons { margin-top: 8px; }
+.card .num:has(.state) { display: flex; justify-content: space-between; gap: 4px 14px; flex-wrap: wrap; }
+.card .state { font-size: 14px; font-weight: 600; color: var(--ink); }
 .notice { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; padding: 10px 14px 10px 16px; background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 8px; }
 #notices { padding: 0 var(--gut); }
 #notices .live:not(:empty) { padding-top: 20px; gap: 8px; }
@@ -247,6 +249,7 @@ a.hold:hover b { text-decoration: underline; text-underline-offset: 3px; }
 
 .panel { padding: 18px 20px 20px; background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 12px; gap: 10px; }
 .panel .scroll { margin-top: 6px; }
+.panel.calm { border-left-color: var(--track); }
 .now { display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 16px; }
 .now > span:last-child:not(.state) { color: var(--soft); }
 .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px 24px; }
@@ -263,6 +266,10 @@ form { display: grid; gap: 16px; }
 .field label { font-weight: 600; font-size: 14px; }
 fieldset { margin: 0; padding: 10px 14px 12px; border: 1px solid var(--line); border-radius: 8px; display: grid; gap: 6px; }
 fieldset[hidden] { display: none; }
+.secrets { display: grid; gap: 8px; }
+.secrets:empty { display: none; }
+.secrets > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; }
+.secrets input:first-child { font-family: var(--mono); font-size: 13px; }
 legend { padding: 0 5px; margin-left: -5px; font-size: 13px; color: var(--soft); }
 .field.check, .check { display: grid; grid-template-columns: auto 1fr; gap: 3px 9px; align-items: center; }
 .field.check > p { grid-column: 2; }

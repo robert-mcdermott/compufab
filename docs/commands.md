@@ -89,13 +89,17 @@ Start one, and make a link that opens it.
 | `--time-limit DURATION` | Stop it after this long, even if it is in use |
 | `--workspace NAME` | Where your files are: the name of a workspace, shared/NAME, or none (default "main") |
 
-### `cfab open RUN`
+### `cfab open RUN | TEAM-APP`
 
-Make another link.
+Make another link, or one to an app of your team.
 
 ### `cfab extend RUN`
 
 Keep one going that nobody has used lately.
+
+### `cfab team-apps`
+
+List the apps of your teams, with their addresses.
 
 ### `cfab workspaces`
 
@@ -334,6 +338,77 @@ Add an app, or a new version of one.
 ### `cfab templates remove NAME`
 
 Take an app out of the catalog.
+
+### `cfab team-apps add NAME [options]`
+
+Give a project an app that all its members use.
+
+| Option | |
+|---|---|
+| `--app APP` | The app of the catalog that it is |
+| `--cpus NUMBER` | CPUs to reserve |
+| `--disk SIZE` | Size of the disk space it may use, with its files |
+| `--env NAME=VALUE` | NAME=VALUE to set for the app; may be repeated |
+| `--gpu-memory MEMORY` | Memory that each must have at least, such as 24GiB |
+| `--gpu-model MODEL` | A model they must be of, such as A100 |
+| `--gpus NUMBER` | GPUs to reserve; 0 means none |
+| `--memory MEMORY` | Memory to reserve, such as 4GiB |
+| `--no-files` | It keeps no files, so any machine will do |
+| `--project PROJECT` | The project whose members can open it |
+| `--secret NAME` | NAME of a variable to ask for, which nobody can read again; may be repeated |
+| `--title CALL` | What people call it (default: what the catalog says, as for the next ones) |
+
+### `cfab team-apps show NAME`
+
+Show how one is doing.
+
+### `cfab team-apps logs [-f] NAME`
+
+Print its output.
+
+| Option | |
+|---|---|
+| `-f` | Keep going until it is stopped or changed |
+
+### `cfab team-apps change NAME [options]`
+
+Change its settings.
+
+| Option | |
+|---|---|
+| `--cpus NUMBER` | CPUs to reserve |
+| `--disk SIZE` | Size of the disk space it may use, with its files |
+| `--env NAME=VALUE` | NAME=VALUE to set for the app; may be repeated |
+| `--gpu-memory MEMORY` | Memory that each must have at least, such as 24GiB |
+| `--gpu-model MODEL` | A model they must be of, such as A100 |
+| `--gpus NUMBER` | GPUs to reserve; 0 means none |
+| `--memory MEMORY` | Memory to reserve, such as 4GiB |
+| `--no-env NAME` | NAME of a variable to take away again; may be repeated |
+| `--no-files` | Whether it keeps no files; those that it has stay where they are |
+| `--no-secret NAME` | NAME of a secret variable to remove; may be repeated |
+| `--secret NAME` | NAME of a variable to ask for, which nobody can read again; may be repeated |
+| `--title CALL` | What people call it (default: what the catalog says, as for the next ones) |
+
+### `cfab team-apps update NAME [options]`
+
+Use the newest version of the app, or go back.
+
+| Option | |
+|---|---|
+| `--back` | Go back to the version before the last update |
+| `--version NUMBER` | The version of the catalog to use (default: the newest) |
+
+### `cfab team-apps stop | start NAME`
+
+Stop it until it is started again.
+
+### `cfab team-apps remove NAME`
+
+Remove it.
+
+| Option | |
+|---|---|
+| `--delete-files` | Delete its files too, for good |
 
 ### `cfab registries`
 

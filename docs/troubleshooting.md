@@ -40,6 +40,8 @@ If that does not help, send your administrator the run's ID. It is below the run
 | "could not download the image" | On the machine, try `sudo docker pull` with the same name. It says more |
 | Runs wait although much is free | The run's page says why, machine by machine. Often its workspace is on a machine that is full |
 | "its agent is too old to take files" | Run `sudo cfab update` on that machine |
+| A team app starts again and again | Its page says why it ended the last time, and **See its output** what it printed. Often a variable is missing |
+| "This app is stopped", but nobody stopped it | Its files were on a machine that was removed. Its page says which. See [Its files](team-apps.md#its-files) |
 | "Unknown run" on a machine | The server does not know it, for example after [restoring a backup](backup.md#what-a-restored-server-does-not-know) |
 
 The server's own messages are in `sudo journalctl -u cfab-server`.

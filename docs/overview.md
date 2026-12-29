@@ -24,6 +24,7 @@ It is a single program of about 15 MB, `cfab`, without a database or a cluster t
 | Run | One container that someone started, with the CPUs, memory and GPUs it asked for |
 | Job | A run that ends by itself, such as training a model |
 | App | A run that serves a web page until someone stops it, such as JupyterLab |
+| Team app | An app that a whole project uses, such as a wiki. It [stays at one address](team-apps.md) and keeps running |
 | Workspace | A place for files that stay when a run ends |
 | Project | A group of people, perhaps with a limit on what they may use at once |
 

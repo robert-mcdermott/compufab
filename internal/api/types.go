@@ -228,6 +228,7 @@ type Run struct {
 	App        *AppStatus `json:"app,omitempty"`       // While an app is running.
 	LockedBy   string     `json:"locked_by,omitempty"` // Who asked that it not be stopped.
 	Assistant  string     `json:"assistant,omitempty"` // The AI assistant that started it for its user, by its own account.
+	TeamApp    string     `json:"team_app,omitempty"`  // The app of a team that it belongs to, instead of to a person.
 	ExitCode   *int       `json:"exit_code,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
 	AssignedAt *time.Time `json:"assigned_at,omitempty"`

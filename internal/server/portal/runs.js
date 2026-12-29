@@ -1,14 +1,14 @@
 // Runs: the list, one run, and starting a new one.
-import { h, api, path, bytes, size, cpus, gpus, kind, needs, count, sentence, duration, state, ago, since, moment, day, final, title, button, ask, table, live, field, form, gpuFields, whole } from './lib.js';
+import { h, api, path, bytes, size, cpus, gpus, kind, needs, count, sentence, duration, state, ago, since, moment, day, final, title, button, ask, table, live, field, form, gpuFields, whole, variables } from './lib.js';
 import { filesField } from './send.js';
-import { appState, openButton, stopButton, stopsSoon, variables, workspaceField } from './apps.js';
+import { appState, openButton, stopButton, stopsSoon, workspaceField } from './apps.js';
 
 export function runsTable(runs, { admin, empty }) {
   const heads = ['Run', 'State', admin && 'Person', 'Project', 'Reserved', 'Took', 'Submitted'].filter(Boolean);
   return table(heads, runs.map((r) => [
     h('div', {}, h('a', { href: `#/runs/${r.id}`, 'data-key': r.id }, title(r)), h('small', {}, h('span', { class: 'mono' }, r.id), r.assistant && ' · AI assistant')),
     h('div', { class: 'why' }, state(r.state), h('small', {}, r.reason ? sentence(r.reason) : r.node && !final(r.state) ? `On ${r.node}` : '')),
-    admin && r.user, r.project, h('span', { class: 'line' }, needs(r.spec)),
+    admin && (r.team_app ? h('a', { href: `#/team/${r.team_app}` }, 'Team app') : r.user), r.project, h('span', { class: 'line' }, needs(r.spec)),
     took(r) || '–', ago(r.created_at),
   ].filter((x) => x !== null && x !== false)), { label: 'Runs', empty, wide: true });
 }
@@ -77,7 +77,8 @@ function facts(r) {
     Image: h('code', {}, s.image),
     Command: s.command?.length ? h('code', { class: 'command' }, s.command.length === 3 && s.command[0] === 'sh' && s.command[1] === '-c' ? s.command[2] : s.command.map(word).join(' ')) : 'The image’s own',
     Variables: env.length > 0 && h('code', {}, env.join(', ')),
-    Person: r.assistant ? `${r.user}, through an AI assistant (${r.assistant})` : r.user,
+    'Team app': r.team_app && h('a', { href: `#/team/${r.team_app}` }, r.team_app),
+    Person: !r.team_app && (r.assistant ? `${r.user}, through an AI assistant (${r.assistant})` : r.user),
     Project: r.project,
     App: s.app && `${s.app.template}, version ${s.app.version}`,
     Workspace: s.workspace && `${s.workspace}, at ${s.workspace_path}`,
@@ -92,15 +93,16 @@ function facts(r) {
     Submitted: moment(r.created_at),
     [final(r.state) ? 'Took' : 'Running for']: took(r),
     'Time limit': s.time_limit,
-    'Stops when unused for': s.app && (s.app.idle_after || 'Never'),
+    'Stops when unused for': s.app && !r.team_app && (s.app.idle_after || 'Never'),
     'Output kept until': r.log_until && day(r.log_until),
-    'If its machine is lost': s.on_node_loss === 'rerun' ? 'Start again on another' : 'Wait for it to come back',
+    'If its machine is lost': !r.team_app && (s.on_node_loss === 'rerun' ? 'Start again on another' : 'Wait for it to come back'),
   };
   const whole = { Image: s.image.length > 28, Command: (s.command || []).join(' ').length > 40 };
   return h('dl', { class: 'facts' }, Object.entries(rows).map(([k, v]) => v && h('div', { class: whole[k] && 'whole' }, h('dt', {}, k), h('dd', {}, v))));
 }
 
 function actions(r, user, refresh) {
+  if (r.team_app) return h('div', { class: 'buttons' }, h('a', { class: 'button', href: `#/team/${r.team_app}`, 'data-key': 'team' }, 'Manage'));
   if (final(r.state) || r.state === 'stopping') return null;
   const lock = (what) => () => api('POST', path('runs', r.id, what)).then(refresh);
   return h('div', { class: 'buttons' },
@@ -112,7 +114,7 @@ function actions(r, user, refresh) {
 }
 
 function appHint(r, user) {
-  if (!r.spec.app || r.state !== 'running') return null;
+  if (!r.spec.app || r.team_app || r.state !== 'running') return null;
   if (r.user !== user.name) return h('p', { class: 'hint' }, `Only ${r.user} can open it.`);
   return !r.app.ready && !r.reason && h('p', { class: 'hint' }, 'It is starting. An Open button appears here once it can be used.');
 }

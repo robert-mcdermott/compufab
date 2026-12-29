@@ -2,6 +2,20 @@
 
 What each release brings. To get the latest one, run `sudo cfab update`, after a [backup](docs/backup.md#back-up).
 
+## 0.10.0
+
+- **Apps for a team.** An administrator can give a project an app that all its members open, such as a wiki or a dashboard,
+  with **For a team** on the Apps page or with `cfab team-apps add`. It keeps its address and its files, runs all the time,
+  and starts again by itself when it ends. [The guide](docs/team-apps.md) shows how.
+- **Update, and go back.** A team app stays with its version from the catalog until an administrator updates it, and can return
+  to the one before.
+- **Apps are told who is there.** The server adds the header `CompuFab-User` to every request, so that an app can do without a
+  login of its own.
+- **`cfab open`** also opens the app of a team, by its name.
+
+Update the server first, then the machines. The files of a team app are on one machine and are not backed up, so do not keep
+anything there that you cannot do without.
+
 ## 0.9.0
 
 - **Use private images.** An administrator adds a login for a registry, or for a path there, with `cfab registries add` or in

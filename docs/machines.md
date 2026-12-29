@@ -99,6 +99,9 @@ If the owner needs the machine right now, `sudo cfab agent pause --evict` stops 
 **Before you restart or repair a machine,** drain it and wait until the dashboard shows nothing on it. A restart ends the runs
 that are still there. Those whose owners allowed it start again by themselves, and the others count as failed.
 
+[Team apps](team-apps.md) that keep files stay on a drained machine, because their files are only there. The machine's page
+lists them. Stop them first, and start them again afterwards.
+
 **To take a machine out for good,** drain it and wait, then:
 
 ```bash

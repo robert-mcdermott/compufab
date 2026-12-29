@@ -1,5 +1,6 @@
 // Apps: the ones that run, the catalog, launching, and the places for files.
-import { h, api, path, needs, size, count, sentence, state, ago, until, title, button, ask, table, live, field, form, dialog, gpuFields, whole } from './lib.js';
+import { h, api, path, needs, size, count, sentence, state, ago, until, title, button, ask, table, live, field, form, dialog, gpuFields, whole, variables } from './lib.js';
+import { teamCards } from './team.js';
 
 const input = (name, props) => h('input', { name, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'none', ...props });
 
@@ -44,6 +45,7 @@ function catalog(templates, admin) {
   return h('div', { class: 'cards' }, templates.map((t) => h('article', { class: 'card' },
     h('h3', {}, t.title), h('p', {}, t.description), h('p', { class: 'num' }, needs(t)),
     h('div', { class: 'buttons' }, h('a', { class: 'button', href: `#/launch/${t.name}`, 'data-key': t.name + 'l', 'aria-label': `Launch ${t.title}` }, 'Launch'),
+      admin && h('a', { class: 'button plain', href: `#/team-add/${t.name}`, 'data-key': t.name + 't', 'aria-label': `Add ${t.title} for a team` }, 'For a team'),
       admin && h('a', { class: 'button plain', href: `#/template/${t.name}`, 'data-key': t.name + 'e', 'aria-label': `Edit ${t.title}` }, 'Edit')))));
 }
 
@@ -60,12 +62,13 @@ function workspaces(ws, refresh) {
 export function appsPage({ signal, user }) {
   const admin = user.role === 'admin';
   const region = live(signal, async (o) => {
-    const [apps, templates, places] = await Promise.all([api('GET', '/runs?apps=1&mine=1&state=unfinished', null, o), api('GET', '/templates', null, o), api('GET', '/workspaces', null, o)]);
-    return { apps, templates, places };
-  }, ({ apps, templates, places }) => {
+    const [apps, templates, places, team] = await Promise.all([api('GET', '/runs?apps=1&mine=1&state=unfinished', null, o), api('GET', '/templates', null, o), api('GET', '/workspaces', null, o), api('GET', '/team-apps', null, o)]);
+    return { apps, templates, places, team };
+  }, ({ apps, templates, places, team }) => {
     const refresh = () => region.refresh();
     return [
       apps.length > 0 && h('h2', {}, 'Yours'), apps.length > 0 && running(apps, refresh),
+      team.length > 0 && [h('h2', {}, 'Team apps'), teamCards(team)],
       h('div', { class: 'title' }, h('h2', {}, 'Launch'), admin && h('a', { class: 'button', href: '#/template', 'data-key': 'add' }, 'Add an app')),
       catalog(templates, admin),
       h('div', { class: 'title' }, h('h2', {}, 'Your workspaces'), button('Add a workspace', () => {
@@ -134,22 +137,13 @@ function number(name, text) {
 
 const lines = (text) => text.split('\n').map((x) => x.trim()).filter(Boolean);
 
-// variables reads one NAME=value per line.
-export function variables(text) {
-  return Object.fromEntries(text.split('\n').filter((x) => x.trim()).map((line) => {
-    const at = line.indexOf('=');
-    if (at < 1) throw Object.assign(new Error(`“${line}” has no “=”`), { field: 'env' });
-    return [line.slice(0, at).trim(), line.slice(at + 1)];
-  }));
-}
-
 export async function templatePage({ signal, args: [name] }) {
   const t = name ? (await api('GET', path('templates', name), null, { signal }))[0] : { cpus: 1, memory: '1GiB', disk: '5GiB', idle_after: '2h', workspace: '/workspace' };
   const area = (n, rows, value) => h('textarea', { name: n, rows, spellcheck: 'false', value });
   return h('div', { class: 'narrow' },
     h('div', { class: 'title' }, h('div', {}, h('h1', {}, name ? t.title : 'Add an app'), name && h('p', { class: 'sub' }, `Version ${t.version}, ${t.created_by ? `saved by ${t.created_by}` : 'which came with CompuFab'}`)),
       name && button('Remove', () => ask(`Remove ${t.title}?`, 'Nobody can launch it any more. Apps that are running continue.', 'Remove app', () => api('DELETE', path('templates', name)).then(() => (location.hash = '#/apps'))))),
-    h('p', { class: 'lead' }, name ? 'Saving makes a new version. Apps that are running keep theirs.' : 'An app is a container image with a web server in it. Only the person who launched one can open it, so it needs no login of its own.'),
+    h('p', { class: 'lead' }, name ? 'Saving makes a new version. Apps that are running keep theirs.' : 'An app is a container image with a web server in it. Only the person who launched one can open it, or the members of a project if it is for a team. So it needs no login of its own.'),
     form({
       fields: [
         !name && field('Name', input('name', { required: true, placeholder: 'rstudio' }), 'Lowercase letters, digits and dashes. It cannot be changed later.'),
