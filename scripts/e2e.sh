@@ -425,6 +425,7 @@ page "version=2 starts=3"
 cfab team-apps update team-page --back >/dev/null
 wait_for "team-apps show team-page" '^State .*running'
 page "version=1 starts=4"
+wait_for "team-apps logs team-page" '^started$' # It takes a moment to get here.
 same "$(cfab team-apps logs team-page)" started
 cfab projects leave web dora >/dev/null
 same "$(web dora "$app/cgi-bin/page")" 403
