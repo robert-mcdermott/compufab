@@ -17,6 +17,16 @@ type kind struct {
 	words string
 }
 
+const teamWords = `title: What people call it. Without it, the title of the template.
+cpus: How many CPU cores to reserve.
+memory: How much memory to reserve.
+disk: How much it may write on its machine, together with its files.
+gpus: How many whole GPUs to reserve. 0 means none, even if the template has some.
+gpu_model: The model that each GPU must be. Empty means any.
+gpu_memory: How much memory each GPU must have at least.
+env: Variables for the app, by name, on top of those of the template.
+no_files: Whether it keeps no files. Then it can run on any machine.`
+
 // kinds are in the order of the page.
 var kinds = []kind{
 	{name: "NewRun", of: newRun, sent: true, without: "app", about: "A job to run, and what it needs.", words: `
@@ -69,6 +79,7 @@ outputs: The files it left, once it has ended.
 app: The state of an app, while it runs.
 locked_by: Who locked it, so that nobody stops it by mistake.
 assistant: The AI assistant that started it for this person, if one did, as that calls itself.
+team_app: The team app that it belongs to, if it is not a person's own.
 exit_code: How its program ended. 0 means that all went well.
 created_at: When it was submitted.
 assigned_at: When it was given to its machine.
@@ -297,6 +308,7 @@ run: Its ID.
 name: What it is called.
 user: Who started it.
 mine: Whether it is yours.
+team_app: The team app that it belongs to, if any. Only administrators see this.
 state: Where it is in its life.
 cpus: CPU cores.
 memory: Memory.
@@ -329,6 +341,7 @@ node: The machine.
 run: The ID of the run.
 name: What the run is called.
 user: Who started the run.
+team_app: The team app that the run belongs to, if any.
 started_at: When the run started, if this is about its end.
 `},
 	{of: me, about: "You.", words: `
@@ -464,6 +477,50 @@ target: To whom or what, such as the ID of a run.
 detail: What else is known.
 from: The network address of whoever did it.
 `},
+	{of: newTeamApp, sent: true, about: "An app for a project. What is left out comes from its template.", words: `
+name*: What to call it. It becomes part of its address, so it has 1 to 40 lowercase letters, digits or dashes. It cannot be changed later.
+project*: The project whose members can open it.
+template*: The name of the app in the catalog.
+` + teamWords + `
+secrets: Variables that nobody can read again, such as passwords, by name. Only the machine that runs the app gets them.
+`},
+	{of: teamSettings, name: "NewTeamAppSettings", sent: true, about: "What is different from the template.", words: teamWords},
+	{of: teamSettings, name: "TeamAppSettings", about: "What is different from the template.", words: teamWords},
+	{of: teamAppChange, sent: true, about: "What to change about a team app.", words: `
+version: The version of the template to use. 0 means the newest.
+settings: All settings that are different from the template. They replace those that there were.
+secrets: Secret variables to add or replace. Others stay.
+remove_secrets: The names of secret variables to remove.
+`},
+	{of: teamApp, about: "An app that belongs to a project.", words: `
+name: What it is called in its address.
+title: What people call it.
+description: What it is for.
+project: The project whose members can open it.
+state: How it is doing.
+reason: Why it is in this state, in words, if there is more to say.
+can_open: Whether you are in its project, and so can open it.
+ready_at: Since when it can be used.
+manage: What only administrators see.
+`},
+	{of: teamDetails, about: "What administrators see of a team app.", words: `
+template: The name of the app in the catalog.
+version: The version of the template that it uses.
+latest: The newest version. Missing if the app is not in the catalog any more.
+previous: The version that it used before the last update.
+settings: What is different from the template.
+secrets: The names of its secret variables.
+spec: What comes of the template and the settings, without the secret variables.
+run: The ID of its run, or of the last one. It leads to its output.
+node: The machine it is on.
+files_on: The machine that has its files.
+files_size: What they take up, if that is known.
+restarts: How often it ended and was started again, since it was last changed or stopped.
+last_end: Why it ended the last time.
+last_end_at: When that was.
+created_by: Who added it.
+created_at: When.
+`},
 	{of: api.Error{Message: "must be a size such as \"512MiB\"", Field: "memory"}, about: "What went wrong.", words: `
 error: The problem, in words for people.
 field: The part of the request that it is about, if any.
@@ -486,6 +543,14 @@ var lists = []struct {
 		{"succeeded", "It ended without an error"},
 		{"failed", "It ended with an error, or something else went wrong"},
 		{"cancelled", "It was stopped"},
+	}},
+	{"TeamState", "How a team app is doing.", api.TeamRunning, [][2]string{
+		{"running", "It can be opened"},
+		{"starting", "It is about to run"},
+		{"waiting", "It waits for room, or for the machine that has its files"},
+		{"stopping", "It is about to end, and starts again if only its settings have changed"},
+		{"stopped", "An administrator has stopped it, or its files are gone. The reason says so"},
+		{"unreachable", "Its machine is not connected. It may still be running there"},
 	}},
 	{"NodeState", "Whether a machine takes new work, and if not, why.", api.NodeReady, [][2]string{
 		{"ready", "It takes new work"},

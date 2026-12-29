@@ -39,6 +39,7 @@ type world struct {
 	opts       Options
 	stopServer func()
 	renewBelow time.Duration
+	againAfter time.Duration
 }
 
 // machine is one node.
@@ -119,6 +120,9 @@ func (w *world) startServer() {
 	}
 	if w.renewBelow != 0 {
 		s.renewBelow = w.renewBelow
+	}
+	if w.againAfter != 0 {
+		s.againAfter = w.againAfter
 	}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

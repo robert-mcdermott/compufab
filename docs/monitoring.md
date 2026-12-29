@@ -9,6 +9,7 @@
 - **Monitoring:** Prometheus and similar systems can collect [metrics](#metrics), and warn you.
 - **Who did what:** **Audit log** in the portal, or `cfab audit`.
 - **Backups:** [one command](backup.md#back-up), which you can run every night. People's workspaces are not in it.
+- **[Team apps](team-apps.md#if-something-goes-wrong):** the Apps page shows whether each is running.
 - **New versions:** see [Update](backup.md#update). Jobs and apps go on during one.
 
 ![The dashboard with what is free, and a card for each machine that shows which runs hold it](images/dashboard.webp "The dashboard")

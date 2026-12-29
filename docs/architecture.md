@@ -233,14 +233,32 @@ Browsers share cookies between ports on the same host, so port mode needs extra 
 - The port that has been unused for longest is taken next, and what an earlier app stored in the browser is cleared first.
   A tab that still shows the earlier app could reach the same person's next one there, if that comes so soon.
 
-A user only opens their own sessions, built from approved templates, so shared cookies are an acceptable default.
-Sites with less trusted templates should use hostnames.
+A user only opens their own sessions and those of their teams, built from approved templates, so shared cookies are an
+acceptable default. Sites with less trusted templates should use hostnames.
 
 The app's port is not published on the worker, where another local user could otherwise reach it. The agent copies its own
 program into the container and runs it there as a small relay, which connects to the app inside the container's own
 network. So an app can listen on its loopback address only and needs no login of its own. This works with Docker and Podman,
 and needs an agent that runs on Linux and was built without shared libraries, with `CGO_ENABLED=0`. An agent that cannot
 do this says so, and gets no apps.
+
+### Apps of teams
+
+A [team app](team-apps.md) belongs to a project. Its members get in instead of one owner, by the same steps, and a request is
+checked against the membership each time. Its address goes with the app and not with a run, so tickets and cookies do too.
+
+At any moment it has at most one run, since two would use the same files:
+
+- If its program ends, the same run starts once more on the same machine, after a wait that doubles up to 5 minutes. What it
+  reserved stays reserved meanwhile. After 10 minutes without a problem, the wait is short again.
+- If its machine is lost, the run goes back into the queue. Its workspace ties it to that machine, unless it keeps no files.
+- A change of its settings or version stops the run. The next one is made from what is stored then.
+- Once a second the server compares what should run with what does. So nothing is forgotten if it restarts halfway.
+
+The gateway adds a `CompuFab-User` header for all apps, and removes those that a browser sent, also with underscores, which some
+apps cannot tell from dashes. Secret variables are added only to what the machine gets, and are in no run, answer or log.
+
+The log of such an app has no end, so the server keeps its newest part, 16 to 32 MB, and those of the last ten attempts.
 
 ### Templates
 
@@ -374,6 +392,7 @@ does not stop or delete them by itself, since that would destroy work, but an ad
 - **What members see:** their own runs, and all machines. Of other people's runs they see only how much each one holds
   and uses, not whose it is or what it is called. Administrators see everything.
 - **Sessions are private.** Only the person who started an app can open it. Administrators can stop it, but not open it.
+  A project's own apps are for its members, and for administrators only if they are among them.
   Whoever administers the machine it runs on could still look inside.
 - **API tokens** are named, expire and are stored only as hashes. A user can have several. They go on working when the
   password changes, until they are revoked.

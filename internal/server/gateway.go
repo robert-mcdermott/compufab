@@ -33,11 +33,14 @@ import (
 // Browsers send cookies to all ports of a host, so ports alone keep apps apart
 // less well than names. The gateway makes up for that: it never passes on
 // CompuFab's cookies, and refuses requests that come from another origin.
+//
+// An app of a team has its address for as long as it exists, whichever run it
+// has at the moment. All members of its project get in.
 
 const (
 	ticketLifetime = time.Minute
 	enterPath      = "/.cfab/open"
-	appCookie      = cookieName + "-" // Followed by the run ID.
+	appCookie      = cookieName + "-" // Followed by the run ID, or the name of a team's app.
 	sweepEvery     = 2 * time.Second
 )
 
@@ -55,9 +58,41 @@ type gateway struct {
 
 // visit is a request that is being served.
 type visit struct {
-	run, cookie string
-	began       time.Time
-	end         context.CancelFunc
+	site, cookie string
+	began        time.Time
+	end          context.CancelFunc
+}
+
+// spot is what is at an address.
+type spot struct {
+	key  string   // The run's ID, or the name of the team's app. The two never look alike.
+	run  run      // Without an ID if there is none at the moment.
+	team *teamApp // Or nil.
+}
+
+// siteOf finds what a key stands for.
+func (s *Server) siteOf(key string) (spot, error) {
+	if api.CheckTeamAppName(key) != nil {
+		x, err := s.store.run(key)
+		if err == nil && (x.Spec.App == nil || x.team != "") {
+			err = errNotFound
+		}
+		return spot{key: key, run: x}, err
+	}
+	a, err := s.store.teamApp(key)
+	if err != nil {
+		return spot{}, err
+	}
+	x := spot{key: key, team: &a}
+	if a.runID != "" {
+		x.run, err = s.store.run(a.runID)
+	}
+	return x, err
+}
+
+// runs reports whether the app is there to be used, as far as is known.
+func (x *spot) runs() bool {
+	return x.run.State == api.Running && x.run.readyAt != nil && !x.run.stopRequested
 }
 
 func newGateway(s *Server) *gateway {
@@ -74,6 +109,12 @@ func newGateway(s *Server) *gateway {
 			p.Out.Host = p.In.Host
 			p.SetXForwarded()
 			hideCookies(p.Out.Header)
+			for k := range p.Out.Header { // Some apps cannot tell an underscore from a dash.
+				if strings.EqualFold(strings.ReplaceAll(k, "_", "-"), api.VisitorHeader) {
+					delete(p.Out.Header, k)
+				}
+			}
+			p.Out.Header.Set(api.VisitorHeader, p.In.Context().Value(visitorKey{}).(string))
 		},
 		Transport: &http.Transport{DialContext: g.dial, DisableCompression: true, MaxIdleConnsPerHost: 16, IdleConnTimeout: 30 * time.Second,
 			ReadBufferSize: 32 << 10, WriteBufferSize: 32 << 10},
@@ -90,9 +131,10 @@ func newGateway(s *Server) *gateway {
 	return g
 }
 
-// What a request to an app carries: which assignment it is for, and what to
-// call when its user does something.
+// What a request to an app carries: which assignment it is for, who sent it,
+// and what to call when its user does something.
 type assignmentKey struct{}
+type visitorKey struct{}
 type usedKey struct{}
 
 // open reports whether there is any address for apps.
@@ -105,14 +147,21 @@ func hostOnly(host string) string {
 	return strings.Trim(host, "[]")
 }
 
-// apps is the portal's page about apps, for a browser at the address of one. It
-// is empty if apps have names of their own, which do not tell the portal's.
-func (g *gateway) apps(r *http.Request) string {
+// origin is where the portal is, for a browser at the address of an app. It is
+// empty if apps have names of their own, which do not tell the portal's.
+func (g *gateway) origin(r *http.Request) string {
 	if g.domain != "" || g.portal == 0 {
 		return ""
 	}
-	host := strings.TrimSuffix(net.JoinHostPort(hostOnly(r.Host), strconv.Itoa(g.portal)), ":443")
-	return (&url.URL{Scheme: "https", Host: host, Path: "/", Fragment: "/apps"}).String()
+	return "https://" + strings.TrimSuffix(net.JoinHostPort(hostOnly(r.Host), strconv.Itoa(g.portal)), ":443")
+}
+
+// apps is the portal's page about apps, or empty.
+func (g *gateway) apps(r *http.Request) string {
+	if at := g.origin(r); at != "" {
+		return at + "/#/apps"
+	}
+	return ""
 }
 
 // label returns the part of a host name before the domain for apps.
@@ -123,37 +172,35 @@ func (g *gateway) label(host string) (string, bool) {
 	return strings.CutSuffix(strings.ToLower(hostOnly(host)), "."+g.domain)
 }
 
-// find returns the run that a request is for.
-func (g *gateway) find(r *http.Request) (run, error) {
+// find returns what a request is for.
+func (g *gateway) find(r *http.Request) (spot, error) {
 	if label, ok := g.label(r.Host); ok {
-		return g.s.store.run(label)
+		return g.s.siteOf(label)
 	}
 	at, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
 	if g.domain != "" || !ok {
-		return run{}, errNotFound
+		return spot{}, errNotFound
 	}
-	rs, err := g.s.store.runs(`WHERE r.app_port = ?`, at.Port)
-	if err == nil && len(rs) == 0 {
-		err = errNotFound
+	var key string
+	if err := g.s.store.db.QueryRow(`SELECT name FROM team_apps WHERE app_port = ? UNION ALL SELECT id FROM runs WHERE app_port = ? LIMIT 1`,
+		at.Port, at.Port).Scan(&key); err != nil {
+		return spot{}, missing(err)
 	}
-	if err != nil {
-		return run{}, err
-	}
-	return rs[0], nil
+	return g.s.siteOf(key)
 }
 
 func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	x, err := g.find(r)
+	at, err := g.find(r)
 	if err != nil && !errors.Is(err, errNotFound) {
 		g.broken(w, r, err)
 		return
 	}
-	if err != nil || x.Spec.App == nil {
+	if err != nil {
 		g.page(w, r, http.StatusNotFound, "There is no app here", "Open the portal to see your apps.", 0)
 		return
 	}
 	if r.URL.Path == enterPath {
-		g.enter(w, r, x)
+		g.enter(w, r, at)
 		return
 	}
 	if why := foreign(r); why != "" {
@@ -161,17 +208,30 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var cookie string
-	if c, err := r.Cookie(appCookie + x.ID); err == nil {
+	if c, err := r.Cookie(appCookie + at.key); err == nil {
 		cookie = c.Value
 	}
-	if ok, err := g.s.store.appSession(x.ID, cookie); err != nil {
+	x, visitor := at.run, ""
+	if visitor, err = g.s.store.appSession(at.key, cookie); err != nil {
 		g.broken(w, r, err)
 		return
-	} else if !ok {
+	} else if visitor == "" {
+		if portal := g.origin(r); at.team != nil && portal != "" && r.Method == "GET" && r.Header.Get("Sec-Fetch-Mode") == "navigate" {
+			// Someone has followed a link or a bookmark. The portal brings them back.
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, portal+"/open/"+at.key+"?to="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+			return
+		}
 		g.page(w, r, http.StatusForbidden, "Open this app from the portal", "An address alone does not give access. Sign in to the portal, then open the app from there.", 0)
 		return
 	}
 	switch {
+	case at.team != nil && at.team.stopped:
+		g.page(w, r, http.StatusServiceUnavailable, "This app is stopped", "An administrator can start it again.", 0)
+		return
+	case at.team != nil && (x.State.Final() || x.stopRequested):
+		g.page(w, r, http.StatusServiceUnavailable, "The app is starting", "This page tries again by itself.", 3)
+		return
 	case x.State.Final():
 		g.page(w, r, http.StatusGone, "This app has ended", "Launch it again from the portal. Files in your workspace are still there.", 0)
 		return
@@ -195,9 +255,9 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := context.WithValue(r.Context(), assignmentKey{}, api.AssignmentID(x.ID, x.Attempt))
-	ctx, cancel := context.WithCancel(context.WithValue(ctx, usedKey{}, used))
+	ctx, cancel := context.WithCancel(context.WithValue(context.WithValue(ctx, visitorKey{}, visitor), usedKey{}, used))
 	defer cancel()
-	v := &visit{run: x.ID, cookie: cookie, began: time.Now(), end: cancel}
+	v := &visit{site: at.key, cookie: cookie, began: time.Now(), end: cancel}
 	g.mu.Lock()
 	g.live[v] = true
 	g.mu.Unlock()
@@ -380,15 +440,15 @@ func (g *gateway) sweep() {
 		g.mu.Unlock()
 		known := map[[2]string]bool{}
 		for _, v := range vs {
-			key := [2]string{v.run, v.cookie}
+			key := [2]string{v.site, v.cookie}
 			ok, seen := known[key]
 			if !seen && g.s.ctx.Err() == nil {
-				var err error
-				if ok, err = g.s.store.appSession(v.run, v.cookie); err != nil {
-					g.s.log.Error("checking who uses an app", "run", v.run, "error", err)
+				visitor, err := g.s.store.appSession(v.site, v.cookie)
+				if ok = visitor != ""; err != nil {
+					g.s.log.Error("checking who uses an app", "app", v.site, "error", err)
 					ok = true // The next round will tell.
 				}
-				if x, err := g.s.store.run(v.run); err == nil && x.State.Final() {
+				if x, err := g.s.store.run(v.site); err == nil && x.State.Final() {
 					ok = false
 				}
 				known[key] = ok
@@ -403,11 +463,11 @@ func (g *gateway) sweep() {
 	}
 }
 
-// address makes sure that a run has an address, and returns it. PortalHost is
+// address makes sure that an app has an address, and returns it. PortalHost is
 // how the browser reached the portal.
-func (g *gateway) address(x run, portalHost string) (string, error) {
+func (g *gateway) address(x spot, portalHost string) (string, error) {
 	if g.domain != "" {
-		host := x.ID + "." + g.domain
+		host := x.key + "." + g.domain
 		if _, port, err := net.SplitHostPort(portalHost); err == nil {
 			host = net.JoinHostPort(host, port)
 		}
@@ -415,57 +475,93 @@ func (g *gateway) address(x run, portalHost string) (string, error) {
 	}
 	g.placing.Lock()
 	defer g.placing.Unlock()
-	x, err := g.s.store.run(x.ID)
+	x, err := g.s.siteOf(x.key)
 	if err != nil {
 		return "", err
 	}
-	if !slices.Contains(g.ports, x.port) { // It has none, or the server now uses others.
-		if x.port, err = g.s.store.givePort(x.ID, g.ports); err != nil {
+	port := x.run.port
+	if x.team != nil {
+		port = x.team.port
+	}
+	if !slices.Contains(g.ports, port) { // It has none, or the server now uses others.
+		if port, err = g.s.store.givePort(x, g.ports); err != nil {
 			return "", err
 		}
 	}
-	return "https://" + net.JoinHostPort(hostOnly(portalHost), strconv.Itoa(x.port)), nil
+	return "https://" + net.JoinHostPort(hostOnly(portalHost), strconv.Itoa(port)), nil
 }
 
-// openApp sends a signed-in browser to one of its user's apps, with a ticket
-// that lets it in. Not even administrators get into the apps of others.
+// openApp sends a signed-in browser to an app that is its user's, or their
+// team's, with a ticket that lets it in. Not even administrators get into the
+// apps of others. A team's app can be opened at one of its pages, with ?to=PATH.
 func (s *Server) openApp(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	to, err := s.ticketFor(r, id)
+	u, err := s.identify(r)
+	known, page := err == nil, r.URL.Query().Get("to")
+	var to string
+	if known {
+		to, err = s.ticketFor(u, r.Host, id, page)
+	}
 	if err != nil {
-		// The run's page explains what is wrong, or asks to sign in.
-		s.log.Info("not opening an app", "run", id, "reason", err)
+		// The portal explains what is wrong, or asks to sign in.
+		s.log.Info("not opening an app", "app", id, "reason", err)
 		to = "/#/runs/" + url.PathEscape(id)
+		if api.CheckTeamAppName(id) == nil {
+			q := url.Values{}
+			if isPage(page) {
+				q.Set("to", page)
+			}
+			if known { // So that the portal does not come right back.
+				q.Set("wait", "1")
+			}
+			if to = "/#/open/" + id; len(q) > 0 {
+				to += "?" + q.Encode()
+			}
+		}
 	}
 	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
-func (s *Server) ticketFor(r *http.Request, id string) (string, error) {
-	u, err := s.identify(r)
+// isPage accepts an address within an app, and nothing that leads elsewhere.
+func isPage(to string) bool {
+	u, err := url.Parse(to)
+	return err == nil && len(to) <= 2000 && strings.HasPrefix(to, "/") && !strings.HasPrefix(to, "//") && !strings.ContainsAny(to, "\\\t\r\n") &&
+		u.Host == "" && u.Scheme == "" && !strings.HasPrefix(u.Path, "/.cfab")
+}
+
+func (s *Server) ticketFor(u user, host, id, page string) (string, error) {
+	x, err := s.siteOf(id)
 	if err != nil {
 		return "", err
 	}
-	x, err := s.store.run(id)
+	mine := x.run.User == u.Name
+	if x.team != nil {
+		if mine, err = s.store.isMember(x.team.project, u.id); err != nil {
+			return "", err
+		}
+	}
 	switch {
-	case err != nil:
-		return "", err
-	case x.User != u.Name || u.session == nil:
+	case !mine || u.session == nil:
 		return "", errors.New("it belongs to someone else")
-	case x.Spec.App == nil || x.State != api.Running || x.readyAt == nil || x.stopRequested:
+	case !x.runs() || x.team != nil && x.team.stopped:
 		return "", errors.New("it is not running")
 	}
-	base, err := s.gate.address(x, r.Host)
+	base, err := s.gate.address(x, host)
 	if err != nil {
 		return "", err
 	}
-	ticket, err := s.store.newTicket(u, x.ID)
-	return base + enterPath + "?ticket=" + ticket, err
+	ticket, err := s.store.newTicket(u, x.key)
+	to := base + enterPath + "?ticket=" + ticket
+	if x.team != nil && isPage(page) {
+		to += "&to=" + url.QueryEscape(page)
+	}
+	return to, err
 }
 
 // enter trades a ticket for a cookie that belongs to this app alone.
-func (g *gateway) enter(w http.ResponseWriter, r *http.Request, x run) {
+func (g *gateway) enter(w http.ResponseWriter, r *http.Request, x spot) {
 	h := w.Header()
 	h.Set("Cache-Control", "no-store")
 	h.Set("Referrer-Policy", "no-referrer")
@@ -485,7 +581,7 @@ func (g *gateway) enter(w http.ResponseWriter, r *http.Request, x run) {
 	var cookie string
 	err := error(errNotFound)
 	if fine && r.Method == "GET" {
-		cookie, err = g.s.store.useTicket(r.URL.Query().Get("ticket"), x.ID, portal)
+		cookie, err = g.s.store.useTicket(r.URL.Query().Get("ticket"), x.key, portal)
 	}
 	if errors.Is(err, errNotFound) {
 		g.page(w, r, http.StatusForbidden, "This link has already been used", "Links to an app work once, for one person. Open the app from the portal.", 0)
@@ -494,8 +590,8 @@ func (g *gateway) enter(w http.ResponseWriter, r *http.Request, x run) {
 		g.broken(w, r, err)
 		return
 	}
-	set := func(run, value string, age int) {
-		http.SetCookie(w, &http.Cookie{Name: appCookie + run, Value: value, Path: "/", MaxAge: age, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	set := func(key, value string, age int) {
+		http.SetCookie(w, &http.Cookie{Name: appCookie + key, Value: value, Path: "/", MaxAge: age, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	}
 	if g.domain == "" {
 		returning := false
@@ -504,9 +600,9 @@ func (g *gateway) enter(w http.ResponseWriter, r *http.Request, x run) {
 			if !ok {
 				continue
 			}
-			if id == x.ID {
+			if id == x.key {
 				returning = true
-			} else if old, err := g.s.store.run(id); errors.Is(err, errNotFound) || err == nil && old.State.Final() {
+			} else if old, err := g.s.siteOf(id); errors.Is(err, errNotFound) || err == nil && old.team == nil && old.run.State.Final() {
 				set(id, "", -1)
 			}
 		}
@@ -514,9 +610,16 @@ func (g *gateway) enter(w http.ResponseWriter, r *http.Request, x run) {
 			h.Set("Clear-Site-Data", `"cache", "storage"`)
 		}
 	}
-	set(x.ID, cookie, int(sessionLifetime.Seconds()))
-	g.s.used.touch(x.ID)
-	http.Redirect(w, r, x.Spec.App.Open, http.StatusSeeOther)
+	set(x.key, cookie, int(sessionLifetime.Seconds()))
+	g.s.used.touch(x.run.ID)
+	to := "/"
+	if x.run.Spec.App != nil {
+		to = x.run.Spec.App.Open
+	}
+	if page := r.URL.Query().Get("to"); x.team != nil && isPage(page) {
+		to = page
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
 var appPage = template.Must(template.New("").Parse(`<!DOCTYPE html>
@@ -549,8 +652,10 @@ var errNoPorts = errors.New("every address for apps is in use")
 // givePort chooses a port for an app: the one that has been free for longest.
 // One that was in use until just now is taken only if there is no other, since
 // its last user may still have it open.
-func (s *Store) givePort(run string, ports []int) (port int, err error) {
-	rows, err := s.db.Query(`SELECT app_port, ` + active + `, coalesce(finished_at, 0) FROM runs WHERE app_port IS NOT NULL`)
+// A team's app keeps its port, also while it is stopped.
+func (s *Store) givePort(x spot, ports []int) (port int, err error) {
+	rows, err := s.db.Query(`SELECT app_port, ` + active + `, coalesce(finished_at, 0) FROM runs WHERE app_port IS NOT NULL
+		UNION ALL SELECT app_port, 1, 0 FROM team_apps WHERE app_port IS NOT NULL`)
 	if err != nil {
 		return 0, err
 	}
@@ -581,49 +686,57 @@ func (s *Store) givePort(run string, ports []int) (port int, err error) {
 		if _, err := tx.Exec(`UPDATE runs SET app_port = NULL WHERE app_port = ?`, port); err != nil {
 			return err
 		}
-		return oneRow(tx.Exec(`UPDATE runs SET app_port = ? WHERE id = ?`, port, run))
+		if x.team != nil {
+			return oneRow(tx.Exec(`UPDATE team_apps SET app_port = ? WHERE name = ?`, port, x.key))
+		}
+		return oneRow(tx.Exec(`UPDATE runs SET app_port = ? WHERE id = ?`, port, x.key))
 	})
 }
 
-func (s *Store) newTicket(u user, run string) (string, error) {
+func (s *Store) newTicket(u user, site string) (string, error) {
 	ticket, now := secret(""), time.Now()
 	return ticket, s.tx(func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`DELETE FROM app_tickets WHERE expires_at < ?`, millis(now)); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`DELETE FROM app_sessions WHERE run_id NOT IN (SELECT id FROM runs WHERE ` + active + `)`); err != nil {
+		if _, err := tx.Exec(`DELETE FROM app_sessions WHERE run_id NOT IN (SELECT id FROM runs WHERE ` + active + ` UNION ALL SELECT name FROM team_apps)`); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`INSERT INTO app_tickets(hash, run_id, session, expires_at) VALUES(?, ?, ?, ?)`,
-			hash([]byte(ticket)), run, u.session, millis(now.Add(ticketLifetime))); err != nil {
+			hash([]byte(ticket)), site, u.session, millis(now.Add(ticketLifetime))); err != nil {
 			return err
 		}
-		return audit(tx, u.actor(), "app.open", run, "")
+		return audit(tx, u.actor(), "app.open", site, "")
 	})
 }
 
 // useTicket trades a ticket for the secret of an app session. If portal is not
 // nil, the ticket must have been made for that portal session.
-func (s *Store) useTicket(ticket, run string, portal []byte) (cookie string, err error) {
+func (s *Store) useTicket(ticket, site string, portal []byte) (cookie string, err error) {
 	cookie = secret("")
 	return cookie, s.tx(func(tx *sql.Tx) error {
 		var session []byte
 		if err := missing(tx.QueryRow(`DELETE FROM app_tickets WHERE hash = ? AND run_id = ? AND expires_at > ? AND (? OR session = ?) RETURNING session`,
-			hash([]byte(ticket)), run, millis(time.Now()), portal == nil, portal).Scan(&session)); err != nil {
+			hash([]byte(ticket)), site, millis(time.Now()), portal == nil, portal).Scan(&session)); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`INSERT INTO app_sessions(hash, run_id, session) VALUES(?, ?, ?)`, hash([]byte(cookie)), run, session)
+		_, err := tx.Exec(`INSERT INTO app_sessions(hash, run_id, session) VALUES(?, ?, ?)`, hash([]byte(cookie)), site, session)
 		return err
 	})
 }
 
-// appSession reports whether a cookie still lets its holder into an app.
-func (s *Store) appSession(run, cookie string) (ok bool, err error) {
+// appSession returns who a cookie still lets into an app, or "" if nobody.
+func (s *Store) appSession(site, cookie string) (visitor string, err error) {
 	if cookie == "" {
-		return false, nil
+		return "", nil
 	}
-	err = s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM app_sessions a JOIN sessions s ON s.hash = a.session
-		JOIN users u ON u.id = s.user_id JOIN runs r ON r.id = a.run_id AND r.user_id = u.id
-		WHERE a.hash = ? AND a.run_id = ? AND s.expires_at > ? AND u.disabled_at IS NULL)`, hash([]byte(cookie)), run, millis(time.Now())).Scan(&ok)
-	return ok, err
+	err = s.db.QueryRow(`SELECT u.name FROM app_sessions a JOIN sessions s ON s.hash = a.session JOIN users u ON u.id = s.user_id
+		WHERE a.hash = ? AND a.run_id = ? AND s.expires_at > ? AND u.disabled_at IS NULL AND (
+			EXISTS (SELECT 1 FROM runs r WHERE r.id = a.run_id AND r.user_id = u.id AND r.team_app IS NULL)
+			OR EXISTS (SELECT 1 FROM team_apps t JOIN members m ON m.project_id = t.project_id WHERE t.name = a.run_id AND m.user_id = u.id))`,
+		hash([]byte(cookie)), site, millis(time.Now())).Scan(&visitor)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return visitor, err
 }

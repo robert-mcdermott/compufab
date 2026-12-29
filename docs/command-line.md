@@ -50,6 +50,7 @@ cfab run -d --name squares --cpus 2 --memory 2GiB --time-limit 2h --workspace ma
 | `cfab stop ID` | Stop it |
 | `cfab lock ID` | Keep yourself and others from stopping it by mistake |
 | `cfab launch jupyterlab` | Start an app and print a link that opens it |
+| `cfab team-apps` | The [apps of your teams](team-apps.md), and their addresses |
 | `cfab workspaces` | Where your files are |
 | `cfab nodes` | What is free |
 

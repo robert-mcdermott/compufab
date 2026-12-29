@@ -141,7 +141,7 @@ export function loadTable(nodes) {
   const runs = (n) => {
     const xs = n.holds || [];
     if (!xs.length) return h('span', { class: 'sub' }, 'None');
-    return [xs.slice(0, most).map((x) => h('div', {}, x.run ? h('a', { href: `#/runs/${x.run}`, 'data-key': n.id + x.run }, holdName(x)) : holdName(x), x.run && h('span', { class: 'sub' }, `, ${x.mine ? 'you' : who(x)}`))),
+    return [xs.slice(0, most).map((x) => h('div', {}, x.run ? h('a', { href: `#/runs/${x.run}`, 'data-key': n.id + x.run }, holdName(x)) : holdName(x), x.run && h('span', { class: 'sub' }, `, ${x.mine ? 'you' : x.team_app ? 'team app' : who(x)}`))),
       xs.length > most && h('span', { class: 'sub' }, `and ${xs.length - most} more`)];
   };
   const missing = sum(nodes.filter(open), (n) => (n.holds || []).filter((x) => x.state === 'running' && !x.use).length);

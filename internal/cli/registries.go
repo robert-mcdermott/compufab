@@ -93,7 +93,7 @@ func (a *app) registriesSave(ctx context.Context, what string, args []string) er
 		return err
 	}
 	if ask {
-		if login.Password, err = a.askSecret(ctx, fmt.Sprintf("Token or password of %s at %s: ", login.User, registry)); err != nil {
+		if login.Password, err = a.askSecret(ctx, fmt.Sprintf("Token or password of %s at %s: ", login.User, registry), true); err != nil {
 			return err
 		}
 	}
@@ -129,8 +129,9 @@ func (a *app) registriesRemove(ctx context.Context, args []string) error {
 }
 
 // askSecret reads something that must not stay on the screen or in the shell's
-// history. A script can send it through a pipe.
-func (a *app) askSecret(ctx context.Context, question string) (string, error) {
+// history. A script can send it through a pipe, where it is one line, or all
+// there is if it is the only one.
+func (a *app) askSecret(ctx context.Context, question string, only bool) (string, error) {
 	st, err := os.Stdin.Stat()
 	if err != nil {
 		return "", err
@@ -155,7 +156,7 @@ func (a *app) askSecret(ctx context.Context, question string) (string, error) {
 	}
 	got := make(chan answer, 1)
 	go func() {
-		if !person {
+		if !person && only {
 			b, err := io.ReadAll(io.LimitReader(os.Stdin, 64<<10))
 			got <- answer{string(b), err}
 			return
@@ -176,7 +177,7 @@ func (a *app) askSecret(ctx context.Context, question string) (string, error) {
 	select {
 	case x := <-got:
 		if x.text = strings.TrimSpace(x.text); x.text == "" && x.err == nil {
-			x.err = errors.New("no token was given")
+			x.err = errors.New("nothing was entered")
 		}
 		return x.text, x.err
 	case <-ctx.Done():

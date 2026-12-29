@@ -59,6 +59,8 @@ another program, such as `ssh` to another machine.
 Not in it:
 
 - **People's workspaces.** They are on the machines of the pool. Back those up separately, or use shared storage that is.
+- **The files of [team apps](team-apps.md#its-files).** They are on one machine each. Their settings and secret variables are in
+  the backup.
 - `/etc/cfab`, with your options and certificate.
 - Anything about the other machines. If one is lost, install it again and let it join as a new one.
 

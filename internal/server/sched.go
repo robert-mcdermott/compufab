@@ -24,6 +24,7 @@ import (
 //     get this, since GPUs can stay taken for days.
 //   - Runs without a GPU avoid machines that have some, if they can.
 //   - A run whose files are on one machine only goes there.
+//   - The app of a team counts for its project, but not for any person.
 //   - What workspaces hold is not free, whether or not a run uses them. A run
 //     holds only the disk space that it may add to that.
 
@@ -120,6 +121,7 @@ type slot struct {
 	noFiles  bool      // Its agent predates files that are sent with a job.
 	noLogins bool      // Its agent predates logins for images.
 	noApps   string    // Why it cannot run apps, or "".
+	hours    bool      // Its owner lends it only at some.
 	gpus     []api.GPU // All it has. The offer names those that runs can get.
 	noGPUs   string    // Why it cannot offer those it has, or "".
 }
@@ -148,6 +150,8 @@ func (s *slot) refuses(c *claim) *mismatch {
 		return &mismatch{here: "its agent is too old to take files; update it", needed: "has an agent that can take files. Agents need version 0.8 or newer for that"}
 	case s.noLogins && c.login:
 		return &mismatch{here: "its agent is too old to download private images; update it", needed: "has an agent that can download private images. Agents need version 0.9 or newer for that"}
+	case s.hours && c.team:
+		return &mismatch{here: "is lent only at some hours, and the app of a team should stay up", needed: "is lent at all hours, as the app of a team needs"}
 	case s.noApps != "" && c.app:
 		return &mismatch{here: "cannot run apps: " + s.noApps, needed: "can run apps", why: s.name + ": " + s.noApps}
 	}
@@ -208,6 +212,7 @@ type claim struct {
 	id, project, user string
 	image             string
 	app               bool
+	team              bool   // That belongs to a project, and not to its user.
 	files             bool   // Some were sent with it.
 	login             bool   // Its image needs one to be downloaded.
 	share             string // The shared storage it uses, if any.

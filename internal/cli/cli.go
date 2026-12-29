@@ -44,8 +44,9 @@ Jobs
 Apps, such as JupyterLab
   cfab templates                          list the apps there are
   cfab launch [options] APP               start one, and make a link that opens it
-  cfab open RUN                           make another link
+  cfab open RUN | TEAM-APP                make another link, or one to an app of your team
   cfab extend RUN                         keep one going that nobody has used lately
+  cfab team-apps                          list the apps of your teams, with their addresses
   cfab workspaces                         list the places where your files are kept
   cfab workspaces add | remove NAME       create one, or delete it with its files
 
@@ -82,6 +83,13 @@ The pool, for administrators
   cfab templates show NAME                print an app's template
   cfab templates set NAME FILE            add an app, or a new version of one
   cfab templates remove NAME              take an app out of the catalog
+  cfab team-apps add NAME [options]       give a project an app that all its members use
+  cfab team-apps show NAME                show how one is doing
+  cfab team-apps logs [-f] NAME           print its output
+  cfab team-apps change NAME [options]    change its settings
+  cfab team-apps update NAME [options]    use the newest version of the app, or go back
+  cfab team-apps stop | start NAME        stop it until it is started again
+  cfab team-apps remove NAME              remove it
   cfab registries                         list the logins for private images
   cfab registries add NAME [options]      add one, for a registry or for a path there
   cfab registries change NAME [options]   change who may use one, or its token
@@ -191,6 +199,22 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.workspaces(ctx, sub, args)
 	case "templates", "templates show", "templates set", "templates remove":
 		return a.templates(ctx, sub, args)
+	case "team-apps":
+		return a.teamApps(ctx, args)
+	case "team-apps show":
+		return a.teamAppsShow(ctx, args)
+	case "team-apps add":
+		return a.teamAppsAdd(ctx, args)
+	case "team-apps change":
+		return a.teamAppsChange(ctx, args)
+	case "team-apps update":
+		return a.teamAppsUpdate(ctx, args)
+	case "team-apps logs":
+		return a.teamAppsLogs(ctx, args)
+	case "team-apps stop", "team-apps start":
+		return a.teamAppsStop(ctx, sub, args)
+	case "team-apps remove":
+		return a.teamAppsRemove(ctx, args)
 	case "relay":
 		return a.relay(ctx, args)
 	case "nodes":
@@ -250,7 +274,7 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 }
 
 // groups are the commands that have commands of their own.
-var groups = map[string]bool{"server": true, "agent": true, "nodes": true, "users": true, "projects": true, "workspaces": true, "templates": true, "registries": true, "storage": true, "metrics": true}
+var groups = map[string]bool{"server": true, "agent": true, "nodes": true, "users": true, "projects": true, "workspaces": true, "templates": true, "team-apps": true, "registries": true, "storage": true, "metrics": true}
 
 func (a *app) flags(name, args string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
@@ -796,7 +820,10 @@ func (a *app) show(ctx context.Context, args []string) error {
 		line("Exit code", *r.ExitCode)
 	}
 	line("Project", r.Project)
-	line("User", r.User)
+	if r.TeamApp == "" {
+		line("User", r.User)
+	}
+	line("Team app", r.TeamApp)
 	line("Assistant", r.Assistant)
 	line("Node", r.Node)
 	if t := r.Spec.App; t != nil {

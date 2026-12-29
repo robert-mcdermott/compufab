@@ -16,6 +16,7 @@ which machine does the work or how to reach it.
 - Add other web applications to the catalog: anything in a container that serves a web page
 - Only the person who started an app can open it, though it runs on a machine that opens no port
 - Apps that nobody uses are stopped, after a warning
+- Give a whole project an app, such as a wiki, that keeps its address and starts again by itself
 - Ask for whole NVIDIA GPUs, by number, model or memory, and see how much of them a run used
 - Run a container somewhere in the pool, with files from your computer. Follow its output and download the files it leaves
 - Fair turns between projects and people, with limits per project. A job that waits says exactly what it is waiting for
@@ -45,7 +46,7 @@ steps, and how to do without administrator rights or internet access. Later, `cf
 - **For people who use a pool:** [notebooks and other apps](docs/notebooks.md), [jobs](docs/jobs.md), [files](docs/files.md),
   [the command line](docs/command-line.md), [the API](docs/api.md) and [AI assistants](docs/assistants.md)
 - **For whoever takes care of one:** [setting it up](docs/setup.md), [machines and GPUs](docs/machines.md),
-  [people and projects](docs/people.md), [apps in the catalog](docs/catalog.md),
+  [people and projects](docs/people.md), [apps in the catalog](docs/catalog.md), [apps for a team](docs/team-apps.md),
   [private images](docs/private-images.md), [storage](docs/storage.md),
   [monitoring](docs/monitoring.md), and [signing in with Microsoft Entra ID or another provider](docs/sign-in.md), if you have
   one

@@ -22,6 +22,10 @@ Almost all requests need a token, in the header `Authorization: Bearer TOKEN`. W
 **Catalog:** [List the catalog](#list-the-catalog), [Show all versions of an app](#show-all-versions-of-an-app),
 [Add or change an app](#add-or-change-an-app), [Remove an app](#remove-an-app)
 
+**Team apps:** [List team apps](#list-team-apps), [Add a team app](#add-a-team-app), [Show a team app](#show-a-team-app),
+[Change a team app](#change-a-team-app), [Stop a team app](#stop-a-team-app), [Start a team app](#start-a-team-app),
+[Remove a team app](#remove-a-team-app)
+
 **Workspaces:** [List workspaces](#list-workspaces), [Make a workspace](#make-a-workspace),
 [Delete a workspace](#delete-a-workspace)
 
@@ -202,7 +206,7 @@ The answer is `202`, with a [Run](#run).
 | Failure | |
 |---|---|
 | `404` | There is no such run, or it is not yours |
-| `409` | It is locked |
+| `409` | It is locked, or belongs to a team app, which has to be stopped instead |
 
 ### Lock a run
 
@@ -221,7 +225,7 @@ The answer is `200`, with a [Run](#run).
 | Failure | |
 |---|---|
 | `404` | There is no such run, or it is not yours |
-| `409` | It has ended, or is stopping |
+| `409` | It has ended, is stopping, or belongs to a team app |
 
 ### Unlock a run
 
@@ -238,7 +242,7 @@ The answer is `200`, with a [Run](#run).
 | Failure | |
 |---|---|
 | `404` | There is no such run, or it is not yours |
-| `409` | It has ended, or is stopping |
+| `409` | It has ended, is stopping, or belongs to a team app |
 
 ### Keep an app going
 
@@ -257,7 +261,7 @@ The answer is `200`, with a [Run](#run).
 | Failure | |
 |---|---|
 | `404` | There is no such run, or it is not yours |
-| `409` | It is not an app that is running |
+| `409` | It is not an app of your own that is running |
 
 ## Files for a job
 
@@ -505,6 +509,153 @@ The answer is `204`, and nothing else.
 | Failure | |
 |---|---|
 | `404` | There is no such app |
+
+## Team apps
+
+Apps that belong to a project instead of a person, such as a wiki. All members of the project can open one in a browser at
+`/open/{name}` on the same server, while signed in to the portal. It keeps its address, and starts again by itself when it ends.
+Programs cannot use it through the API.
+
+### List team apps
+
+```http
+GET /api/v1/team-apps
+```
+
+Those of your projects. Administrators see all, and more about each.
+
+The answer is `200`, with a list of [TeamApp](#teamapp).
+
+### Add a team app
+
+```http
+POST /api/v1/team-apps
+```
+
+**Only for administrators.** It starts at once, and keeps what it needs reserved for as long as it exists. It uses the newest
+version of the app in the catalog until you change that.
+
+Send a [NewTeamApp](#newteamapp), such as:
+
+```json
+{
+  "name": "wiki",
+  "project": "default",
+  "template": "wiki",
+  "title": "Team wiki",
+  "memory": "1GiB",
+  "env": {"THEME": "dark"},
+  "secrets": {"ADMIN_PASSWORD": "EXAMPLE"}
+}
+```
+
+The answer is `201`, with a [TeamApp](#teamapp).
+
+| Failure | |
+|---|---|
+| `400` | Something in the request is wrong. `field` says what |
+| `409` | The name is taken |
+| `503` | This server has no address to open apps at |
+
+### Show a team app
+
+```http
+GET /api/v1/team-apps/{name}
+```
+
+Administrators get its output with the ID in `manage.run`.
+
+| Parameter | |
+|---|---|
+| `{name}` | The name of the team app. |
+
+The answer is `200`, with a [TeamApp](#teamapp).
+
+| Failure | |
+|---|---|
+| `404` | There is no such team app, or you are not in its project |
+
+### Change a team app
+
+```http
+PATCH /api/v1/team-apps/{name}
+```
+
+**Only for administrators.** If that matters to the app, it stops and starts again with the change. Its files stay as they are.
+
+| Parameter | |
+|---|---|
+| `{name}` | The name of the team app. |
+
+Send a [TeamAppChange](#teamappchange), such as:
+
+```json
+{"version": 0}
+```
+
+The answer is `200`, with a [TeamApp](#teamapp).
+
+| Failure | |
+|---|---|
+| `400` | Something in the request is wrong. `field` says what |
+| `404` | There is no such team app |
+| `409` | Someone else has just changed it, or the app is not in the catalog any more and so has no newest version |
+
+### Stop a team app
+
+```http
+POST /api/v1/team-apps/{name}/stop
+```
+
+**Only for administrators.** It stays stopped until someone starts it. It keeps its address and files.
+
+| Parameter | |
+|---|---|
+| `{name}` | The name of the team app. |
+
+The answer is `200`, with a [TeamApp](#teamapp).
+
+| Failure | |
+|---|---|
+| `404` | There is no such team app |
+
+### Start a team app
+
+```http
+POST /api/v1/team-apps/{name}/start
+```
+
+**Only for administrators.**
+
+| Parameter | |
+|---|---|
+| `{name}` | The name of the team app. |
+
+The answer is `200`, with a [TeamApp](#teamapp).
+
+| Failure | |
+|---|---|
+| `404` | There is no such team app |
+
+### Remove a team app
+
+```http
+DELETE /api/v1/team-apps/{name}
+```
+
+**Only for administrators.**
+
+| Parameter | |
+|---|---|
+| `{name}` | The name of the team app. |
+| `?files=delete` | Delete its files too, for good. Without this, an app that has files is not removed. |
+
+The answer is `204`, and nothing else.
+
+| Failure | |
+|---|---|
+| `404` | There is no such team app |
+| `409` | It has files, which would be deleted |
 
 ## Workspaces
 
@@ -1207,6 +1358,7 @@ A job or an app, from the moment it was submitted.
 | `app` | [AppStatus](#appstatus), optional | The state of an app, while it runs. |
 | `locked_by` | `string`, optional | Who locked it, so that nobody stops it by mistake. |
 | `assistant` | `string`, optional | The AI assistant that started it for this person, if one did, as that calls itself. |
+| `team_app` | `string`, optional | The team app that it belongs to, if it is not a person's own. |
 | `exit_code` | `integer`, optional | How its program ended. 0 means that all went well. |
 | `created_at` | `time` | When it was submitted. |
 | `assigned_at` | `time`, optional | When it was given to its machine. |
@@ -1840,6 +1992,7 @@ What one run holds on a machine. Whose it is, and which, is left out unless you 
 | `name` | `string`, optional | What it is called. |
 | `user` | `string`, optional | Who started it. |
 | `mine` | `boolean`, optional | Whether it is yours. |
+| `team_app` | `string`, optional | The team app that it belongs to, if any. Only administrators see this. |
 | `state` | [RunState](#runstate) | Where it is in its life. |
 | `cpus` | `number` | CPU cores. |
 | `memory` | `size` | Memory. |
@@ -1948,6 +2101,7 @@ Something that happened to a run or a machine.
 | `run` | `string`, optional | The ID of the run. |
 | `name` | `string`, optional | What the run is called. |
 | `user` | `string`, optional | Who started the run. |
+| `team_app` | `string`, optional | The team app that the run belongs to, if any. |
 | `started_at` | `time`, optional | When the run started, if this is about its end. |
 
 ```json
@@ -2350,6 +2504,231 @@ Something that someone did.
 }
 ```
 
+### NewTeamApp
+
+An app for a project. What is left out comes from its template.
+
+| Field | Type | |
+|---|---|---|
+| `name` | `string` | What to call it. It becomes part of its address, so it has 1 to 40 lowercase letters, digits or dashes. It cannot be changed later. |
+| `project` | `string` | The project whose members can open it. |
+| `template` | `string` | The name of the app in the catalog. |
+| `title` | `string`, optional | What people call it. Without it, the title of the template. |
+| `cpus` | `number`, optional | How many CPU cores to reserve. |
+| `memory` | `size`, optional | How much memory to reserve. |
+| `disk` | `size`, optional | How much it may write on its machine, together with its files. |
+| `gpus` | `integer`, optional | How many whole GPUs to reserve. 0 means none, even if the template has some. |
+| `gpu_model` | `string`, optional | The model that each GPU must be. Empty means any. |
+| `gpu_memory` | `size`, optional | How much memory each GPU must have at least. |
+| `env` | object of `string`, optional | Variables for the app, by name, on top of those of the template. |
+| `no_files` | `boolean`, optional | Whether it keeps no files. Then it can run on any machine. |
+| `secrets` | object of `string`, optional | Variables that nobody can read again, such as passwords, by name. Only the machine that runs the app gets them. |
+
+```json
+{
+  "name": "wiki",
+  "project": "default",
+  "template": "wiki",
+  "title": "Team wiki",
+  "memory": "1GiB",
+  "env": {"THEME": "dark"},
+  "secrets": {"ADMIN_PASSWORD": "EXAMPLE"}
+}
+```
+
+### NewTeamAppSettings
+
+What is different from the template.
+
+| Field | Type | |
+|---|---|---|
+| `title` | `string`, optional | What people call it. Without it, the title of the template. |
+| `cpus` | `number`, optional | How many CPU cores to reserve. |
+| `memory` | `size`, optional | How much memory to reserve. |
+| `disk` | `size`, optional | How much it may write on its machine, together with its files. |
+| `gpus` | `integer`, optional | How many whole GPUs to reserve. 0 means none, even if the template has some. |
+| `gpu_model` | `string`, optional | The model that each GPU must be. Empty means any. |
+| `gpu_memory` | `size`, optional | How much memory each GPU must have at least. |
+| `env` | object of `string`, optional | Variables for the app, by name, on top of those of the template. |
+| `no_files` | `boolean`, optional | Whether it keeps no files. Then it can run on any machine. |
+
+```json
+{
+  "title": "Team wiki",
+  "memory": "1GiB",
+  "env": {"THEME": "dark"}
+}
+```
+
+### TeamAppSettings
+
+What is different from the template.
+
+| Field | Type | |
+|---|---|---|
+| `title` | `string`, optional | What people call it. Without it, the title of the template. |
+| `cpus` | `number`, optional | How many CPU cores to reserve. |
+| `memory` | `size`, optional | How much memory to reserve. |
+| `disk` | `size`, optional | How much it may write on its machine, together with its files. |
+| `gpus` | `integer`, optional | How many whole GPUs to reserve. 0 means none, even if the template has some. |
+| `gpu_model` | `string`, optional | The model that each GPU must be. Empty means any. |
+| `gpu_memory` | `size`, optional | How much memory each GPU must have at least. |
+| `env` | object of `string`, optional | Variables for the app, by name, on top of those of the template. |
+| `no_files` | `boolean`, optional | Whether it keeps no files. Then it can run on any machine. |
+
+```json
+{
+  "title": "Team wiki",
+  "memory": "1GiB",
+  "env": {"THEME": "dark"}
+}
+```
+
+### TeamAppChange
+
+What to change about a team app.
+
+| Field | Type | |
+|---|---|---|
+| `version` | `integer`, optional | The version of the template to use. 0 means the newest. |
+| `settings` | [NewTeamAppSettings](#newteamappsettings), optional | All settings that are different from the template. They replace those that there were. |
+| `secrets` | object of `string`, optional | Secret variables to add or replace. Others stay. |
+| `remove_secrets` | list of `string`, optional | The names of secret variables to remove. |
+
+```json
+{"version": 0}
+```
+
+### TeamApp
+
+An app that belongs to a project.
+
+| Field | Type | |
+|---|---|---|
+| `name` | `string` | What it is called in its address. |
+| `title` | `string` | What people call it. |
+| `description` | `string`, optional | What it is for. |
+| `project` | `string` | The project whose members can open it. |
+| `state` | [TeamState](#teamstate) | How it is doing. |
+| `reason` | `string`, optional | Why it is in this state, in words, if there is more to say. |
+| `can_open` | `boolean` | Whether you are in its project, and so can open it. |
+| `ready_at` | `time`, optional | Since when it can be used. |
+| `manage` | [TeamAppDetails](#teamappdetails), optional | What only administrators see. |
+
+```json
+{
+  "name": "wiki",
+  "title": "Team wiki",
+  "description": "Pages that everyone in the project can edit.",
+  "project": "default",
+  "state": "running",
+  "can_open": true,
+  "ready_at": "2026-03-02T08:20:09Z",
+  "manage": {
+    "template": "wiki",
+    "version": 2,
+    "latest": 2,
+    "previous": 1,
+    "settings": {
+      "title": "Team wiki",
+      "memory": "1GiB",
+      "env": {"THEME": "dark"}
+    },
+    "secrets": ["ADMIN_PASSWORD"],
+    "spec": {
+      "name": "Team wiki",
+      "image": "ghcr.io/acme/wiki:2.1",
+      "env": {"THEME": "dark"},
+      "cpus": 1,
+      "memory": "1GiB",
+      "disk": "10GiB",
+      "on_node_loss": "rerun",
+      "outputs": "/outputs",
+      "workspace": "wiki",
+      "workspace_path": "/data",
+      "app": {
+        "template": "wiki",
+        "version": 2,
+        "port": 8080,
+        "ready": "/healthz",
+        "open": "/",
+        "directory": "/data"
+      }
+    },
+    "run": "w5e3k7i2q6",
+    "node": "lab-2",
+    "files_on": "lab-2",
+    "files_size": "340MiB",
+    "created_by": "root",
+    "created_at": "2026-03-02T08:04:31Z"
+  }
+}
+```
+
+### TeamAppDetails
+
+What administrators see of a team app.
+
+| Field | Type | |
+|---|---|---|
+| `template` | `string` | The name of the app in the catalog. |
+| `version` | `integer` | The version of the template that it uses. |
+| `latest` | `integer`, optional | The newest version. Missing if the app is not in the catalog any more. |
+| `previous` | `integer`, optional | The version that it used before the last update. |
+| `settings` | [TeamAppSettings](#teamappsettings) | What is different from the template. |
+| `secrets` | list of `string` | The names of its secret variables. |
+| `spec` | [RunSpec](#runspec) | What comes of the template and the settings, without the secret variables. |
+| `run` | `string`, optional | The ID of its run, or of the last one. It leads to its output. |
+| `node` | `string`, optional | The machine it is on. |
+| `files_on` | `string`, optional | The machine that has its files. |
+| `files_size` | `size`, optional | What they take up, if that is known. |
+| `restarts` | `integer`, optional | How often it ended and was started again, since it was last changed or stopped. |
+| `last_end` | `string`, optional | Why it ended the last time. |
+| `last_end_at` | `time`, optional | When that was. |
+| `created_by` | `string` | Who added it. |
+| `created_at` | `time` | When. |
+
+```json
+{
+  "template": "wiki",
+  "version": 2,
+  "latest": 2,
+  "previous": 1,
+  "settings": {
+    "title": "Team wiki",
+    "memory": "1GiB",
+    "env": {"THEME": "dark"}
+  },
+  "secrets": ["ADMIN_PASSWORD"],
+  "spec": {
+    "name": "Team wiki",
+    "image": "ghcr.io/acme/wiki:2.1",
+    "env": {"THEME": "dark"},
+    "cpus": 1,
+    "memory": "1GiB",
+    "disk": "10GiB",
+    "on_node_loss": "rerun",
+    "outputs": "/outputs",
+    "workspace": "wiki",
+    "workspace_path": "/data",
+    "app": {
+      "template": "wiki",
+      "version": 2,
+      "port": 8080,
+      "ready": "/healthz",
+      "open": "/",
+      "directory": "/data"
+    }
+  },
+  "run": "w5e3k7i2q6",
+  "node": "lab-2",
+  "files_on": "lab-2",
+  "files_size": "340MiB",
+  "created_by": "root",
+  "created_at": "2026-03-02T08:04:31Z"
+}
+```
+
 ### Error
 
 What went wrong.
@@ -2378,6 +2757,19 @@ Where a run is in its life.
 | `succeeded` | It ended without an error |
 | `failed` | It ended with an error, or something else went wrong |
 | `cancelled` | It was stopped |
+
+### TeamState
+
+How a team app is doing.
+
+| Value | |
+|---|---|
+| `running` | It can be opened |
+| `starting` | It is about to run |
+| `waiting` | It waits for room, or for the machine that has its files |
+| `stopping` | It is about to end, and starts again if only its settings have changed |
+| `stopped` | An administrator has stopped it, or its files are gone. The reason says so |
+| `unreachable` | Its machine is not connected. It may still be running there |
 
 ### NodeState
 

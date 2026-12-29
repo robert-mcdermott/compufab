@@ -8,7 +8,8 @@ CompuFab is made for one group of people who do not try to attack each other. It
 each other's apps. It does not make it safe to let strangers run programs on your machines.
 
 - **People** can run any program in a container, with the CPUs, memory, disk space and GPUs they asked for, and no more.
-- **Administrators** see everything and can stop everything. They cannot open other people's apps through the portal.
+- **Administrators** see everything and can stop everything. They cannot open other people's apps through the portal,
+  or those of projects that they are not in.
 - **Whoever has administrator rights on a machine** of the pool can look into what runs there.
 - **The server** can start containers on every machine of the pool, so look after it well.
 
@@ -17,7 +18,7 @@ each other's apps. It does not make it safe to let strangers run programs on you
 | | How |
 |---|---|
 | Machines of the pool | They open no port. The agent connects out to the server, and each side checks the other's certificate |
-| Apps | Only the person who started one can open it, though it needs no password of its own |
+| Apps | Only the person who started one can open it, or the members of its project if it is [for a team](team-apps.md). It needs no password of its own |
 | Containers | Never privileged, never on the machine's own network, and with no directory of the machine except shared storage that its owner named |
 | Passwords | Stored as slow hashes. Ten wrong ones lock a name for 15 minutes |
 | Tokens and links | Stored as hashes. They expire, and links work once |
@@ -35,6 +36,7 @@ each other's apps. It does not make it safe to let strangers run programs on you
 - **An AI assistant with [`cfab mcp`](assistants.md#what-to-know) acts as its user.** What it reads goes to its provider.
 - **Logins for private images are not encrypted on the server,** which has to hand them on. They are in backups too. Use
   tokens that can only read images.
+- **So it is with the [secret variables](team-apps.md#what-to-know) of team apps.** The machine that runs the app has them too.
 - **Workspaces are not encrypted.** They are ordinary Docker or Podman volumes.
 
 ## What to do

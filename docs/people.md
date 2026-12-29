@@ -20,7 +20,8 @@ them the link and [the guide](notebooks.md).
 
 Someone who is locked out keeps their files, and their runs go on. Stop those yourself if they should not.
 
-Administrators see everything and can stop everything. They cannot open other people's apps.
+Administrators see everything and can stop everything. They cannot open other people's apps, or
+[team apps](team-apps.md) of projects that they are not in.
 
 **Nobody can sign in any more?** On the server, this makes a new token for the first administrator:
 

@@ -337,6 +337,14 @@ func tarFrom(at time.Time, base string, files ...[2]string) []byte {
 	return b.Bytes()
 }
 
+// cutLog replaces what a container has written, as a runtime does that has
+// begun a new file.
+func (f *fakeRuntime) cutLog(run, now string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cs["cfab-"+run].out = []byte(now)
+}
+
 // lose deletes a container behind the agent's back.
 func (f *fakeRuntime) lose(run string) {
 	f.mu.Lock()

@@ -104,7 +104,7 @@ func slotOf(n api.Node) slot {
 	if o.Lending != nil && o.Lending.From != nil && n.State == api.NodePaused {
 		back = *o.Lending.From
 	}
-	return slot{id: n.ID, name: n.Name, back: back, images: o.Images, shares: o.Shares, closed: n.Reason, old: n.Info.Level < 1, noFiles: n.Info.Level < 2, noLogins: n.Info.Level < 3, noApps: n.Info.NoApps,
+	return slot{id: n.ID, name: n.Name, back: back, images: o.Images, shares: o.Shares, closed: n.Reason, old: n.Info.Level < 1, noFiles: n.Info.Level < 2, noLogins: n.Info.Level < 3, noApps: n.Info.NoApps, hours: o.Lending != nil,
 		gpus: n.Info.GPUs, noGPUs: n.Info.NoGPUs, kept: kept,
 		offer: room{size{o.MilliCPUs(), int64(o.Memory), disk, int64(len(usable))}, usable}}
 }
@@ -116,6 +116,9 @@ func sizeOf(s api.RunSpec) size {
 func claimOf(r run, now time.Time) claim {
 	c := claim{id: r.ID, project: r.Project, user: r.User, image: r.Spec.Image, app: r.Spec.App != nil, files: r.Spec.Upload != "",
 		need: sizeOf(r.Spec), model: r.Spec.GPUModel, each: r.Spec.GPUMemory, limit: time.Duration(r.Spec.TimeLimit)}
+	if r.team != "" {
+		c.team, c.user = true, ""
+	}
 	if share, ok := strings.CutPrefix(r.Spec.Workspace, api.SharedPrefix); ok {
 		c.share = share
 	} else {

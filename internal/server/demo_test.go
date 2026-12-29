@@ -91,6 +91,7 @@ func (d *demo) fill() {
 		d.tokens[name], w.token = w.token, d.admin
 	}
 	d.tokens["admin"] = d.admin
+	w.must("PUT", "/projects/imaging/members/admin", nil, 204, nil)
 	w.must("PUT", "/projects/imaging/quota", api.Quota{CPUs: 96, Memory: 512 << 30, GPUs: 8}, 204, nil)
 	w.must("PUT", "/projects/genomics/quota", api.Quota{CPUs: 33, Memory: 256 << 30, GPUs: 2}, 204, nil)
 	w.must("PUT", "/projects/teaching/quota", api.Quota{CPUs: 24, Memory: 64 << 30, GPUs: 1, Runs: 30}, 204, nil)
@@ -98,6 +99,9 @@ func (d *demo) fill() {
 	w.must("PUT", "/templates/files", api.Template{Title: "File list", Description: "Shows the files in a workspace, to look at or download.", Image: python,
 		Command: []string{"python", "-m", "http.server", "8000", "--bind", "127.0.0.1", "--directory", "/workspace"},
 		Port:    8000, Workspace: "/workspace", CPUs: 0.5, Memory: 256 << 20, Disk: 5 << 30, IdleAfter: api.Duration(time.Hour)}, 200, nil)
+
+	wiki := api.Template{Title: "Wiki", Description: "Pages that everyone in a team can read and write.", Image: "registry.example.org/tools/wiki:2.4", Port: 3000, Workspace: "/data", CPUs: 1, Memory: 2 << 30, Disk: 20 << 30}
+	w.must("PUT", "/templates/wiki", wiki, 200, nil)
 
 	for at, l := range map[string]api.ImageLoginChange{
 		"registry.example.org/genomics": {User: "puller", Projects: []string{"genomics", "teaching"}},
@@ -119,6 +123,21 @@ func (d *demo) fill() {
 	d.play(bench, &part{who: "lena", project: "genomics", name: "align-reads-07", image: "registry.example.org/genomics/aligner:2.4", command: "align --threads 16 batch-07", cpus: 16, memory: 48,
 		ago: 2*time.Hour + 6*time.Minute, usedCPUs: 15.2, usedMemory: 39})
 	d.play(bench, &part{who: "jonas", project: "imaging", name: "dose-response", image: python, command: "python simulate.py --steps 40000", cpus: 6, memory: 16, ago: 41 * time.Minute, usedCPUs: 5.7, usedMemory: 7.3})
+	d.addTeam(api.NewTeamApp{Name: "wiki", Project: "imaging", Template: "wiki", TeamAppSettings: api.TeamAppSettings{Title: "Team wiki", Env: map[string]string{"SITE_NAME": "Imaging"}}, Secrets: map[string]string{"ADMIN_PASSWORD": "demo"}})
+	d.addTeam(api.NewTeamApp{Name: "handouts", Project: "teaching", Template: "files", TeamAppSettings: api.TeamAppSettings{Title: "Course handouts"}})
+	for name, size := range map[string]int64{"wiki": 344 << 20, "handouts": 71 << 20} {
+		run := d.teamIs(name, api.TeamRunning).Manage.Run
+		a, err := d.srv.store.teamApp(name)
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		for _, m := range []*machine{desk, bench} { // Only the one that has it notices.
+			m.rt.grow(volumeOf(a.workspaceID), size)
+			m.burn(run, 0.1, 2*size)
+		}
+	}
+	wiki.Image = "registry.example.org/tools/wiki:2.5"
+	w.must("PUT", "/templates/wiki", wiki, 200, nil)
 	arm := d.host("arm-1", 20, 119, "aarch64", agent.Offer{Disk: 1500 << 30}, "GB10", "N/A", 1)
 	d.play(arm, &part{who: "maya", project: "imaging", name: "Explore scans", app: "jupyterlab-gpu", cpus: 4, memory: 48, gpus: 1, model: "GB10", ago: 53 * time.Minute, usedCPUs: 1.3, usedMemory: 21, busy: []int{38}})
 	big := d.host("gpu-1", 64, 512, "x86_64", agent.Offer{CPUs: 56, Memory: 448 << 30, Disk: 6000 << 30}, "RTX A6000", "49140 MiB", 4)
@@ -201,7 +220,7 @@ func (d *demo) host(name string, cpus, memory int, arch string, o agent.Offer, g
 	for _, t := range builtIn {
 		m.rt.images[t.Image] = true
 	}
-	for _, x := range []string{"imaging/train:1.8", "imaging/segment:0.9", "genomics/aligner:2.4", "genomics/train:3.1"} {
+	for _, x := range []string{"tools/wiki:2.4", "tools/wiki:2.5", "imaging/train:1.8", "imaging/segment:0.9", "genomics/aligner:2.4", "genomics/train:3.1"} {
 		m.rt.images["registry.example.org/"+x] = true
 	}
 	m.join()
@@ -283,6 +302,8 @@ func (d *demo) backdate() {
 		}
 		exec(`UPDATE runs SET created_at = ?, assigned_at = ? WHERE id = ?`, millis(began.Add(-9*time.Second)), millis(began.Add(-4*time.Second)), d.ids[p.name])
 	}
+	exec(`UPDATE runs SET created_at = created_at - 777600000, assigned_at = assigned_at - 777600000, started_at = started_at - 777600000, ready_at = ready_at - 777600000 WHERE team_app IS NOT NULL`)
+	exec(`UPDATE team_apps SET created_at = created_at - 777600000`)
 	exec(`DELETE FROM audit WHERE user = '(server)' OR action = 'join-token.create'`)
 	exec(`UPDATE audit SET at = ? + seq * 420000, address = CASE address WHEN '' THEN '' ELSE '192.0.2.' || (20 + length(user) * 7) END`, millis(now.Add(-60*time.Hour)))
 	exec(`UPDATE audit SET at = COALESCE((SELECT created_at FROM runs WHERE runs.id = audit.target), at)`)

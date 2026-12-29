@@ -1,5 +1,6 @@
 // Machines: a card for each on the dashboard, and a page of its own.
 import { h, api, path, bytes, size, sizeOf, round, cpus, kind, count, sentence, state, stateWord, ago, on, clock, button, copyable, show, ask, table, live, isHere, onlyHere } from './lib.js';
+import { teamState } from './team.js';
 
 const sum = (xs, f) => xs.reduce((a, x) => a + f(x), 0);
 const open = (n) => n.state === 'ready';
@@ -23,7 +24,7 @@ export function amounts(n, what) {
 
 // holdName is what to call a run that may be someone else's.
 export const holdName = (x) => x.name || 'Someone else’s run';
-export const who = (x) => (x.mine ? 'You' : x.user);
+export const who = (x) => (x.team_app ? 'Team app' : x.mine ? 'You' : x.user);
 
 // parts divides what a machine has among its runs, what is free, and what its
 // owner keeps.
@@ -110,19 +111,20 @@ export function about(n) {
   return lent?.until ? ['Its owner lends it until ', clock(lent.until), lent.at_end === 'stop' ? ', and then stops what is running. ' : '. ', limits] : limits;
 }
 
-function actions(n, refresh) {
+function actions(n, kept, refresh) {
   return h('div', { class: 'buttons' },
     n.draining
       ? button('Resume', () => api('POST', path('nodes', n.name, 'resume')).then(refresh), { 'data-key': 'drain', title: 'Let new runs in again' })
       : button('Drain', () => api('POST', path('nodes', n.name, 'drain')).then(refresh), { 'data-key': 'drain', title: 'Take no new runs, and let the current ones finish' }),
-    button('Remove', () => remove(n), { 'data-key': 'remove' }));
+    button('Remove', () => remove(n, kept), { 'data-key': 'remove' }));
 }
 
-function remove(n) {
+function remove(n, kept) {
   const busy = n.active_runs > 0 || n.workspaces > 0;
   ask(`Remove ${n.name}?`, [
     n.active_runs > 0 && `It has ${count(n.active_runs, 'unfinished run')}. Those that may run again elsewhere will move; the others are marked as failed. Containers still going on the machine are not stopped.`,
     n.workspaces > 0 && `It has the files of ${count(n.workspaces, 'workspace')}. They stay on the machine, but nobody can use them from here any more.`,
+    kept.length > 0 && `The team ${kept.length > 1 ? 'apps' : 'app'} ${kept.map((t) => t.title).join(', ')} ${kept.length > 1 ? 'have' : 'has'} files here, and will stop.`,
     'To bring it back, it has to join again.'].filter(Boolean).join(' '), 'Remove machine',
   () => api('DELETE', path('nodes', n.name) + (busy ? '?force=1' : '')).then(() => (location.hash = '#/')));
 }
@@ -151,6 +153,13 @@ function holdsTable(n) {
   ]), { label: 'What runs here', empty: 'Nothing is running here.', wide: true });
 }
 
+// keptTable lists the apps of teams that cannot leave this machine.
+const keptTable = (n, kept) => [
+  h('h2', {}, 'Team apps with files here'),
+  n.draining && h('p', { class: 'hint' }, 'They go on here also while the machine takes no new runs, because their files are nowhere else. To empty the machine, stop them first.'),
+  table(['Team app', 'State', 'Files'], kept.map((t) => [h('a', { href: `#/team/${t.name}`, 'data-key': t.name + 't' }, t.title), teamState(t), bytes(t.manage.files_size) ? h('span', { class: 'line' }, size(t.manage.files_size)) : '–']), { label: 'Team apps with files here' }),
+];
+
 function facts(n) {
   const { offer = {}, runtime, agent } = n.info, disk = bytes(offer.disk);
   const rows = {
@@ -172,18 +181,20 @@ export function machinePage({ signal, user, args: [name] }) {
   const region = live(signal, async (o) => {
     const n = (await api('GET', '/nodes', null, o)).find((x) => x.name === name) || null;
     if (n && n.state !== 'offline') n.last_seen_at &&= 'recently'; // It changes all the time and is not shown.
-    return n;
-  }, (n) => {
+    const apps = user.role === 'admin' ? await api('GET', '/team-apps', null, o) : [];
+    return { n, kept: apps.filter((t) => t.manage.files_on === name) };
+  }, ({ n, kept }) => {
     document.title = `${name} – CompuFab`;
     if (!n) return [h('h1', {}, 'There is no machine by this name'), h('p', {}, h('a', { href: '#/' }, 'See the ones there are'))];
     const left = spare(n);
     return [
       h('p', { class: 'back' }, h('a', { href: '#/', 'data-key': 'back' }, 'All machines')),
-      h('div', { class: 'title' }, h('h1', {}, n.name), user.role === 'admin' && actions(n, () => region.refresh())),
+      h('div', { class: 'title' }, h('h1', {}, n.name), user.role === 'admin' && actions(n, kept, () => region.refresh())),
       h('p', { class: 'now' }, state(n.state), h('span', {}, about(n))),
       n.last_seen_at && [
         h('div', { class: 'machine' }, meters(n)),
         h('h2', {}, 'What runs here'), holdsTable(n),
+        kept.length > 0 && keptTable(n, kept),
         left.length > 0 && [h('h2', {}, 'GPUs that no run has'), table(['GPU', 'State'], left.map(({ why, gs }) => [models(gs, kind), why]), { label: 'GPUs that no run has' })],
         h('h2', {}, 'About it'), facts(n),
       ],

@@ -27,8 +27,8 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request, u user) error
 	for _, x := range held {
 		if n := at[x.nodeID]; n != nil {
 			h := s.holdOf(x)
-			if h.Mine = x.User == u.Name; !h.Mine && u.Role != api.Admin {
-				h.Run, h.Name, h.User = "", "", ""
+			if h.Mine = x.User == u.Name && x.team == ""; !h.Mine && u.Role != api.Admin {
+				h.Run, h.Name, h.User, h.TeamApp = "", "", "", ""
 			}
 			if x.stranger { // There is nothing more to show.
 				h.Run = ""
@@ -44,6 +44,9 @@ func nameOf(x run) string { return cmp.Or(x.Spec.Name, path.Base(x.Spec.Image)) 
 func (s *Server) holdOf(x run) api.Hold {
 	h := api.Hold{Run: x.ID, Name: nameOf(x), User: x.User, State: s.view(x).State,
 		Amount: api.Amount{CPUs: x.Spec.CPUs, Memory: x.Spec.MemoryOn(x.GPUs), Disk: x.Spec.Disk, GPUs: len(x.GPUs)}}
+	if x.team != "" {
+		h.User, h.TeamApp = "", x.team
+	}
 	shared := false
 	for _, g := range x.GPUs {
 		h.Devices, shared = append(h.Devices, g.ID), shared || g.SharesMemory
@@ -158,7 +161,7 @@ func (s *Server) loadHistory(w http.ResponseWriter, r *http.Request, u user) err
 func (s *Server) listEvents(w http.ResponseWriter, r *http.Request, u user) error {
 	const most = 20
 	since := time.Now().Add(-loadKept)
-	runs, err := s.store.runs(`WHERE (? OR u.name = ?) AND (r.started_at >= ? OR r.finished_at >= ?)
+	runs, err := s.store.runs(`WHERE (? OR u.name = ? AND r.team_app IS NULL) AND (r.started_at >= ? OR r.finished_at >= ?)
 		ORDER BY max(coalesce(r.started_at, 0), coalesce(r.finished_at, 0)) DESC LIMIT ?`, u.Role == api.Admin, u.Name, millis(since), millis(since), most)
 	if err != nil {
 		return err
@@ -168,7 +171,10 @@ func (s *Server) listEvents(w http.ResponseWriter, r *http.Request, u user) erro
 		return err
 	}
 	for _, x := range runs {
-		e := api.Event{Run: x.ID, Name: nameOf(x), User: x.User, Node: x.Node}
+		e := api.Event{Run: x.ID, Name: nameOf(x), User: x.User, Node: x.Node, TeamApp: x.team}
+		if x.team != "" {
+			e.User = ""
+		}
 		if x.State.Final() && x.FinishedAt != nil {
 			end := e
 			end.At, end.What, end.StartedAt = *x.FinishedAt, string(x.State), x.StartedAt

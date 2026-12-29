@@ -5,8 +5,9 @@ administrator can add others, and change or remove any.
 
 ## Add your own
 
-An app is a container image that serves web pages on one port. It needs no login of its own, because only the person who started
-it gets in. This one shows the files in a workspace. Save it as `files.json`:
+An app is a container image that serves web pages on one port. It needs no login of its own, because only the person who
+started it gets in, or the members of a project if it is [for a team](team-apps.md). This one shows the files in a workspace.
+Save it as `files.json`:
 
 ```json
 {
@@ -30,7 +31,7 @@ cfab templates set files files.json
 - **`command`** should make the app listen on 127.0.0.1, where nothing else on the machine can reach it.
 - **`workspace`** is the directory in which the app keeps files. Whatever it saves elsewhere is lost. Shared storage works only
   with one at the top, such as `/workspace`.
-- **`idle_after`** is how long it may go unused before it is stopped.
+- **`idle_after`** is how long it may go unused before it is stopped. Team apps are not.
 - **`image`** should name an exact version. A machine downloads an image once and never looks for a newer one of the same name.
 
 The same can be done in the portal, with **Add an app** on the Apps page:
@@ -40,7 +41,7 @@ The same can be done in the portal, with **Add an app** on the Apps page:
 ## Change one
 
 To change an app, get its template with `cfab templates show files`, edit it and set it again. Apps that are running keep the
-version they started with.
+version they started with. [Team apps](team-apps.md#change-or-update-one) keep theirs until you update them.
 
 ## Images that need a login
 

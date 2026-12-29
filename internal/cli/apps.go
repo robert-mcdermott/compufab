@@ -168,21 +168,45 @@ func (a *app) awaitApp(ctx context.Context, c *client, r api.Run) error {
 }
 
 func (a *app) openLink(ctx context.Context, c *client, r api.Run) error {
+	var me api.Me
+	if err := c.call(ctx, "GET", "/whoami", nil, &me); err != nil {
+		return err
+	}
+	if me.Name != r.User {
+		return fmt.Errorf("this app belongs to %s, and only they can open it", r.User)
+	}
+	return a.printLink(ctx, c, r.Spec.Name, r.ID)
+}
+
+// printLink makes a link that signs in and goes to an app, which is that of a
+// run or of a team.
+func (a *app) printLink(ctx context.Context, c *client, title, id string) error {
 	var s api.SignInCode
 	if err := c.call(ctx, "POST", "/me/code", nil, &s); err != nil {
 		return err
 	}
-	if s.User != r.User {
-		return fmt.Errorf("this app belongs to %s, and only they can open it", r.User)
-	}
-	fmt.Fprintf(a.out, "Open this in a browser within 5 minutes. It works once, signs in as %s and goes to %s:\n\n  %s&run=%s\n", s.User, plain(r.Spec.Name), c.link(s), r.ID)
+	fmt.Fprintf(a.out, "Open this in a browser within 5 minutes. It works once, signs in as %s and goes to %s:\n\n  %s&run=%s\n", s.User, plain(title), c.link(s), id)
 	return nil
 }
 
 func (a *app) openApp(ctx context.Context, args []string) error {
-	c, r, err := a.oneRun(ctx, "open", args)
+	pos, err := parse(a.flags("open", "RUN | TEAM-APP"), args, 1)
 	if err != nil {
 		return err
+	}
+	if api.CheckTeamAppName(pos[0]) == nil {
+		c, err := savedClient()
+		if err != nil {
+			return err
+		}
+		return a.openTeamApp(ctx, c, pos[0])
+	}
+	c, r, err := a.oneRun(ctx, "open", pos)
+	if err != nil {
+		return err
+	}
+	if r.TeamApp != "" {
+		return a.openTeamApp(ctx, c, r.TeamApp)
 	}
 	if r.Spec.App == nil {
 		return fmt.Errorf("run %s is a job, not an app", r.ID)

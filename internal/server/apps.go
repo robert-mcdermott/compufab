@@ -12,6 +12,8 @@ import (
 
 // This file launches apps and stops those that nobody uses.
 
+var errNoAddress = &api.Error{Status: 503, Message: "this server has no address to open apps at; an administrator has to start it with other --app-ports"}
+
 func (s *Server) launch(w http.ResponseWriter, r *http.Request, u user) error {
 	var req api.Launch
 	if err := read(w, r, &req); err != nil {
@@ -24,22 +26,12 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request, u user) error {
 		return err
 	}
 	if !s.gate.open() {
-		return &api.Error{Status: 503, Message: "this server has no address to open apps at; an administrator has to start it with other --app-ports"}
+		return errNoAddress
 	}
 	spec := t.Spec()
 	spec.Name, spec.CPUs = cmp.Or(req.Name, spec.Name), cmp.Or(req.CPUs, spec.CPUs)
 	spec.Memory, spec.Disk, spec.TimeLimit = cmp.Or(req.Memory, spec.Memory), cmp.Or(req.Disk, spec.Disk), req.TimeLimit
-	if req.GPUs != nil {
-		if spec.GPUs = *req.GPUs; spec.GPUs == 0 { // What the template says about them no longer matters.
-			spec.GPUModel, spec.GPUMemory = "", 0
-		}
-	}
-	if req.GPUModel != nil {
-		spec.GPUModel = *req.GPUModel
-	}
-	if req.GPUMemory != nil {
-		spec.GPUMemory = *req.GPUMemory
-	}
+	spec.ChangeGPUs(req.GPUs, req.GPUModel, req.GPUMemory)
 	if req.IdleAfter != nil {
 		spec.App.IdleAfter = *req.IdleAfter
 	}
@@ -141,6 +133,9 @@ func (s *Server) extend(w http.ResponseWriter, r *http.Request, u user) error {
 	if err != nil {
 		return err
 	}
+	if err := notOfTeam(x); err != nil {
+		return err
+	}
 	if x.Spec.App == nil || x.State.Final() || x.stopRequested {
 		return &api.Error{Status: 409, Message: "this is not an app that is running"}
 	}
@@ -152,6 +147,9 @@ func (s *Server) lockRun(on bool) handler {
 	return func(w http.ResponseWriter, r *http.Request, u user) error {
 		x, err := s.runFor(u, r.PathValue("id"))
 		if err != nil {
+			return err
+		}
+		if err := notOfTeam(x); err != nil {
 			return err
 		}
 		if x.State.Final() || x.stopRequested {

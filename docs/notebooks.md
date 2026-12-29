@@ -70,9 +70,9 @@ everything in it is lost when the app ends.
 ## Your apps and workspaces
 
 The **Apps** page has everything in one place: what runs, what you can launch, and where your files are. [Files](files.md)
-explains what is kept.
+explains what is kept. If your project has apps that [all its members use](team-apps.md#open-one), they are there too.
 
-![The Apps page with a running JupyterLab, the catalog of apps, and the workspace called main](images/apps.webp "The Apps page")
+![The Apps page with a running JupyterLab, two apps of the team, the catalog, and the workspace called main](images/apps.webp "The Apps page")
 
 Is something missing in the catalog? An administrator can [add any app](catalog.md) that runs in a container and serves a web
 page.

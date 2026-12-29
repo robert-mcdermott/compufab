@@ -37,7 +37,7 @@ type place struct{ id, node string }
 func (s *Store) workspaces(userID int64) (out []api.Workspace, at []place, err error) {
 	rows, err := s.db.Query(`SELECT w.id, coalesce(n.id, ''), w.name, coalesce(n.name, ''), w.created_at, w.used_at,
 		(SELECT json_group_array(id) FROM runs r WHERE r.workspace_id = w.id AND r.`+active+`)
-		FROM workspaces w LEFT JOIN nodes n ON n.id = w.node_id WHERE w.user_id = ? AND w.deleted_at IS NULL ORDER BY w.name`, userID)
+		FROM workspaces w LEFT JOIN nodes n ON n.id = w.node_id WHERE w.user_id = ? AND w.team_app IS NULL AND w.deleted_at IS NULL ORDER BY w.name`, userID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -64,7 +64,7 @@ func (s *Store) workspaces(userID int64) (out []api.Workspace, at []place, err e
 }
 
 func (s *Store) workspace(userID int64, name string) (id, node string, err error) {
-	err = s.db.QueryRow(`SELECT id, coalesce(node_id, '') FROM workspaces WHERE user_id = ? AND name = ? AND deleted_at IS NULL`, userID, name).Scan(&id, &node)
+	err = s.db.QueryRow(`SELECT id, coalesce(node_id, '') FROM workspaces WHERE user_id = ? AND name = ? AND team_app IS NULL AND deleted_at IS NULL`, userID, name).Scan(&id, &node)
 	return id, node, missing(err)
 }
 
@@ -92,7 +92,7 @@ func (s *Store) deleteWorkspace(by actor, userID int64, name string) (nodeID str
 		var id string
 		var busy bool
 		if err := missing(tx.QueryRow(`SELECT id, coalesce(node_id, ''), EXISTS (SELECT 1 FROM runs WHERE workspace_id = w.id AND `+active+`)
-			FROM workspaces w WHERE user_id = ? AND name = ? AND deleted_at IS NULL`, userID, name).Scan(&id, &nodeID, &busy)); err != nil {
+			FROM workspaces w WHERE user_id = ? AND name = ? AND team_app IS NULL AND deleted_at IS NULL`, userID, name).Scan(&id, &nodeID, &busy)); err != nil {
 			return err
 		} else if busy {
 			return errInUse
