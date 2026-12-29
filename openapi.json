@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CompuFab",
-    "version": "0.8.0",
+    "version": "0.10.0",
     "description": "Everything that the portal and the command line do goes through this API, so other programs can do it too.\n\nSend a token in the header \"Authorization: Bearer TOKEN\". People make one in the portal, under their name.\n\n- Sizes are text such as \"512MiB\" or \"1.5GiB\", in powers of 1024. The format is called \"size\" here.\n- Lengths of time are text such as \"90m\" or \"1h30m\". The format is called \"span\" here.\n- Moments are in UTC, such as \"2026-03-02T09:15:02Z\".\n- A request with a field that is not listed here is refused. Answers can get new fields at any time, so ignore those that you do not know.\n- Every failure has a status of 400 or above, and says in \"error\" what is wrong.\n\nThe guide is at https://robert-mcdermott.github.io/compufab/api.html",
     "license": {
       "name": "Apache 2.0",
@@ -48,6 +48,10 @@
       "description": "The apps that people can launch. Each change makes a new version, and apps that are running keep theirs."
     },
     {
+      "name": "Team apps",
+      "description": "Apps that belong to a project instead of a person, such as a wiki. All members of the project can open one in a browser at `/open/{name}` on the same server, while signed in to the portal. It keeps its address, and starts again by itself when it ends. Programs cannot use it through the API."
+    },
+    {
       "name": "Workspaces",
       "description": "Places for files that outlive runs."
     },
@@ -61,6 +65,10 @@
     {
       "name": "People and projects",
       "description": "Every run belongs to a project, and people can start runs only in theirs."
+    },
+    {
+      "name": "Private images",
+      "description": "Logins for images that not everyone can download. A machine gets one only to download an image, for a project that may use it. Other projects are refused these images, also where a machine has them already."
     },
     {
       "name": "The server"
@@ -864,7 +872,7 @@
             }
           },
           "409": {
-            "description": "It is locked",
+            "description": "It is locked, or belongs to a team app, which has to be stopped instead",
             "content": {
               "application/json": {
                 "schema": {
@@ -970,7 +978,7 @@
             }
           },
           "409": {
-            "description": "It has ended, or is stopping",
+            "description": "It has ended, is stopping, or belongs to a team app",
             "content": {
               "application/json": {
                 "schema": {
@@ -1074,7 +1082,7 @@
             }
           },
           "409": {
-            "description": "It has ended, or is stopping",
+            "description": "It has ended, is stopping, or belongs to a team app",
             "content": {
               "application/json": {
                 "schema": {
@@ -1169,7 +1177,7 @@
             }
           },
           "409": {
-            "description": "It is not an app that is running",
+            "description": "It is not an app of your own that is running",
             "content": {
               "application/json": {
                 "schema": {
@@ -2041,6 +2049,721 @@
           },
           "404": {
             "description": "There is no such app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team-apps": {
+      "get": {
+        "operationId": "listTeamApps",
+        "tags": [
+          "Team apps"
+        ],
+        "summary": "List team apps",
+        "description": "Those of your projects. Administrators see all, and more about each.",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TeamApp"
+                  }
+                },
+                "example": [
+                  {
+                    "name": "wiki",
+                    "title": "Team wiki",
+                    "description": "Pages that everyone in the project can edit.",
+                    "project": "default",
+                    "state": "running",
+                    "can_open": true,
+                    "ready_at": "2026-03-02T08:20:09Z",
+                    "manage": {
+                      "template": "wiki",
+                      "version": 2,
+                      "latest": 2,
+                      "previous": 1,
+                      "settings": {
+                        "title": "Team wiki",
+                        "memory": "1GiB",
+                        "env": {
+                          "THEME": "dark"
+                        }
+                      },
+                      "secrets": [
+                        "ADMIN_PASSWORD"
+                      ],
+                      "spec": {
+                        "name": "Team wiki",
+                        "image": "ghcr.io/acme/wiki:2.1",
+                        "env": {
+                          "THEME": "dark"
+                        },
+                        "cpus": 1,
+                        "memory": "1GiB",
+                        "disk": "10GiB",
+                        "on_node_loss": "rerun",
+                        "outputs": "/outputs",
+                        "workspace": "wiki",
+                        "workspace_path": "/data",
+                        "app": {
+                          "template": "wiki",
+                          "version": 2,
+                          "port": 8080,
+                          "ready": "/healthz",
+                          "open": "/",
+                          "directory": "/data"
+                        }
+                      },
+                      "run": "w5e3k7i2q6",
+                      "node": "lab-2",
+                      "files_on": "lab-2",
+                      "files_size": "340MiB",
+                      "created_by": "root",
+                      "created_at": "2026-03-02T08:04:31Z"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addTeamApp",
+        "tags": [
+          "Team apps"
+        ],
+        "summary": "Add a team app",
+        "description": "Only for administrators. It starts at once, and keeps what it needs reserved for as long as it exists. It uses the newest version of the app in the catalog until you change that.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTeamApp"
+              },
+              "example": {
+                "name": "wiki",
+                "project": "default",
+                "template": "wiki",
+                "title": "Team wiki",
+                "memory": "1GiB",
+                "env": {
+                  "THEME": "dark"
+                },
+                "secrets": {
+                  "ADMIN_PASSWORD": "EXAMPLE"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamApp"
+                },
+                "example": {
+                  "name": "wiki",
+                  "title": "Team wiki",
+                  "description": "Pages that everyone in the project can edit.",
+                  "project": "default",
+                  "state": "running",
+                  "can_open": true,
+                  "ready_at": "2026-03-02T08:20:09Z",
+                  "manage": {
+                    "template": "wiki",
+                    "version": 2,
+                    "latest": 2,
+                    "previous": 1,
+                    "settings": {
+                      "title": "Team wiki",
+                      "memory": "1GiB",
+                      "env": {
+                        "THEME": "dark"
+                      }
+                    },
+                    "secrets": [
+                      "ADMIN_PASSWORD"
+                    ],
+                    "spec": {
+                      "name": "Team wiki",
+                      "image": "ghcr.io/acme/wiki:2.1",
+                      "env": {
+                        "THEME": "dark"
+                      },
+                      "cpus": 1,
+                      "memory": "1GiB",
+                      "disk": "10GiB",
+                      "on_node_loss": "rerun",
+                      "outputs": "/outputs",
+                      "workspace": "wiki",
+                      "workspace_path": "/data",
+                      "app": {
+                        "template": "wiki",
+                        "version": 2,
+                        "port": 8080,
+                        "ready": "/healthz",
+                        "open": "/",
+                        "directory": "/data"
+                      }
+                    },
+                    "run": "w5e3k7i2q6",
+                    "node": "lab-2",
+                    "files_on": "lab-2",
+                    "files_size": "340MiB",
+                    "created_by": "root",
+                    "created_at": "2026-03-02T08:04:31Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong. `field` says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "409": {
+            "description": "The name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "This server has no address to open apps at",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team-apps/{name}": {
+      "get": {
+        "operationId": "getTeamApp",
+        "tags": [
+          "Team apps"
+        ],
+        "summary": "Show a team app",
+        "description": "Administrators get its output with the ID in `manage.run`.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The name of the team app.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "wiki"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamApp"
+                },
+                "example": {
+                  "name": "wiki",
+                  "title": "Team wiki",
+                  "description": "Pages that everyone in the project can edit.",
+                  "project": "default",
+                  "state": "running",
+                  "can_open": true,
+                  "ready_at": "2026-03-02T08:20:09Z",
+                  "manage": {
+                    "template": "wiki",
+                    "version": 2,
+                    "latest": 2,
+                    "previous": 1,
+                    "settings": {
+                      "title": "Team wiki",
+                      "memory": "1GiB",
+                      "env": {
+                        "THEME": "dark"
+                      }
+                    },
+                    "secrets": [
+                      "ADMIN_PASSWORD"
+                    ],
+                    "spec": {
+                      "name": "Team wiki",
+                      "image": "ghcr.io/acme/wiki:2.1",
+                      "env": {
+                        "THEME": "dark"
+                      },
+                      "cpus": 1,
+                      "memory": "1GiB",
+                      "disk": "10GiB",
+                      "on_node_loss": "rerun",
+                      "outputs": "/outputs",
+                      "workspace": "wiki",
+                      "workspace_path": "/data",
+                      "app": {
+                        "template": "wiki",
+                        "version": 2,
+                        "port": 8080,
+                        "ready": "/healthz",
+                        "open": "/",
+                        "directory": "/data"
+                      }
+                    },
+                    "run": "w5e3k7i2q6",
+                    "node": "lab-2",
+                    "files_on": "lab-2",
+                    "files_size": "340MiB",
+                    "created_by": "root",
+                    "created_at": "2026-03-02T08:04:31Z"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "404": {
+            "description": "There is no such team app, or you are not in its project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "changeTeamApp",
+        "tags": [
+          "Team apps"
+        ],
+        "summary": "Change a team app",
+        "description": "Only for administrators. If that matters to the app, it stops and starts again with the change. Its files stay as they are.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The name of the team app.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "wiki"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamAppChange"
+              },
+              "example": {
+                "version": 0
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamApp"
+                },
+                "example": {
+                  "name": "wiki",
+                  "title": "Team wiki",
+                  "description": "Pages that everyone in the project can edit.",
+                  "project": "default",
+                  "state": "running",
+                  "can_open": true,
+                  "ready_at": "2026-03-02T08:20:09Z",
+                  "manage": {
+                    "template": "wiki",
+                    "version": 2,
+                    "latest": 2,
+                    "previous": 1,
+                    "settings": {
+                      "title": "Team wiki",
+                      "memory": "1GiB",
+                      "env": {
+                        "THEME": "dark"
+                      }
+                    },
+                    "secrets": [
+                      "ADMIN_PASSWORD"
+                    ],
+                    "spec": {
+                      "name": "Team wiki",
+                      "image": "ghcr.io/acme/wiki:2.1",
+                      "env": {
+                        "THEME": "dark"
+                      },
+                      "cpus": 1,
+                      "memory": "1GiB",
+                      "disk": "10GiB",
+                      "on_node_loss": "rerun",
+                      "outputs": "/outputs",
+                      "workspace": "wiki",
+                      "workspace_path": "/data",
+                      "app": {
+                        "template": "wiki",
+                        "version": 2,
+                        "port": 8080,
+                        "ready": "/healthz",
+                        "open": "/",
+                        "directory": "/data"
+                      }
+                    },
+                    "run": "w5e3k7i2q6",
+                    "node": "lab-2",
+                    "files_on": "lab-2",
+                    "files_size": "340MiB",
+                    "created_by": "root",
+                    "created_at": "2026-03-02T08:04:31Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong. `field` says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "404": {
+            "description": "There is no such team app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else has just changed it, or the app is not in the catalog any more and so has no newest version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeTeamApp",
+        "tags": [
+          "Team apps"
+        ],
+        "summary": "Remove a team app",
+        "description": "Only for administrators.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The name of the team app.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "wiki"
+          },
+          {
+            "name": "files",
+            "in": "query",
+            "description": "Delete its files too, for good. Without this, an app that has files is not removed.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "delete"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "404": {
+            "description": "There is no such team app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It has files, which would be deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team-apps/{name}/stop": {
+      "post": {
+        "operationId": "stopTeamApp",
+        "tags": [
+          "Team apps"
+        ],
+        "summary": "Stop a team app",
+        "description": "Only for administrators. It stays stopped until someone starts it. It keeps its address and files.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The name of the team app.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "wiki"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamApp"
+                },
+                "example": {
+                  "name": "wiki",
+                  "title": "Team wiki",
+                  "description": "Pages that everyone in the project can edit.",
+                  "project": "default",
+                  "state": "stopped",
+                  "can_open": true,
+                  "manage": {
+                    "template": "wiki",
+                    "version": 2,
+                    "latest": 2,
+                    "previous": 1,
+                    "settings": {
+                      "title": "Team wiki",
+                      "memory": "1GiB",
+                      "env": {
+                        "THEME": "dark"
+                      }
+                    },
+                    "secrets": [
+                      "ADMIN_PASSWORD"
+                    ],
+                    "spec": {
+                      "name": "Team wiki",
+                      "image": "ghcr.io/acme/wiki:2.1",
+                      "env": {
+                        "THEME": "dark"
+                      },
+                      "cpus": 1,
+                      "memory": "1GiB",
+                      "disk": "10GiB",
+                      "on_node_loss": "rerun",
+                      "outputs": "/outputs",
+                      "workspace": "wiki",
+                      "workspace_path": "/data",
+                      "app": {
+                        "template": "wiki",
+                        "version": 2,
+                        "port": 8080,
+                        "ready": "/healthz",
+                        "open": "/",
+                        "directory": "/data"
+                      }
+                    },
+                    "run": "w5e3k7i2q6",
+                    "files_on": "lab-2",
+                    "files_size": "340MiB",
+                    "created_by": "root",
+                    "created_at": "2026-03-02T08:04:31Z"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "404": {
+            "description": "There is no such team app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team-apps/{name}/start": {
+      "post": {
+        "operationId": "startTeamApp",
+        "tags": [
+          "Team apps"
+        ],
+        "summary": "Start a team app",
+        "description": "Only for administrators.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The name of the team app.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "wiki"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamApp"
+                },
+                "example": {
+                  "name": "wiki",
+                  "title": "Team wiki",
+                  "description": "Pages that everyone in the project can edit.",
+                  "project": "default",
+                  "state": "running",
+                  "can_open": true,
+                  "ready_at": "2026-03-02T08:20:09Z",
+                  "manage": {
+                    "template": "wiki",
+                    "version": 2,
+                    "latest": 2,
+                    "previous": 1,
+                    "settings": {
+                      "title": "Team wiki",
+                      "memory": "1GiB",
+                      "env": {
+                        "THEME": "dark"
+                      }
+                    },
+                    "secrets": [
+                      "ADMIN_PASSWORD"
+                    ],
+                    "spec": {
+                      "name": "Team wiki",
+                      "image": "ghcr.io/acme/wiki:2.1",
+                      "env": {
+                        "THEME": "dark"
+                      },
+                      "cpus": 1,
+                      "memory": "1GiB",
+                      "disk": "10GiB",
+                      "on_node_loss": "rerun",
+                      "outputs": "/outputs",
+                      "workspace": "wiki",
+                      "workspace_path": "/data",
+                      "app": {
+                        "template": "wiki",
+                        "version": 2,
+                        "port": 8080,
+                        "ready": "/healthz",
+                        "open": "/",
+                        "directory": "/data"
+                      }
+                    },
+                    "run": "w5e3k7i2q6",
+                    "node": "lab-2",
+                    "files_on": "lab-2",
+                    "files_size": "340MiB",
+                    "created_by": "root",
+                    "created_at": "2026-03-02T08:04:31Z"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "404": {
+            "description": "There is no such team app",
             "content": {
               "application/json": {
                 "schema": {
@@ -3590,6 +4313,160 @@
         }
       }
     },
+    "/registries": {
+      "get": {
+        "operationId": "listImageLogins",
+        "tags": [
+          "Private images"
+        ],
+        "summary": "List the logins",
+        "description": "Only for administrators. Without the passwords, which cannot be shown again.",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ImageLogin"
+                  }
+                },
+                "example": [
+                  {
+                    "registry": "ghcr.io/acme",
+                    "user": "acme-bot",
+                    "projects": [
+                      "imaging"
+                    ],
+                    "changed_by": "root",
+                    "changed_at": "2026-03-02T08:05:10Z",
+                    "last_used_at": "2026-03-02T09:15:03Z"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          }
+        }
+      }
+    },
+    "/registries/{registry}": {
+      "put": {
+        "operationId": "saveImageLogin",
+        "tags": [
+          "Private images"
+        ],
+        "summary": "Add or change a login",
+        "description": "Only for administrators. It is for all images there and below. Where several match, the one with the longest path counts. Everything about the login is replaced, but without a `password`, the one that is there stays.",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "required": true,
+            "description": "Where the images are: a registry, or a path there. A slash in it may be written as it is or as %2F.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ghcr.io/acme"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageLoginChange"
+              },
+              "example": {
+                "user": "acme-bot",
+                "password": "EXAMPLE",
+                "projects": [
+                  "imaging"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Something in the request is wrong. `field` says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "409": {
+            "description": "There are 200 logins already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeImageLogin",
+        "tags": [
+          "Private images"
+        ],
+        "summary": "Remove a login",
+        "description": "Only for administrators. Images that machines have downloaded stay there, and anyone can use them from then on.",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "required": true,
+            "description": "Where the images are: a registry, or a path there. A slash in it may be written as it is or as %2F.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ghcr.io/acme"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "404": {
+            "description": "There is no such login",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/server": {
       "get": {
         "operationId": "getServer",
@@ -4155,6 +5032,10 @@
           "assistant": {
             "type": "string",
             "description": "The AI assistant that started it for this person, if one did, as that calls itself."
+          },
+          "team_app": {
+            "type": "string",
+            "description": "The team app that it belongs to, if it is not a person's own."
           },
           "exit_code": {
             "type": "integer",
@@ -5329,6 +6210,10 @@
             "type": "boolean",
             "description": "Whether it is yours."
           },
+          "team_app": {
+            "type": "string",
+            "description": "The team app that it belongs to, if any. Only administrators see this."
+          },
           "state": {
             "allOf": [
               {
@@ -5522,6 +6407,10 @@
           "user": {
             "type": "string",
             "description": "Who started the run."
+          },
+          "team_app": {
+            "type": "string",
+            "description": "The team app that the run belongs to, if any."
           },
           "started_at": {
             "type": "string",
@@ -6066,6 +6955,81 @@
           }
         }
       },
+      "ImageLogin": {
+        "type": "object",
+        "description": "A login for private images.",
+        "required": [
+          "registry",
+          "user",
+          "projects",
+          "changed_by",
+          "changed_at"
+        ],
+        "properties": {
+          "registry": {
+            "type": "string",
+            "description": "Where the images are: a registry, or a path there."
+          },
+          "user": {
+            "type": "string",
+            "description": "The name to log in with."
+          },
+          "everyone": {
+            "type": "boolean",
+            "description": "Whether all projects may use it."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The projects that may use it, if not all."
+          },
+          "changed_by": {
+            "type": "string",
+            "description": "Who made or changed it last."
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When that was."
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When a machine last got it to download an image."
+          }
+        }
+      },
+      "ImageLoginChange": {
+        "type": "object",
+        "description": "What a login for private images should be.",
+        "required": [
+          "user"
+        ],
+        "properties": {
+          "user": {
+            "type": "string",
+            "description": "The name to log in with."
+          },
+          "password": {
+            "type": "string",
+            "description": "The password, or better a token that can only read these images. It is needed for a new login and for another user."
+          },
+          "everyone": {
+            "type": "boolean",
+            "description": "Whether all projects may use it. A login for all of docker.io has to be for everyone."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The projects that may use it, if not all."
+          }
+        },
+        "additionalProperties": false
+      },
       "MetricsToken": {
         "type": "object",
         "description": "What a monitoring system needs to read the metrics.",
@@ -6130,6 +7094,373 @@
           }
         }
       },
+      "NewTeamApp": {
+        "type": "object",
+        "description": "An app for a project. What is left out comes from its template.",
+        "required": [
+          "name",
+          "project",
+          "template"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What to call it. It becomes part of its address, so it has 1 to 40 lowercase letters, digits or dashes. It cannot be changed later."
+          },
+          "project": {
+            "type": "string",
+            "description": "The project whose members can open it."
+          },
+          "template": {
+            "type": "string",
+            "description": "The name of the app in the catalog."
+          },
+          "title": {
+            "type": "string",
+            "description": "What people call it. Without it, the title of the template."
+          },
+          "cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "How many CPU cores to reserve."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory to reserve."
+          },
+          "disk": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much it may write on its machine, together with its files."
+          },
+          "gpus": {
+            "type": "integer",
+            "description": "How many whole GPUs to reserve. 0 means none, even if the template has some."
+          },
+          "gpu_model": {
+            "type": "string",
+            "description": "The model that each GPU must be. Empty means any."
+          },
+          "gpu_memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory each GPU must have at least."
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Variables for the app, by name, on top of those of the template."
+          },
+          "no_files": {
+            "type": "boolean",
+            "description": "Whether it keeps no files. Then it can run on any machine."
+          },
+          "secrets": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Variables that nobody can read again, such as passwords, by name. Only the machine that runs the app gets them."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewTeamAppSettings": {
+        "type": "object",
+        "description": "What is different from the template.",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "What people call it. Without it, the title of the template."
+          },
+          "cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "How many CPU cores to reserve."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory to reserve."
+          },
+          "disk": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much it may write on its machine, together with its files."
+          },
+          "gpus": {
+            "type": "integer",
+            "description": "How many whole GPUs to reserve. 0 means none, even if the template has some."
+          },
+          "gpu_model": {
+            "type": "string",
+            "description": "The model that each GPU must be. Empty means any."
+          },
+          "gpu_memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory each GPU must have at least."
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Variables for the app, by name, on top of those of the template."
+          },
+          "no_files": {
+            "type": "boolean",
+            "description": "Whether it keeps no files. Then it can run on any machine."
+          }
+        },
+        "additionalProperties": false
+      },
+      "TeamAppSettings": {
+        "type": "object",
+        "description": "What is different from the template.",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "What people call it. Without it, the title of the template."
+          },
+          "cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "How many CPU cores to reserve."
+          },
+          "memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory to reserve."
+          },
+          "disk": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much it may write on its machine, together with its files."
+          },
+          "gpus": {
+            "type": "integer",
+            "description": "How many whole GPUs to reserve. 0 means none, even if the template has some."
+          },
+          "gpu_model": {
+            "type": "string",
+            "description": "The model that each GPU must be. Empty means any."
+          },
+          "gpu_memory": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "How much memory each GPU must have at least."
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Variables for the app, by name, on top of those of the template."
+          },
+          "no_files": {
+            "type": "boolean",
+            "description": "Whether it keeps no files. Then it can run on any machine."
+          }
+        }
+      },
+      "TeamAppChange": {
+        "type": "object",
+        "description": "What to change about a team app.",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "The version of the template to use. 0 means the newest."
+          },
+          "settings": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NewTeamAppSettings"
+              }
+            ],
+            "description": "All settings that are different from the template. They replace those that there were."
+          },
+          "secrets": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Secret variables to add or replace. Others stay."
+          },
+          "remove_secrets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of secret variables to remove."
+          }
+        },
+        "additionalProperties": false
+      },
+      "TeamApp": {
+        "type": "object",
+        "description": "An app that belongs to a project.",
+        "required": [
+          "name",
+          "title",
+          "project",
+          "state",
+          "can_open"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What it is called in its address."
+          },
+          "title": {
+            "type": "string",
+            "description": "What people call it."
+          },
+          "description": {
+            "type": "string",
+            "description": "What it is for."
+          },
+          "project": {
+            "type": "string",
+            "description": "The project whose members can open it."
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TeamState"
+              }
+            ],
+            "description": "How it is doing."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it is in this state, in words, if there is more to say."
+          },
+          "can_open": {
+            "type": "boolean",
+            "description": "Whether you are in its project, and so can open it."
+          },
+          "ready_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when it can be used."
+          },
+          "manage": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TeamAppDetails"
+              }
+            ],
+            "description": "What only administrators see."
+          }
+        }
+      },
+      "TeamAppDetails": {
+        "type": "object",
+        "description": "What administrators see of a team app.",
+        "required": [
+          "template",
+          "version",
+          "settings",
+          "secrets",
+          "spec",
+          "created_by",
+          "created_at"
+        ],
+        "properties": {
+          "template": {
+            "type": "string",
+            "description": "The name of the app in the catalog."
+          },
+          "version": {
+            "type": "integer",
+            "description": "The version of the template that it uses."
+          },
+          "latest": {
+            "type": "integer",
+            "description": "The newest version. Missing if the app is not in the catalog any more."
+          },
+          "previous": {
+            "type": "integer",
+            "description": "The version that it used before the last update."
+          },
+          "settings": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TeamAppSettings"
+              }
+            ],
+            "description": "What is different from the template."
+          },
+          "secrets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of its secret variables."
+          },
+          "spec": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunSpec"
+              }
+            ],
+            "description": "What comes of the template and the settings, without the secret variables."
+          },
+          "run": {
+            "type": "string",
+            "description": "The ID of its run, or of the last one. It leads to its output."
+          },
+          "node": {
+            "type": "string",
+            "description": "The machine it is on."
+          },
+          "files_on": {
+            "type": "string",
+            "description": "The machine that has its files."
+          },
+          "files_size": {
+            "type": "string",
+            "format": "size",
+            "example": "16GiB",
+            "description": "What they take up, if that is known."
+          },
+          "restarts": {
+            "type": "integer",
+            "description": "How often it ended and was started again, since it was last changed or stopped."
+          },
+          "last_end": {
+            "type": "string",
+            "description": "Why it ended the last time."
+          },
+          "last_end_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When that was."
+          },
+          "created_by": {
+            "type": "string",
+            "description": "Who added it."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When."
+          }
+        }
+      },
       "Error": {
         "type": "object",
         "description": "What went wrong.",
@@ -6160,6 +7491,18 @@
           "succeeded",
           "failed",
           "cancelled"
+        ]
+      },
+      "TeamState": {
+        "type": "string",
+        "description": "How a team app is doing.\n\n- running: It can be opened.\n- starting: It is about to run.\n- waiting: It waits for room, or for the machine that has its files.\n- stopping: It is about to end, and starts again if only its settings have changed.\n- stopped: An administrator has stopped it, or its files are gone. The reason says so.\n- unreachable: Its machine is not connected. It may still be running there.",
+        "enum": [
+          "running",
+          "starting",
+          "waiting",
+          "stopping",
+          "stopped",
+          "unreachable"
         ]
       },
       "NodeState": {

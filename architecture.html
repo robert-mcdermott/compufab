@@ -32,7 +32,7 @@
 </div></header>
 <main id="main" tabindex="-1">
 <div class="wrap guide">
-<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li><li><a href="assistants.html">AI assistants</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html" aria-current="page">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li><li><a href="assistants.html">AI assistants</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="team-apps.html">Apps for a team</a></li><li><a href="private-images.html">Private images</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html" aria-current="page">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
 <article>
 <p class="where">Reference</p>
 <h1>Architecture</h1>
@@ -120,6 +120,12 @@ agent restarts, it finds them again. If the server restarts, work continues, but
 <p>Agents report their whole state after every change and every five seconds. The server compares it with what it stored and
 sends whatever is missing. Every instruction is safe to repeat, so a lost message corrects itself. Logs are copied by
 position, so an interrupted copy continues where it stopped.</p>
+<p><strong>Private images need a login,</strong> which the server has and the agents do not. An administrator sets it for a registry or a path
+there, and names the projects that may use it. A run of another project is refused when it is submitted. With each run, the
+agent gets the list of these places, without the logins, and whether the run's project may use each. If the image has to be
+downloaded, the agent asks, the server checks again and sends the login, and the agent uses it for that one download. It is
+only ever in memory there. An image that is on the machine already is checked by the names it has there, because Docker and
+Podman also find it by its ID, and Podman by the last part of its name. Agents that are too old for this get no such runs.</p>
 <p><strong>When a node disappears</strong>, its runs become unreachable, their routes close and their resources stay reserved. CompuFab
 does not start a second copy by default, because the first may still be running. A job can opt in to
 <code>on_node_loss: rerun</code> if repeating it is safe. It is then put back in the queue once its node has been away for five
@@ -144,11 +150,9 @@ the quota, its later ones wait behind it.</li><li><strong>No starvation.</strong
 only if their time limit ensures that they are gone in time, or if there is room for both. A run without a time limit
 counts as never ending. The first request for a GPU gets a node of its own in the same way, so that neither kind waits
 behind the other.</li><li><strong>Reasons.</strong> Every request says what it is waiting for, and why it is not on each node:</li></ul>
-<div class="code"><pre tabindex="0"><code>Reason         first in line for capacity: needs 2 CPUs and 1 GiB. lab-1 is being kept for it and has 0.5 CPUs and 1.5 GiB free so far
-Place in line  1
-  desk-3       too small: offers 1 CPU and 1 GiB
-  lab-1        0.5 CPUs and 1.5 GiB free
-  lab-2        0.5 CPUs and 2 GiB free</code></pre></div>
+<div class="code"><pre tabindex="0"><code>Reason         first in line for capacity: needs 2 CPUs and 1 GiB. lab-1 is being kept for it and has 0.5 CPUs and 1.5 GiB
+free so far Place in line  1 desk-3       too small: offers 1 CPU and 1 GiB lab-1        0.5 CPUs and 1.5 GiB free lab-2      
+0.5 CPUs and 2 GiB free</code></pre></div>
 <p>A request that no node could ever satisfy is refused when it is submitted, with the same explanation. The portal
 shows both the pool's total free capacity and the most that one run could get now.</p>
 <p>A <strong>drained</strong> node takes no new work and waits for what it has, for as long as that takes.</p>
@@ -164,13 +168,22 @@ browser that asked for the ticket can do that.</li><li>The gateway checks access
 <ul><li>The portal accepts changes only from its own origin, whatever cookies a request carries.</li><li>Apps cannot read CompuFab's cookies. They cannot set them either, at least in browsers that know the cookie prefix
 <code>__Host-Http-</code>. In older ones, an app's script could sign someone who is signed out into another account.</li><li>Apps cannot install service workers, which could outlive the session and take over the next one on that port.</li><li>The port that has been unused for longest is taken next, and what an earlier app stored in the browser is cleared first.
 A tab that still shows the earlier app could reach the same person's next one there, if that comes so soon.</li></ul>
-<p>A user only opens their own sessions, built from approved templates, so shared cookies are an acceptable default.
-Sites with less trusted templates should use hostnames.</p>
+<p>A user only opens their own sessions and those of their teams, built from approved templates, so shared cookies are an
+acceptable default. Sites with less trusted templates should use hostnames.</p>
 <p>The app's port is not published on the worker, where another local user could otherwise reach it. The agent copies its own
 program into the container and runs it there as a small relay, which connects to the app inside the container's own
 network. So an app can listen on its loopback address only and needs no login of its own. This works with Docker and Podman,
 and needs an agent that runs on Linux and was built without shared libraries, with <code>CGO_ENABLED=0</code>. An agent that cannot
 do this says so, and gets no apps.</p>
+<h3 id="apps-of-teams">Apps of teams<a class="anchor" href="#apps-of-teams" aria-label="Link to this section">#</a></h3>
+<p>A <a href="team-apps.html">team app</a> belongs to a project. Its members get in instead of one owner, by the same steps, and a request is
+checked against the membership each time. Its address goes with the app and not with a run, so tickets and cookies do too.</p>
+<p>At any moment it has at most one run, since two would use the same files:</p>
+<ul><li>If its program ends, the same run starts once more on the same machine, after a wait that doubles up to 5 minutes. What it
+reserved stays reserved meanwhile. After 10 minutes without a problem, the wait is short again.</li><li>If its machine is lost, the run goes back into the queue. Its workspace ties it to that machine, unless it keeps no files.</li><li>A change of its settings or version stops the run. The next one is made from what is stored then.</li><li>Once a second the server compares what should run with what does. So nothing is forgotten if it restarts halfway.</li></ul>
+<p>The gateway adds a <code>CompuFab-User</code> header for all apps, and removes those that a browser sent, also with underscores, which some
+apps cannot tell from dashes. Secret variables are added only to what the machine gets, and are in no run, answer or log.</p>
+<p>The log of such an app has no end, so the server keeps its newest part, 16 to 32 MB, and those of the last ten attempts.</p>
 <h3 id="templates">Templates<a class="anchor" href="#templates" aria-label="Link to this section">#</a></h3>
 <p>People launch apps only from templates, which administrators keep in the portal or with <code>cfab templates</code>. A template
 names the image and command, the port, the path to open, the path that answers once the app is ready, where files go,
@@ -254,6 +267,7 @@ and lets them choose a password. <code>cfab portal</code> makes such a link for 
 provider, never a requirement. The provider proves only who someone is there. People connect that with their account here
 themselves, while signed in to it. Names and email addresses are never used to match the two.</li><li><strong>Roles:</strong> administrators manage nodes, templates, projects and people. Members submit runs in their projects.</li><li><strong>What members see:</strong> their own runs, and all machines. Of other people's runs they see only how much each one holds
 and uses, not whose it is or what it is called. Administrators see everything.</li><li><strong>Sessions are private.</strong> Only the person who started an app can open it. Administrators can stop it, but not open it.
+A project's own apps are for its members, and for administrators only if they are among them.
 Whoever administers the machine it runs on could still look inside.</li><li><strong>API tokens</strong> are named, expire and are stored only as hashes. A user can have several. They go on working when the
 password changes, until they are revoked.</li><li><strong>Guessing passwords:</strong> ten wrong ones lock a name for 15 minutes, for the address they came from. An address with a
 hundred gets one try per second. Behind a proxy or a router that hides addresses, all people share one. Sign-in links
@@ -315,7 +329,7 @@ the ordinary one.</li><li><strong>Whether a drained node should stop its runs af
 
 </main>
 <footer class="end"><div class="wrap">
-<div class="maps"><nav aria-label="Start"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul></nav><nav aria-label="Use a pool"><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li><li><a href="assistants.html">AI assistants</a></li></ul></nav><nav aria-label="Run a pool"><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul></nav><nav aria-label="Reference"><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></div>
+<div class="maps"><nav aria-label="Start"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul></nav><nav aria-label="Use a pool"><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li><li><a href="assistants.html">AI assistants</a></li></ul></nav><nav aria-label="Run a pool"><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="team-apps.html">Apps for a team</a></li><li><a href="private-images.html">Private images</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul></nav><nav aria-label="Reference"><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></div>
 <div class="last"><p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
 <nav aria-label="Project"><a href="https://github.com/robert-mcdermott/compufab">Source code</a><a href="https://github.com/robert-mcdermott/compufab/releases">Releases</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav></div>
 </div></footer>

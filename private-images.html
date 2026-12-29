@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Private images – CompuFab</title>
+<meta name="description" content="Logins for images that not everyone may download, and who can use them.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/private-images.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/private-images.html">
+<meta property="og:title" content="Private images – CompuFab">
+<meta property="og:description" content="Logins for images that not everyone may download, and who can use them.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?d2971cf8">
+<script src="site.js?d2971cf8" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li><li><a href="assistants.html">AI assistants</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="team-apps.html">Apps for a team</a></li><li><a href="private-images.html" aria-current="page">Private images</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Run a pool</p>
+<h1>Private images</h1>
+<p>Images that not everyone may download, such as those your team builds itself, need a login. An administrator adds it once, and
+says which projects may use it. Everyone in those projects can then use the images in jobs and in apps, without ever seeing the
+login.</p>
+<h2 id="add-a-login">Add a login<a class="anchor" href="#add-a-login" aria-label="Link to this section">#</a></h2>
+<ol><li>At your registry, make a token that <strong>can only read</strong> these images. Most registries have those, under names such as access
+token, deploy token or robot account.</li><li>Add it, for one project or several:</li></ol>
+<div class="code shell"><pre tabindex="0"><code>cfab registries add ghcr.io/acme <span>--user</span> <span>acme-bot</span> <span>--project</span> web</code></pre></div>
+<p>It asks for the token, so that this does not end up in your shell's history. A script can send it through a pipe instead. In the
+portal, the same is under <strong>Private images</strong>, which only administrators see.</p>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: The logins, and whom they are for"><picture><source media="(prefers-color-scheme: dark)" srcset="images/private-images-dark.webp"><img src="images/private-images.webp" alt="A table of three logins for private images, with the projects that may use each" width="1960" height="980" loading="lazy" decoding="async"></picture></button><figcaption>The logins, and whom they are for</figcaption></figure>
+<p>Then use such an image like any other, with its full name:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab run <span>--project</span> web ghcr.io/acme/report:1.4</code></pre></div>
+<ul><li><strong>The name</strong> is a registry, or better a path there. This login is for <code>ghcr.io/acme/report</code> and everything else below
+<code>ghcr.io/acme</code>. If several fit an image, the one with the longest path counts.</li><li><strong><code>--project</code></strong> can be repeated. Use <code>--everyone</code> instead to let all projects use the images.</li><li><strong>Docker Hub</strong> is <code>docker.io</code>, as in <code>docker.io/acme</code>. A login for all of it has to be for everyone, because it also counts
+for the public images there. It can help if Docker Hub refuses downloads because there were too many.</li></ul>
+<h2 id="who-can-use-the-images">Who can use the images<a class="anchor" href="#who-can-use-the-images" aria-label="Link to this section">#</a></h2>
+<p>Only the projects you chose. For others, CompuFab refuses a job or an app with such an image, whoever starts it.</p>
+<p>That is also so on machines that have the image already. The agent looks where an image there came from, so calling it by its ID
+or by a shorter name does not help. Agents before version 0.9 cannot check that, so update all of them.</p>
+<h2 id="change-or-remove-one">Change or remove one<a class="anchor" href="#change-or-remove-one" aria-label="Link to this section">#</a></h2>
+<p><code>cfab registries</code> lists the logins, who may use each, and when a machine last needed it. This gives one a new token, for
+example because the old one expires:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab registries change ghcr.io/acme <span>--token</span></code></pre></div>
+<p>With <code>--project</code> or <code>--everyone</code>, it changes who may use the images. The list that you give replaces the old one.</p>
+<div class="code shell"><pre tabindex="0"><code>cfab registries remove ghcr.io/acme</code></pre></div>
+<p><strong>Removing a login also removes the limit to its projects.</strong> Images that machines have downloaded stay there, and from then on
+anyone can use them. To keep that from happening, give the login to another project instead, or delete the images on the
+machines.</p>
+<h2 id="where-the-token-goes">Where the token goes<a class="anchor" href="#where-the-token-goes" aria-label="Link to this section">#</a></h2>
+<ul><li>The server keeps it in its database, because it has to hand it on. So it is also in <a href="backup.html#back-up">backups</a>. Nobody can
+read it in the portal, with a command or through the API.</li><li>A machine gets it only when it is about to download such an image, over the agent's encrypted connection. The agent uses it
+for that one download, and writes it nowhere. The <a href="monitoring.html#what-to-look-at">audit log</a> records which machine got it,
+and for which run.</li><li>Whoever has administrator rights on a machine could still get at it there. That is why it should only be able to read.</li></ul>
+<h2 id="what-to-know">What to know<a class="anchor" href="#what-to-know" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Agents need version 0.9 or newer.</strong> Older ones do not get such runs, and the run's page says so.
+<a href="backup.html#update">Update</a> them.</li><li><strong>Tokens that last only hours do not work well,</strong> such as those of Amazon's registry. You would have to replace them all the
+time.</li><li><strong>Machines keep what they have downloaded.</strong> They do not look for a newer image of the same name, so give each version its
+own.</li><li><strong>CompuFab does not build or store images.</strong> It needs a registry for that.</li><li><strong>A registry of your own</strong> needs a certificate that the machines trust. That is a setting of Docker or Podman there.</li></ul>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="team-apps.html"><span>Previous</span>Apps for a team</a><a class="next" href="storage.html"><span>Next</span>Storage</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/private-images.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#add-a-login">Add a login</a></li><li class="level2"><a href="#who-can-use-the-images">Who can use the images</a></li><li class="level2"><a href="#change-or-remove-one">Change or remove one</a></li><li class="level2"><a href="#where-the-token-goes">Where the token goes</a></li><li class="level2"><a href="#what-to-know">What to know</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<div class="maps"><nav aria-label="Start"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul></nav><nav aria-label="Use a pool"><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li><li><a href="assistants.html">AI assistants</a></li></ul></nav><nav aria-label="Run a pool"><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="team-apps.html">Apps for a team</a></li><li><a href="private-images.html">Private images</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul></nav><nav aria-label="Reference"><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></div>
+<div class="last"><p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="Project"><a href="https://github.com/robert-mcdermott/compufab">Source code</a><a href="https://github.com/robert-mcdermott/compufab/releases">Releases</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav></div>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>

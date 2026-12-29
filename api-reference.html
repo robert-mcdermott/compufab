@@ -32,7 +32,7 @@
 </div></header>
 <main id="main" tabindex="-1">
 <div class="wrap guide">
-<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li><li><a href="assistants.html">AI assistants</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html" aria-current="page">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li><li><a href="assistants.html">AI assistants</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="team-apps.html">Apps for a team</a></li><li><a href="private-images.html">Private images</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html" aria-current="page">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
 <article>
 <p class="where">Reference</p>
 <h1>API reference</h1>
@@ -52,6 +52,9 @@ also has at <code>/api/v1/openapi.json</code>. This page is written by a program
 <a href="#download-all-files-of-a-run">Download all files of a run</a>, <a href="#download-one-file">Download one file</a></p>
 <p><strong>Catalog:</strong> <a href="#list-the-catalog">List the catalog</a>, <a href="#show-all-versions-of-an-app">Show all versions of an app</a>,
 <a href="#add-or-change-an-app">Add or change an app</a>, <a href="#remove-an-app">Remove an app</a></p>
+<p><strong>Team apps:</strong> <a href="#list-team-apps">List team apps</a>, <a href="#add-a-team-app">Add a team app</a>, <a href="#show-a-team-app">Show a team app</a>,
+<a href="#change-a-team-app">Change a team app</a>, <a href="#stop-a-team-app">Stop a team app</a>, <a href="#start-a-team-app">Start a team app</a>,
+<a href="#remove-a-team-app">Remove a team app</a></p>
 <p><strong>Workspaces:</strong> <a href="#list-workspaces">List workspaces</a>, <a href="#make-a-workspace">Make a workspace</a>,
 <a href="#delete-a-workspace">Delete a workspace</a></p>
 <p><strong>The pool:</strong> <a href="#show-what-is-free">Show what is free</a>, <a href="#list-machines">List machines</a>, <a href="#show-the-load">Show the load</a>,
@@ -65,6 +68,8 @@ also has at <code>/api/v1/openapi.json</code>. This page is written by a program
 <a href="#make-a-new-link-for-a-person">Make a new link for a person</a>, <a href="#list-projects">List projects</a>, <a href="#add-a-project">Add a project</a>,
 <a href="#limit-a-project">Limit a project</a>, <a href="#put-a-person-in-a-project">Put a person in a project</a>,
 <a href="#take-a-person-out-of-a-project">Take a person out of a project</a></p>
+<p><strong>Private images:</strong> <a href="#list-the-logins">List the logins</a>, <a href="#add-or-change-a-login">Add or change a login</a>,
+<a href="#remove-a-login">Remove a login</a></p>
 <p><strong>The server:</strong> <a href="#show-the-server">Show the server</a>, <a href="#get-the-openapi-document">Get the OpenAPI document</a>,
 <a href="#show-what-is-kept">Show what is kept</a>, <a href="#change-how-long-things-are-kept">Change how long things are kept</a>,
 <a href="#make-a-token-for-monitoring">Make a token for monitoring</a>, <a href="#read-the-audit-log">Read the audit log</a></p>
@@ -125,24 +130,24 @@ first.</p>
 changes nothing.</p>
 <div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{id}</code></td><td>The ID of the run.</td></tr></tbody></table></div>
 <p>The answer is <code>202</code>, with a <a href="#run">Run</a>.</p>
-<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, or it is not yours</td></tr><tr><td><code>409</code></td><td>It is locked</td></tr></tbody></table></div>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, or it is not yours</td></tr><tr><td><code>409</code></td><td>It is locked, or belongs to a team app, which has to be stopped instead</td></tr></tbody></table></div>
 <h3 id="lock-a-run">Lock a run<a class="anchor" href="#lock-a-run" aria-label="Link to this section">#</a></h3>
 <p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>runs/<wbr><i>{id}</i>/<wbr>lock</code></p>
 <p>Nobody can stop it by mistake until it is unlocked, and an app is not stopped because nobody uses it.</p>
 <div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{id}</code></td><td>The ID of the run.</td></tr></tbody></table></div>
 <p>The answer is <code>200</code>, with a <a href="#run">Run</a>.</p>
-<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, or it is not yours</td></tr><tr><td><code>409</code></td><td>It has ended, or is stopping</td></tr></tbody></table></div>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, or it is not yours</td></tr><tr><td><code>409</code></td><td>It has ended, is stopping, or belongs to a team app</td></tr></tbody></table></div>
 <h3 id="unlock-a-run">Unlock a run<a class="anchor" href="#unlock-a-run" aria-label="Link to this section">#</a></h3>
 <p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>runs/<wbr><i>{id}</i>/<wbr>unlock</code></p>
 <div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{id}</code></td><td>The ID of the run.</td></tr></tbody></table></div>
 <p>The answer is <code>200</code>, with a <a href="#run">Run</a>.</p>
-<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, or it is not yours</td></tr><tr><td><code>409</code></td><td>It has ended, or is stopping</td></tr></tbody></table></div>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, or it is not yours</td></tr><tr><td><code>409</code></td><td>It has ended, is stopping, or belongs to a team app</td></tr></tbody></table></div>
 <h3 id="keep-an-app-going">Keep an app going<a class="anchor" href="#keep-an-app-going" aria-label="Link to this section">#</a></h3>
 <p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>runs/<wbr><i>{id}</i>/<wbr>extend</code></p>
 <p>Counts as using the app, so that it gets its full idle time again.</p>
 <div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{id}</code></td><td>The ID of the run.</td></tr></tbody></table></div>
 <p>The answer is <code>200</code>, with a <a href="#run">Run</a>.</p>
-<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, or it is not yours</td></tr><tr><td><code>409</code></td><td>It is not an app that is running</td></tr></tbody></table></div>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such run, or it is not yours</td></tr><tr><td><code>409</code></td><td>It is not an app of your own that is running</td></tr></tbody></table></div>
 <h2 id="files-for-a-job">Files for a job<a class="anchor" href="#files-for-a-job" aria-label="Link to this section">#</a></h2>
 <p>Files that you send with a job, such as a script and its data. Send them first, and then submit the job with the ID that you get
 as its <code>upload</code>. It finds them in <code>/job</code>, where its command also starts. Each upload is for one job. The files stay as long as
@@ -233,6 +238,62 @@ digits, or . _ @ -, and begins with a letter or digit.</p>
 <div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{name}</code></td><td>The name of the app in the catalog.</td></tr></tbody></table></div>
 <p>The answer is <code>204</code>, and nothing else.</p>
 <div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such app</td></tr></tbody></table></div>
+<h2 id="team-apps">Team apps<a class="anchor" href="#team-apps" aria-label="Link to this section">#</a></h2>
+<p>Apps that belong to a project instead of a person, such as a wiki. All members of the project can open one in a browser at
+<code>/open/{name}</code> on the same server, while signed in to the portal. It keeps its address, and starts again by itself when it ends.
+Programs cannot use it through the API.</p>
+<h3 id="list-team-apps">List team apps<a class="anchor" href="#list-team-apps" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>team-apps</code></p>
+<p>Those of your projects. Administrators see all, and more about each.</p>
+<p>The answer is <code>200</code>, with a list of <a href="#teamapp">TeamApp</a>.</p>
+<h3 id="add-a-team-app">Add a team app<a class="anchor" href="#add-a-team-app" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>team-apps</code></p>
+<p><strong>Only for administrators.</strong> It starts at once, and keeps what it needs reserved for as long as it exists. It uses the newest
+version of the app in the catalog until you change that.</p>
+<p>Send a <a href="#newteamapp">NewTeamApp</a>, such as:</p>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;name&quot;: &quot;wiki&quot;,
+  &quot;project&quot;: &quot;default&quot;,
+  &quot;template&quot;: &quot;wiki&quot;,
+  &quot;title&quot;: &quot;Team wiki&quot;,
+  &quot;memory&quot;: &quot;1GiB&quot;,
+  &quot;env&quot;: {&quot;THEME&quot;: &quot;dark&quot;},
+  &quot;secrets&quot;: {&quot;ADMIN_PASSWORD&quot;: &quot;EXAMPLE&quot;}
+}</code></pre></div>
+<p>The answer is <code>201</code>, with a <a href="#teamapp">TeamApp</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>Something in the request is wrong. <code>field</code> says what</td></tr><tr><td><code>409</code></td><td>The name is taken</td></tr><tr><td><code>503</code></td><td>This server has no address to open apps at</td></tr></tbody></table></div>
+<h3 id="show-a-team-app">Show a team app<a class="anchor" href="#show-a-team-app" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>team-apps/<wbr><i>{name}</i></code></p>
+<p>Administrators get its output with the ID in <code>manage.run</code>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{name}</code></td><td>The name of the team app.</td></tr></tbody></table></div>
+<p>The answer is <code>200</code>, with a <a href="#teamapp">TeamApp</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such team app, or you are not in its project</td></tr></tbody></table></div>
+<h3 id="change-a-team-app">Change a team app<a class="anchor" href="#change-a-team-app" aria-label="Link to this section">#</a></h3>
+<p class="request patch"><b>PATCH</b> <code>/<wbr>api/<wbr>v1/<wbr>team-apps/<wbr><i>{name}</i></code></p>
+<p><strong>Only for administrators.</strong> If that matters to the app, it stops and starts again with the change. Its files stay as they are.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{name}</code></td><td>The name of the team app.</td></tr></tbody></table></div>
+<p>Send a <a href="#teamappchange">TeamAppChange</a>, such as:</p>
+<div class="code"><pre tabindex="0"><code>{&quot;version&quot;: 0}</code></pre></div>
+<p>The answer is <code>200</code>, with a <a href="#teamapp">TeamApp</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>Something in the request is wrong. <code>field</code> says what</td></tr><tr><td><code>404</code></td><td>There is no such team app</td></tr><tr><td><code>409</code></td><td>Someone else has just changed it, or the app is not in the catalog any more and so has no newest version</td></tr></tbody></table></div>
+<h3 id="stop-a-team-app">Stop a team app<a class="anchor" href="#stop-a-team-app" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>team-apps/<wbr><i>{name}</i>/<wbr>stop</code></p>
+<p><strong>Only for administrators.</strong> It stays stopped until someone starts it. It keeps its address and files.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{name}</code></td><td>The name of the team app.</td></tr></tbody></table></div>
+<p>The answer is <code>200</code>, with a <a href="#teamapp">TeamApp</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such team app</td></tr></tbody></table></div>
+<h3 id="start-a-team-app">Start a team app<a class="anchor" href="#start-a-team-app" aria-label="Link to this section">#</a></h3>
+<p class="request post"><b>POST</b> <code>/<wbr>api/<wbr>v1/<wbr>team-apps/<wbr><i>{name}</i>/<wbr>start</code></p>
+<p><strong>Only for administrators.</strong></p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{name}</code></td><td>The name of the team app.</td></tr></tbody></table></div>
+<p>The answer is <code>200</code>, with a <a href="#teamapp">TeamApp</a>.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such team app</td></tr></tbody></table></div>
+<h3 id="remove-a-team-app">Remove a team app<a class="anchor" href="#remove-a-team-app" aria-label="Link to this section">#</a></h3>
+<p class="request delete"><b>DELETE</b> <code>/<wbr>api/<wbr>v1/<wbr>team-apps/<wbr><i>{name}</i></code></p>
+<p><strong>Only for administrators.</strong></p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{name}</code></td><td>The name of the team app.</td></tr><tr><td><code>?files=delete</code></td><td>Delete its files too, for good. Without this, an app that has files is not removed.</td></tr></tbody></table></div>
+<p>The answer is <code>204</code>, and nothing else.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such team app</td></tr><tr><td><code>409</code></td><td>It has files, which would be deleted</td></tr></tbody></table></div>
 <h2 id="workspaces">Workspaces<a class="anchor" href="#workspaces" aria-label="Link to this section">#</a></h2>
 <p>Places for files that outlive runs.</p>
 <h3 id="list-workspaces">List workspaces<a class="anchor" href="#list-workspaces" aria-label="Link to this section">#</a></h3>
@@ -399,6 +460,28 @@ cannot change your own role or lock yourself out.</p>
 <div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{project}</code></td><td>The name of the project.</td></tr><tr><td><code>{user}</code></td><td>The name of the person.</td></tr></tbody></table></div>
 <p>The answer is <code>204</code>, and nothing else.</p>
 <div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such project or person</td></tr></tbody></table></div>
+<h2 id="private-images">Private images<a class="anchor" href="#private-images" aria-label="Link to this section">#</a></h2>
+<p>Logins for images that not everyone can download. A machine gets one only to download an image, for a project that may use it.
+Other projects are refused these images, also where a machine has them already.</p>
+<h3 id="list-the-logins">List the logins<a class="anchor" href="#list-the-logins" aria-label="Link to this section">#</a></h3>
+<p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>registries</code></p>
+<p><strong>Only for administrators.</strong> Without the passwords, which cannot be shown again.</p>
+<p>The answer is <code>200</code>, with a list of <a href="#imagelogin">ImageLogin</a>.</p>
+<h3 id="add-or-change-a-login">Add or change a login<a class="anchor" href="#add-or-change-a-login" aria-label="Link to this section">#</a></h3>
+<p class="request put"><b>PUT</b> <code>/<wbr>api/<wbr>v1/<wbr>registries/<wbr><i>{registry}</i></code></p>
+<p><strong>Only for administrators.</strong> It is for all images there and below. Where several match, the one with the longest path counts.
+Everything about the login is replaced, but without a <code>password</code>, the one that is there stays.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{registry}</code></td><td>Where the images are: a registry, or a path there. A slash in it may be written as it is or as %2F.</td></tr></tbody></table></div>
+<p>Send an <a href="#imageloginchange">ImageLoginChange</a>, such as:</p>
+<div class="code"><pre tabindex="0"><code>{&quot;user&quot;: &quot;acme-bot&quot;, &quot;password&quot;: &quot;EXAMPLE&quot;, &quot;projects&quot;: [&quot;imaging&quot;]}</code></pre></div>
+<p>The answer is <code>204</code>, and nothing else.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>400</code></td><td>Something in the request is wrong. <code>field</code> says what</td></tr><tr><td><code>409</code></td><td>There are 200 logins already</td></tr></tbody></table></div>
+<h3 id="remove-a-login">Remove a login<a class="anchor" href="#remove-a-login" aria-label="Link to this section">#</a></h3>
+<p class="request delete"><b>DELETE</b> <code>/<wbr>api/<wbr>v1/<wbr>registries/<wbr><i>{registry}</i></code></p>
+<p><strong>Only for administrators.</strong> Images that machines have downloaded stay there, and anyone can use them from then on.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Parameter</th><th scope="col"></th></tr></thead><tbody><tr><td><code>{registry}</code></td><td>Where the images are: a registry, or a path there. A slash in it may be written as it is or as %2F.</td></tr></tbody></table></div>
+<p>The answer is <code>204</code>, and nothing else.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Failure</th><th scope="col"></th></tr></thead><tbody><tr><td><code>404</code></td><td>There is no such login</td></tr></tbody></table></div>
 <h2 id="the-server">The server<a class="anchor" href="#the-server" aria-label="Link to this section">#</a></h2>
 <h3 id="show-the-server">Show the server<a class="anchor" href="#show-the-server" aria-label="Link to this section">#</a></h3>
 <p class="request get"><b>GET</b> <code>/<wbr>api/<wbr>v1/<wbr>server</code></p>
@@ -454,7 +537,7 @@ that have nothing to say, and can get new ones with an update.</p>
 <div class="code"><pre tabindex="0"><code>{&quot;template&quot;: &quot;jupyterlab&quot;, &quot;cpus&quot;: 2, &quot;memory&quot;: &quot;4GiB&quot;, &quot;workspace&quot;: &quot;main&quot;}</code></pre></div>
 <h3 id="run">Run<a class="anchor" href="#run" aria-label="Link to this section">#</a></h3>
 <p>A job or an app, from the moment it was submitted.</p>
-<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>id</code></td><td><code>string</code></td><td>Its ID.</td></tr><tr><td><code>project</code></td><td><code>string</code></td><td>The project it belongs to.</td></tr><tr><td><code>user</code></td><td><code>string</code></td><td>Who started it.</td></tr><tr><td><code>spec</code></td><td><a href="#runspec">RunSpec</a></td><td>What was asked for, with everything that was left out filled in.</td></tr><tr><td><code>state</code></td><td><a href="#runstate">RunState</a></td><td>Where it is in its life.</td></tr><tr><td><code>reason</code></td><td><code>string</code>, optional</td><td>Why it is in this state, in words, if there is more to say.</td></tr><tr><td><code>stops_at</code></td><td><code>time</code>, optional</td><td>When it will be stopped because the owner of its machine takes that back. Set some time before.</td></tr><tr><td><code>waiting</code></td><td><a href="#waiting">Waiting</a>, optional</td><td>Why it has not started, while it is queued.</td></tr><tr><td><code>node</code></td><td><code>string</code>, optional</td><td>The machine it is on, or was on.</td></tr><tr><td><code>attempt</code></td><td><code>integer</code>, optional</td><td>How often it was given to a machine. It is more than 1 if a machine was lost.</td></tr><tr><td><code>gpus</code></td><td>list of <a href="#gpu">GPU</a>, optional</td><td>The GPUs it holds, or held at its end.</td></tr><tr><td><code>gpu_use</code></td><td><a href="#gpuuse">GPUUse</a>, optional</td><td>What it does with its GPUs, once that is known.</td></tr><tr><td><code>use</code></td><td><a href="#use">Use</a>, optional</td><td>What it uses right now, while it runs.</td></tr><tr><td><code>sent</code></td><td><a href="#sentfiles">SentFiles</a>, optional</td><td>The files that were sent with it.</td></tr><tr><td><code>outputs</code></td><td><a href="#outputs">Outputs</a>, optional</td><td>The files it left, once it has ended.</td></tr><tr><td><code>app</code></td><td><a href="#appstatus">AppStatus</a>, optional</td><td>The state of an app, while it runs.</td></tr><tr><td><code>locked_by</code></td><td><code>string</code>, optional</td><td>Who locked it, so that nobody stops it by mistake.</td></tr><tr><td><code>assistant</code></td><td><code>string</code>, optional</td><td>The AI assistant that started it for this person, if one did, as that calls itself.</td></tr><tr><td><code>exit_code</code></td><td><code>integer</code>, optional</td><td>How its program ended. 0 means that all went well.</td></tr><tr><td><code>created_at</code></td><td><code>time</code></td><td>When it was submitted.</td></tr><tr><td><code>assigned_at</code></td><td><code>time</code>, optional</td><td>When it was given to its machine.</td></tr><tr><td><code>started_at</code></td><td><code>time</code>, optional</td><td>When its program started.</td></tr><tr><td><code>finished_at</code></td><td><code>time</code>, optional</td><td>When it ended.</td></tr><tr><td><code>log_until</code></td><td><code>time</code>, optional</td><td>When its log will be deleted, if ever.</td></tr><tr><td><code>log_deleted_at</code></td><td><code>time</code>, optional</td><td>When its log was deleted.</td></tr></tbody></table></div>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>id</code></td><td><code>string</code></td><td>Its ID.</td></tr><tr><td><code>project</code></td><td><code>string</code></td><td>The project it belongs to.</td></tr><tr><td><code>user</code></td><td><code>string</code></td><td>Who started it.</td></tr><tr><td><code>spec</code></td><td><a href="#runspec">RunSpec</a></td><td>What was asked for, with everything that was left out filled in.</td></tr><tr><td><code>state</code></td><td><a href="#runstate">RunState</a></td><td>Where it is in its life.</td></tr><tr><td><code>reason</code></td><td><code>string</code>, optional</td><td>Why it is in this state, in words, if there is more to say.</td></tr><tr><td><code>stops_at</code></td><td><code>time</code>, optional</td><td>When it will be stopped because the owner of its machine takes that back. Set some time before.</td></tr><tr><td><code>waiting</code></td><td><a href="#waiting">Waiting</a>, optional</td><td>Why it has not started, while it is queued.</td></tr><tr><td><code>node</code></td><td><code>string</code>, optional</td><td>The machine it is on, or was on.</td></tr><tr><td><code>attempt</code></td><td><code>integer</code>, optional</td><td>How often it was given to a machine. It is more than 1 if a machine was lost.</td></tr><tr><td><code>gpus</code></td><td>list of <a href="#gpu">GPU</a>, optional</td><td>The GPUs it holds, or held at its end.</td></tr><tr><td><code>gpu_use</code></td><td><a href="#gpuuse">GPUUse</a>, optional</td><td>What it does with its GPUs, once that is known.</td></tr><tr><td><code>use</code></td><td><a href="#use">Use</a>, optional</td><td>What it uses right now, while it runs.</td></tr><tr><td><code>sent</code></td><td><a href="#sentfiles">SentFiles</a>, optional</td><td>The files that were sent with it.</td></tr><tr><td><code>outputs</code></td><td><a href="#outputs">Outputs</a>, optional</td><td>The files it left, once it has ended.</td></tr><tr><td><code>app</code></td><td><a href="#appstatus">AppStatus</a>, optional</td><td>The state of an app, while it runs.</td></tr><tr><td><code>locked_by</code></td><td><code>string</code>, optional</td><td>Who locked it, so that nobody stops it by mistake.</td></tr><tr><td><code>assistant</code></td><td><code>string</code>, optional</td><td>The AI assistant that started it for this person, if one did, as that calls itself.</td></tr><tr><td><code>team_app</code></td><td><code>string</code>, optional</td><td>The team app that it belongs to, if it is not a person's own.</td></tr><tr><td><code>exit_code</code></td><td><code>integer</code>, optional</td><td>How its program ended. 0 means that all went well.</td></tr><tr><td><code>created_at</code></td><td><code>time</code></td><td>When it was submitted.</td></tr><tr><td><code>assigned_at</code></td><td><code>time</code>, optional</td><td>When it was given to its machine.</td></tr><tr><td><code>started_at</code></td><td><code>time</code>, optional</td><td>When its program started.</td></tr><tr><td><code>finished_at</code></td><td><code>time</code>, optional</td><td>When it ended.</td></tr><tr><td><code>log_until</code></td><td><code>time</code>, optional</td><td>When its log will be deleted, if ever.</td></tr><tr><td><code>log_deleted_at</code></td><td><code>time</code>, optional</td><td>When its log was deleted.</td></tr></tbody></table></div>
 <div class="code"><pre tabindex="0"><code>{
   &quot;id&quot;: &quot;k3v7q2m5x4&quot;,
   &quot;project&quot;: &quot;default&quot;,
@@ -739,7 +822,7 @@ them are missing.</p>
 }</code></pre></div>
 <h3 id="hold">Hold<a class="anchor" href="#hold" aria-label="Link to this section">#</a></h3>
 <p>What one run holds on a machine. Whose it is, and which, is left out unless you may see the run.</p>
-<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>run</code></td><td><code>string</code>, optional</td><td>Its ID.</td></tr><tr><td><code>name</code></td><td><code>string</code>, optional</td><td>What it is called.</td></tr><tr><td><code>user</code></td><td><code>string</code>, optional</td><td>Who started it.</td></tr><tr><td><code>mine</code></td><td><code>boolean</code>, optional</td><td>Whether it is yours.</td></tr><tr><td><code>state</code></td><td><a href="#runstate">RunState</a></td><td>Where it is in its life.</td></tr><tr><td><code>cpus</code></td><td><code>number</code></td><td>CPU cores.</td></tr><tr><td><code>memory</code></td><td><code>size</code></td><td>Memory.</td></tr><tr><td><code>disk</code></td><td><code>size</code>, optional</td><td>Disk space that it may use.</td></tr><tr><td><code>gpus</code></td><td><code>integer</code>, optional</td><td>Whole GPUs.</td></tr><tr><td><code>devices</code></td><td>list of <code>string</code>, optional</td><td>The IDs of its GPUs.</td></tr><tr><td><code>use</code></td><td><a href="#use">Use</a>, optional</td><td>What it uses of that right now.</td></tr><tr><td><code>gpu_percent</code></td><td><code>integer</code>, optional</td><td>How busy its GPUs are, on average over all of them.</td></tr></tbody></table></div>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>run</code></td><td><code>string</code>, optional</td><td>Its ID.</td></tr><tr><td><code>name</code></td><td><code>string</code>, optional</td><td>What it is called.</td></tr><tr><td><code>user</code></td><td><code>string</code>, optional</td><td>Who started it.</td></tr><tr><td><code>mine</code></td><td><code>boolean</code>, optional</td><td>Whether it is yours.</td></tr><tr><td><code>team_app</code></td><td><code>string</code>, optional</td><td>The team app that it belongs to, if any. Only administrators see this.</td></tr><tr><td><code>state</code></td><td><a href="#runstate">RunState</a></td><td>Where it is in its life.</td></tr><tr><td><code>cpus</code></td><td><code>number</code></td><td>CPU cores.</td></tr><tr><td><code>memory</code></td><td><code>size</code></td><td>Memory.</td></tr><tr><td><code>disk</code></td><td><code>size</code>, optional</td><td>Disk space that it may use.</td></tr><tr><td><code>gpus</code></td><td><code>integer</code>, optional</td><td>Whole GPUs.</td></tr><tr><td><code>devices</code></td><td>list of <code>string</code>, optional</td><td>The IDs of its GPUs.</td></tr><tr><td><code>use</code></td><td><a href="#use">Use</a>, optional</td><td>What it uses of that right now.</td></tr><tr><td><code>gpu_percent</code></td><td><code>integer</code>, optional</td><td>How busy its GPUs are, on average over all of them.</td></tr></tbody></table></div>
 <div class="code"><pre tabindex="0"><code>{
   &quot;run&quot;: &quot;k3v7q2m5x4&quot;,
   &quot;name&quot;: &quot;train&quot;,
@@ -795,7 +878,7 @@ them are missing.</p>
 <div class="code"><pre tabindex="0"><code>{&quot;cpus&quot;: 48, &quot;memory&quot;: &quot;192GiB&quot;, &quot;gpus&quot;: 2}</code></pre></div>
 <h3 id="event">Event<a class="anchor" href="#event" aria-label="Link to this section">#</a></h3>
 <p>Something that happened to a run or a machine.</p>
-<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>at</code></td><td><code>time</code></td><td>When.</td></tr><tr><td><code>what</code></td><td><code>string</code></td><td>What happened. The first four are about runs, the others about machines. One of <code>started</code>, <code>succeeded</code>, <code>failed</code>, <code>cancelled</code>, <code>joined</code>, <code>drained</code>, <code>resumed</code>, <code>removed</code>, <code>lost</code>.</td></tr><tr><td><code>node</code></td><td><code>string</code>, optional</td><td>The machine.</td></tr><tr><td><code>run</code></td><td><code>string</code>, optional</td><td>The ID of the run.</td></tr><tr><td><code>name</code></td><td><code>string</code>, optional</td><td>What the run is called.</td></tr><tr><td><code>user</code></td><td><code>string</code>, optional</td><td>Who started the run.</td></tr><tr><td><code>started_at</code></td><td><code>time</code>, optional</td><td>When the run started, if this is about its end.</td></tr></tbody></table></div>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>at</code></td><td><code>time</code></td><td>When.</td></tr><tr><td><code>what</code></td><td><code>string</code></td><td>What happened. The first four are about runs, the others about machines. One of <code>started</code>, <code>succeeded</code>, <code>failed</code>, <code>cancelled</code>, <code>joined</code>, <code>drained</code>, <code>resumed</code>, <code>removed</code>, <code>lost</code>.</td></tr><tr><td><code>node</code></td><td><code>string</code>, optional</td><td>The machine.</td></tr><tr><td><code>run</code></td><td><code>string</code>, optional</td><td>The ID of the run.</td></tr><tr><td><code>name</code></td><td><code>string</code>, optional</td><td>What the run is called.</td></tr><tr><td><code>user</code></td><td><code>string</code>, optional</td><td>Who started the run.</td></tr><tr><td><code>team_app</code></td><td><code>string</code>, optional</td><td>The team app that the run belongs to, if any.</td></tr><tr><td><code>started_at</code></td><td><code>time</code>, optional</td><td>When the run started, if this is about its end.</td></tr></tbody></table></div>
 <div class="code"><pre tabindex="0"><code>{
   &quot;at&quot;: &quot;2026-03-02T09:15:09Z&quot;,
   &quot;what&quot;: &quot;started&quot;,
@@ -915,6 +998,21 @@ them are missing.</p>
 <p>After how many days logs and outputs are deleted. 0 means never.</p>
 <div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>log_days</code></td><td><code>integer</code></td><td>Days for logs.</td></tr><tr><td><code>output_days</code></td><td><code>integer</code></td><td>Days for outputs, and for the files that were sent with a job.</td></tr></tbody></table></div>
 <div class="code"><pre tabindex="0"><code>{&quot;log_days&quot;: 365, &quot;output_days&quot;: 90}</code></pre></div>
+<h3 id="imagelogin">ImageLogin<a class="anchor" href="#imagelogin" aria-label="Link to this section">#</a></h3>
+<p>A login for private images.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>registry</code></td><td><code>string</code></td><td>Where the images are: a registry, or a path there.</td></tr><tr><td><code>user</code></td><td><code>string</code></td><td>The name to log in with.</td></tr><tr><td><code>everyone</code></td><td><code>boolean</code>, optional</td><td>Whether all projects may use it.</td></tr><tr><td><code>projects</code></td><td>list of <code>string</code></td><td>The projects that may use it, if not all.</td></tr><tr><td><code>changed_by</code></td><td><code>string</code></td><td>Who made or changed it last.</td></tr><tr><td><code>changed_at</code></td><td><code>time</code></td><td>When that was.</td></tr><tr><td><code>last_used_at</code></td><td><code>time</code>, optional</td><td>When a machine last got it to download an image.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;registry&quot;: &quot;ghcr.io/acme&quot;,
+  &quot;user&quot;: &quot;acme-bot&quot;,
+  &quot;projects&quot;: [&quot;imaging&quot;],
+  &quot;changed_by&quot;: &quot;root&quot;,
+  &quot;changed_at&quot;: &quot;2026-03-02T08:05:10Z&quot;,
+  &quot;last_used_at&quot;: &quot;2026-03-02T09:15:03Z&quot;
+}</code></pre></div>
+<h3 id="imageloginchange">ImageLoginChange<a class="anchor" href="#imageloginchange" aria-label="Link to this section">#</a></h3>
+<p>What a login for private images should be.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>user</code></td><td><code>string</code></td><td>The name to log in with.</td></tr><tr><td><code>password</code></td><td><code>string</code>, optional</td><td>The password, or better a token that can only read these images. It is needed for a new login and for another user.</td></tr><tr><td><code>everyone</code></td><td><code>boolean</code>, optional</td><td>Whether all projects may use it. A login for all of docker.io has to be for everyone.</td></tr><tr><td><code>projects</code></td><td>list of <code>string</code>, optional</td><td>The projects that may use it, if not all.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;user&quot;: &quot;acme-bot&quot;, &quot;password&quot;: &quot;EXAMPLE&quot;, &quot;projects&quot;: [&quot;imaging&quot;]}</code></pre></div>
 <h3 id="metricstoken">MetricsToken<a class="anchor" href="#metricstoken" aria-label="Link to this section">#</a></h3>
 <p>What a monitoring system needs to read the metrics.</p>
 <div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>token</code></td><td><code>string</code></td><td>The token. It can do nothing else.</td></tr><tr><td><code>ca</code></td><td><code>string</code></td><td>The certificate that the server's built-in one can be checked with.</td></tr><tr><td><code>server_name</code></td><td><code>string</code></td><td>The name in that certificate, whatever address leads to the server.</td></tr></tbody></table></div>
@@ -935,6 +1033,129 @@ them are missing.</p>
   &quot;detail&quot;: &quot;docker.io/library/python:3.12-slim-bookworm in project default&quot;,
   &quot;from&quot;: &quot;192.0.2.17&quot;
 }</code></pre></div>
+<h3 id="newteamapp">NewTeamApp<a class="anchor" href="#newteamapp" aria-label="Link to this section">#</a></h3>
+<p>An app for a project. What is left out comes from its template.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code></td><td>What to call it. It becomes part of its address, so it has 1 to 40 lowercase letters, digits or dashes. It cannot be changed later.</td></tr><tr><td><code>project</code></td><td><code>string</code></td><td>The project whose members can open it.</td></tr><tr><td><code>template</code></td><td><code>string</code></td><td>The name of the app in the catalog.</td></tr><tr><td><code>title</code></td><td><code>string</code>, optional</td><td>What people call it. Without it, the title of the template.</td></tr><tr><td><code>cpus</code></td><td><code>number</code>, optional</td><td>How many CPU cores to reserve.</td></tr><tr><td><code>memory</code></td><td><code>size</code>, optional</td><td>How much memory to reserve.</td></tr><tr><td><code>disk</code></td><td><code>size</code>, optional</td><td>How much it may write on its machine, together with its files.</td></tr><tr><td><code>gpus</code></td><td><code>integer</code>, optional</td><td>How many whole GPUs to reserve. 0 means none, even if the template has some.</td></tr><tr><td><code>gpu_model</code></td><td><code>string</code>, optional</td><td>The model that each GPU must be. Empty means any.</td></tr><tr><td><code>gpu_memory</code></td><td><code>size</code>, optional</td><td>How much memory each GPU must have at least.</td></tr><tr><td><code>env</code></td><td>object of <code>string</code>, optional</td><td>Variables for the app, by name, on top of those of the template.</td></tr><tr><td><code>no_files</code></td><td><code>boolean</code>, optional</td><td>Whether it keeps no files. Then it can run on any machine.</td></tr><tr><td><code>secrets</code></td><td>object of <code>string</code>, optional</td><td>Variables that nobody can read again, such as passwords, by name. Only the machine that runs the app gets them.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;name&quot;: &quot;wiki&quot;,
+  &quot;project&quot;: &quot;default&quot;,
+  &quot;template&quot;: &quot;wiki&quot;,
+  &quot;title&quot;: &quot;Team wiki&quot;,
+  &quot;memory&quot;: &quot;1GiB&quot;,
+  &quot;env&quot;: {&quot;THEME&quot;: &quot;dark&quot;},
+  &quot;secrets&quot;: {&quot;ADMIN_PASSWORD&quot;: &quot;EXAMPLE&quot;}
+}</code></pre></div>
+<h3 id="newteamappsettings">NewTeamAppSettings<a class="anchor" href="#newteamappsettings" aria-label="Link to this section">#</a></h3>
+<p>What is different from the template.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>title</code></td><td><code>string</code>, optional</td><td>What people call it. Without it, the title of the template.</td></tr><tr><td><code>cpus</code></td><td><code>number</code>, optional</td><td>How many CPU cores to reserve.</td></tr><tr><td><code>memory</code></td><td><code>size</code>, optional</td><td>How much memory to reserve.</td></tr><tr><td><code>disk</code></td><td><code>size</code>, optional</td><td>How much it may write on its machine, together with its files.</td></tr><tr><td><code>gpus</code></td><td><code>integer</code>, optional</td><td>How many whole GPUs to reserve. 0 means none, even if the template has some.</td></tr><tr><td><code>gpu_model</code></td><td><code>string</code>, optional</td><td>The model that each GPU must be. Empty means any.</td></tr><tr><td><code>gpu_memory</code></td><td><code>size</code>, optional</td><td>How much memory each GPU must have at least.</td></tr><tr><td><code>env</code></td><td>object of <code>string</code>, optional</td><td>Variables for the app, by name, on top of those of the template.</td></tr><tr><td><code>no_files</code></td><td><code>boolean</code>, optional</td><td>Whether it keeps no files. Then it can run on any machine.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;title&quot;: &quot;Team wiki&quot;,
+  &quot;memory&quot;: &quot;1GiB&quot;,
+  &quot;env&quot;: {&quot;THEME&quot;: &quot;dark&quot;}
+}</code></pre></div>
+<h3 id="teamappsettings">TeamAppSettings<a class="anchor" href="#teamappsettings" aria-label="Link to this section">#</a></h3>
+<p>What is different from the template.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>title</code></td><td><code>string</code>, optional</td><td>What people call it. Without it, the title of the template.</td></tr><tr><td><code>cpus</code></td><td><code>number</code>, optional</td><td>How many CPU cores to reserve.</td></tr><tr><td><code>memory</code></td><td><code>size</code>, optional</td><td>How much memory to reserve.</td></tr><tr><td><code>disk</code></td><td><code>size</code>, optional</td><td>How much it may write on its machine, together with its files.</td></tr><tr><td><code>gpus</code></td><td><code>integer</code>, optional</td><td>How many whole GPUs to reserve. 0 means none, even if the template has some.</td></tr><tr><td><code>gpu_model</code></td><td><code>string</code>, optional</td><td>The model that each GPU must be. Empty means any.</td></tr><tr><td><code>gpu_memory</code></td><td><code>size</code>, optional</td><td>How much memory each GPU must have at least.</td></tr><tr><td><code>env</code></td><td>object of <code>string</code>, optional</td><td>Variables for the app, by name, on top of those of the template.</td></tr><tr><td><code>no_files</code></td><td><code>boolean</code>, optional</td><td>Whether it keeps no files. Then it can run on any machine.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;title&quot;: &quot;Team wiki&quot;,
+  &quot;memory&quot;: &quot;1GiB&quot;,
+  &quot;env&quot;: {&quot;THEME&quot;: &quot;dark&quot;}
+}</code></pre></div>
+<h3 id="teamappchange">TeamAppChange<a class="anchor" href="#teamappchange" aria-label="Link to this section">#</a></h3>
+<p>What to change about a team app.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>version</code></td><td><code>integer</code>, optional</td><td>The version of the template to use. 0 means the newest.</td></tr><tr><td><code>settings</code></td><td><a href="#newteamappsettings">NewTeamAppSettings</a>, optional</td><td>All settings that are different from the template. They replace those that there were.</td></tr><tr><td><code>secrets</code></td><td>object of <code>string</code>, optional</td><td>Secret variables to add or replace. Others stay.</td></tr><tr><td><code>remove_secrets</code></td><td>list of <code>string</code>, optional</td><td>The names of secret variables to remove.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{&quot;version&quot;: 0}</code></pre></div>
+<h3 id="teamapp">TeamApp<a class="anchor" href="#teamapp" aria-label="Link to this section">#</a></h3>
+<p>An app that belongs to a project.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>name</code></td><td><code>string</code></td><td>What it is called in its address.</td></tr><tr><td><code>title</code></td><td><code>string</code></td><td>What people call it.</td></tr><tr><td><code>description</code></td><td><code>string</code>, optional</td><td>What it is for.</td></tr><tr><td><code>project</code></td><td><code>string</code></td><td>The project whose members can open it.</td></tr><tr><td><code>state</code></td><td><a href="#teamstate">TeamState</a></td><td>How it is doing.</td></tr><tr><td><code>reason</code></td><td><code>string</code>, optional</td><td>Why it is in this state, in words, if there is more to say.</td></tr><tr><td><code>can_open</code></td><td><code>boolean</code></td><td>Whether you are in its project, and so can open it.</td></tr><tr><td><code>ready_at</code></td><td><code>time</code>, optional</td><td>Since when it can be used.</td></tr><tr><td><code>manage</code></td><td><a href="#teamappdetails">TeamAppDetails</a>, optional</td><td>What only administrators see.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;name&quot;: &quot;wiki&quot;,
+  &quot;title&quot;: &quot;Team wiki&quot;,
+  &quot;description&quot;: &quot;Pages that everyone in the project can edit.&quot;,
+  &quot;project&quot;: &quot;default&quot;,
+  &quot;state&quot;: &quot;running&quot;,
+  &quot;can_open&quot;: true,
+  &quot;ready_at&quot;: &quot;2026-03-02T08:20:09Z&quot;,
+  &quot;manage&quot;: {
+    &quot;template&quot;: &quot;wiki&quot;,
+    &quot;version&quot;: 2,
+    &quot;latest&quot;: 2,
+    &quot;previous&quot;: 1,
+    &quot;settings&quot;: {
+      &quot;title&quot;: &quot;Team wiki&quot;,
+      &quot;memory&quot;: &quot;1GiB&quot;,
+      &quot;env&quot;: {&quot;THEME&quot;: &quot;dark&quot;}
+    },
+    &quot;secrets&quot;: [&quot;ADMIN_PASSWORD&quot;],
+    &quot;spec&quot;: {
+      &quot;name&quot;: &quot;Team wiki&quot;,
+      &quot;image&quot;: &quot;ghcr.io/acme/wiki:2.1&quot;,
+      &quot;env&quot;: {&quot;THEME&quot;: &quot;dark&quot;},
+      &quot;cpus&quot;: 1,
+      &quot;memory&quot;: &quot;1GiB&quot;,
+      &quot;disk&quot;: &quot;10GiB&quot;,
+      &quot;on_node_loss&quot;: &quot;rerun&quot;,
+      &quot;outputs&quot;: &quot;/outputs&quot;,
+      &quot;workspace&quot;: &quot;wiki&quot;,
+      &quot;workspace_path&quot;: &quot;/data&quot;,
+      &quot;app&quot;: {
+        &quot;template&quot;: &quot;wiki&quot;,
+        &quot;version&quot;: 2,
+        &quot;port&quot;: 8080,
+        &quot;ready&quot;: &quot;/healthz&quot;,
+        &quot;open&quot;: &quot;/&quot;,
+        &quot;directory&quot;: &quot;/data&quot;
+      }
+    },
+    &quot;run&quot;: &quot;w5e3k7i2q6&quot;,
+    &quot;node&quot;: &quot;lab-2&quot;,
+    &quot;files_on&quot;: &quot;lab-2&quot;,
+    &quot;files_size&quot;: &quot;340MiB&quot;,
+    &quot;created_by&quot;: &quot;root&quot;,
+    &quot;created_at&quot;: &quot;2026-03-02T08:04:31Z&quot;
+  }
+}</code></pre></div>
+<h3 id="teamappdetails">TeamAppDetails<a class="anchor" href="#teamappdetails" aria-label="Link to this section">#</a></h3>
+<p>What administrators see of a team app.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>template</code></td><td><code>string</code></td><td>The name of the app in the catalog.</td></tr><tr><td><code>version</code></td><td><code>integer</code></td><td>The version of the template that it uses.</td></tr><tr><td><code>latest</code></td><td><code>integer</code>, optional</td><td>The newest version. Missing if the app is not in the catalog any more.</td></tr><tr><td><code>previous</code></td><td><code>integer</code>, optional</td><td>The version that it used before the last update.</td></tr><tr><td><code>settings</code></td><td><a href="#teamappsettings">TeamAppSettings</a></td><td>What is different from the template.</td></tr><tr><td><code>secrets</code></td><td>list of <code>string</code></td><td>The names of its secret variables.</td></tr><tr><td><code>spec</code></td><td><a href="#runspec">RunSpec</a></td><td>What comes of the template and the settings, without the secret variables.</td></tr><tr><td><code>run</code></td><td><code>string</code>, optional</td><td>The ID of its run, or of the last one. It leads to its output.</td></tr><tr><td><code>node</code></td><td><code>string</code>, optional</td><td>The machine it is on.</td></tr><tr><td><code>files_on</code></td><td><code>string</code>, optional</td><td>The machine that has its files.</td></tr><tr><td><code>files_size</code></td><td><code>size</code>, optional</td><td>What they take up, if that is known.</td></tr><tr><td><code>restarts</code></td><td><code>integer</code>, optional</td><td>How often it ended and was started again, since it was last changed or stopped.</td></tr><tr><td><code>last_end</code></td><td><code>string</code>, optional</td><td>Why it ended the last time.</td></tr><tr><td><code>last_end_at</code></td><td><code>time</code>, optional</td><td>When that was.</td></tr><tr><td><code>created_by</code></td><td><code>string</code></td><td>Who added it.</td></tr><tr><td><code>created_at</code></td><td><code>time</code></td><td>When.</td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>{
+  &quot;template&quot;: &quot;wiki&quot;,
+  &quot;version&quot;: 2,
+  &quot;latest&quot;: 2,
+  &quot;previous&quot;: 1,
+  &quot;settings&quot;: {
+    &quot;title&quot;: &quot;Team wiki&quot;,
+    &quot;memory&quot;: &quot;1GiB&quot;,
+    &quot;env&quot;: {&quot;THEME&quot;: &quot;dark&quot;}
+  },
+  &quot;secrets&quot;: [&quot;ADMIN_PASSWORD&quot;],
+  &quot;spec&quot;: {
+    &quot;name&quot;: &quot;Team wiki&quot;,
+    &quot;image&quot;: &quot;ghcr.io/acme/wiki:2.1&quot;,
+    &quot;env&quot;: {&quot;THEME&quot;: &quot;dark&quot;},
+    &quot;cpus&quot;: 1,
+    &quot;memory&quot;: &quot;1GiB&quot;,
+    &quot;disk&quot;: &quot;10GiB&quot;,
+    &quot;on_node_loss&quot;: &quot;rerun&quot;,
+    &quot;outputs&quot;: &quot;/outputs&quot;,
+    &quot;workspace&quot;: &quot;wiki&quot;,
+    &quot;workspace_path&quot;: &quot;/data&quot;,
+    &quot;app&quot;: {
+      &quot;template&quot;: &quot;wiki&quot;,
+      &quot;version&quot;: 2,
+      &quot;port&quot;: 8080,
+      &quot;ready&quot;: &quot;/healthz&quot;,
+      &quot;open&quot;: &quot;/&quot;,
+      &quot;directory&quot;: &quot;/data&quot;
+    }
+  },
+  &quot;run&quot;: &quot;w5e3k7i2q6&quot;,
+  &quot;node&quot;: &quot;lab-2&quot;,
+  &quot;files_on&quot;: &quot;lab-2&quot;,
+  &quot;files_size&quot;: &quot;340MiB&quot;,
+  &quot;created_by&quot;: &quot;root&quot;,
+  &quot;created_at&quot;: &quot;2026-03-02T08:04:31Z&quot;
+}</code></pre></div>
 <h3 id="error">Error<a class="anchor" href="#error" aria-label="Link to this section">#</a></h3>
 <p>What went wrong.</p>
 <div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody><tr><td><code>error</code></td><td><code>string</code></td><td>The problem, in words for people.</td></tr><tr><td><code>field</code></td><td><code>string</code>, optional</td><td>The part of the request that it is about, if any.</td></tr></tbody></table></div>
@@ -942,17 +1163,20 @@ them are missing.</p>
 <h3 id="runstate">RunState<a class="anchor" href="#runstate" aria-label="Link to this section">#</a></h3>
 <p>Where a run is in its life.</p>
 <div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Value</th><th scope="col"></th></tr></thead><tbody><tr><td><code>queued</code></td><td>It waits for room</td></tr><tr><td><code>assigned</code></td><td>It has a machine, which does not know yet</td></tr><tr><td><code>preparing</code></td><td>Its image is being downloaded, or its container made</td></tr><tr><td><code>running</code></td><td>Its program runs</td></tr><tr><td><code>stopping</code></td><td>It was told to stop, and is about to end</td></tr><tr><td><code>unreachable</code></td><td>Its machine is not connected. It may still be going there</td></tr><tr><td><code>succeeded</code></td><td>It ended without an error</td></tr><tr><td><code>failed</code></td><td>It ended with an error, or something else went wrong</td></tr><tr><td><code>cancelled</code></td><td>It was stopped</td></tr></tbody></table></div>
+<h3 id="teamstate">TeamState<a class="anchor" href="#teamstate" aria-label="Link to this section">#</a></h3>
+<p>How a team app is doing.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Value</th><th scope="col"></th></tr></thead><tbody><tr><td><code>running</code></td><td>It can be opened</td></tr><tr><td><code>starting</code></td><td>It is about to run</td></tr><tr><td><code>waiting</code></td><td>It waits for room, or for the machine that has its files</td></tr><tr><td><code>stopping</code></td><td>It is about to end, and starts again if only its settings have changed</td></tr><tr><td><code>stopped</code></td><td>An administrator has stopped it, or its files are gone. The reason says so</td></tr><tr><td><code>unreachable</code></td><td>Its machine is not connected. It may still be running there</td></tr></tbody></table></div>
 <h3 id="nodestate">NodeState<a class="anchor" href="#nodestate" aria-label="Link to this section">#</a></h3>
 <p>Whether a machine takes new work, and if not, why.</p>
 <div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Value</th><th scope="col"></th></tr></thead><tbody><tr><td><code>ready</code></td><td>It takes new work</td></tr><tr><td><code>draining</code></td><td>An administrator is emptying it</td></tr><tr><td><code>paused</code></td><td>Its owner wants it back, or does not lend it at this hour</td></tr><tr><td><code>problem</code></td><td>Something there has to be repaired</td></tr><tr><td><code>offline</code></td><td>It is not connected</td></tr></tbody></table></div>
 <div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="commands.html"><span>Previous</span>All commands</a><a class="next" href="security.html"><span>Next</span>Security</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/api-reference.md">See this page on GitHub</a></p></div>
 </article>
-<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#runs">Runs</a></li><li class="level2"><a href="#files-for-a-job">Files for a job</a></li><li class="level2"><a href="#output-files">Output files</a></li><li class="level2"><a href="#catalog">Catalog</a></li><li class="level2"><a href="#workspaces">Workspaces</a></li><li class="level2"><a href="#the-pool">The pool</a></li><li class="level2"><a href="#your-account">Your account</a></li><li class="level2"><a href="#people-and-projects">People and projects</a></li><li class="level2"><a href="#the-server">The server</a></li><li class="level2"><a href="#types">Types</a></li></ul></nav></aside>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#runs">Runs</a></li><li class="level2"><a href="#files-for-a-job">Files for a job</a></li><li class="level2"><a href="#output-files">Output files</a></li><li class="level2"><a href="#catalog">Catalog</a></li><li class="level2"><a href="#team-apps">Team apps</a></li><li class="level2"><a href="#workspaces">Workspaces</a></li><li class="level2"><a href="#the-pool">The pool</a></li><li class="level2"><a href="#your-account">Your account</a></li><li class="level2"><a href="#people-and-projects">People and projects</a></li><li class="level2"><a href="#private-images">Private images</a></li><li class="level2"><a href="#the-server">The server</a></li><li class="level2"><a href="#types">Types</a></li></ul></nav></aside>
 </div>
 
 </main>
 <footer class="end"><div class="wrap">
-<div class="maps"><nav aria-label="Start"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul></nav><nav aria-label="Use a pool"><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li><li><a href="assistants.html">AI assistants</a></li></ul></nav><nav aria-label="Run a pool"><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul></nav><nav aria-label="Reference"><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></div>
+<div class="maps"><nav aria-label="Start"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul></nav><nav aria-label="Use a pool"><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li><li><a href="assistants.html">AI assistants</a></li></ul></nav><nav aria-label="Run a pool"><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="team-apps.html">Apps for a team</a></li><li><a href="private-images.html">Private images</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul></nav><nav aria-label="Reference"><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></div>
 <div class="last"><p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
 <nav aria-label="Project"><a href="https://github.com/robert-mcdermott/compufab">Source code</a><a href="https://github.com/robert-mcdermott/compufab/releases">Releases</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav></div>
 </div></footer>

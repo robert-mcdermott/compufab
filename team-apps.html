@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Apps for a team – CompuFab</title>
+<meta name="description" content="A wiki or a tool that a whole project uses, and that keeps running.">
+<link rel="canonical" href="https://robert-mcdermott.github.io/compufab/team-apps.html">
+<meta property="og:site_name" content="CompuFab">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://robert-mcdermott.github.io/compufab/team-apps.html">
+<meta property="og:title" content="Apps for a team – CompuFab">
+<meta property="og:description" content="A wiki or a tool that a whole project uses, and that keeps running.">
+<meta property="og:image" content="https://robert-mcdermott.github.io/compufab/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CompuFab: many machines, one computer">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?d2971cf8">
+<script src="site.js?d2971cf8" defer></script>
+
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="9" height="5" rx="1.5"/><rect x="11.5" y="2" width="3.5" height="5" rx="1.5" class="second"/><rect x="1" y="9" width="3.5" height="5" rx="1.5"/><rect x="6" y="9" width="9" height="5" rx="1.5" class="second"/></svg>CompuFab</a>
+<button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main"><a href="index.html">Overview</a><a href="gallery.html">Screenshots</a><a href="guides.html" aria-current="page">Guides</a><a href="https://github.com/robert-mcdermott/compufab">GitHub</a></nav>
+<button type="button" id="find" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>Search <kbd>/</kbd></button>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="wrap guide">
+<aside class="contents"><details open><summary>All guides</summary><nav aria-label="Guides"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li><li><a href="assistants.html">AI assistants</a></li></ul><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="team-apps.html" aria-current="page">Apps for a team</a></li><li><a href="private-images.html">Private images</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></details></aside>
+<article>
+<p class="where">Run a pool</p>
+<h1>Apps for a team</h1>
+<p>Most apps belong to the person who launched them. A team app belongs to a project instead: a wiki, a dashboard or a small tool
+of your own that everyone in the project uses. It has an address that stays the same, runs all the time, and starts again by
+itself.</p>
+<figure class="shot"><button type="button" class="zoom" aria-label="Enlarge: What an administrator sees of a team app"><picture><source media="(prefers-color-scheme: dark)" srcset="images/team-app-dark.webp"><img src="images/team-app.webp" alt="The page of a team app called Team wiki, with its address, a newer version in the catalog, and what it uses" width="1960" height="1330" loading="lazy" decoding="async"></picture></button><figcaption>What an administrator sees of a team app</figcaption></figure>
+<h2 id="open-one">Open one<a class="anchor" href="#open-one" aria-label="Link to this section">#</a></h2>
+<p>Your team's apps are on the <strong>Apps</strong> page, under <strong>Team apps</strong>. Click <strong>Open</strong>.</p>
+<p>You can bookmark the address that an administrator gives you, or send it to others in the project. It looks like this:</p>
+<div class="code"><pre tabindex="0"><code>https://fab.example.org:8443/open/wiki</code></pre></div>
+<p>Whoever follows it signs in first, if they have not yet. People who are not in the project do not get in, and are not told that
+there is such an app. If it is just starting, the page waits and then opens it.</p>
+<p><code>cfab team-apps</code> lists the apps with their addresses, and <code>cfab open wiki</code> prints a link that also signs you in.</p>
+<h2 id="add-one">Add one<a class="anchor" href="#add-one" aria-label="Link to this section">#</a></h2>
+<p>Only administrators can do this.</p>
+<ol><li>The app has to be <a href="catalog.html">in the catalog</a>. Any container that serves a web page can be.</li><li>On the <strong>Apps</strong> page, choose <strong>For a team</strong> next to it. Give it a name and choose the project.</li></ol>
+<p>Or with a command:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab <span>team-apps</span> add wiki <span>--app</span> wiki <span>--project</span> web <span>--title</span> &quot;Team wiki&quot;</code></pre></div>
+<ul><li><strong>The name</strong> becomes part of the address and cannot be changed later. The title can.</li><li><strong>CPUs, memory and disk space</strong> come from the catalog, unless you give others, such as <code>--memory 2GiB</code>. They stay reserved
+for as long as the app exists. They count towards the project's limits, and not as anyone's own.</li><li><strong>Variables</strong> such as <code>--env THEME=dark</code> are added to those of the catalog.</li><li><strong>Secret variables,</strong> such as passwords, are for <code>--secret ADMIN_PASSWORD</code>. It asks for the value, so that this does not end
+up in your shell's history. A script can send it through a pipe, with one line for each secret.</li><li><strong><code>--no-files</code></strong> is for an app that keeps no files. Then it can run on any machine, and move to another one.</li></ul>
+<p>To see how it is doing, and what it prints:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab <span>team-apps</span> show wiki</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>cfab <span>team-apps</span> logs <span>-f</span> wiki</code></pre></div>
+<p>Administrators can add an app for a project that they are not in, but cannot open it then.</p>
+<h2 id="who-is-there">Who is there<a class="anchor" href="#who-is-there" aria-label="Link to this section">#</a></h2>
+<p>The app needs no login of its own. The server tells it with every request who sent that, in the header <code>CompuFab-User</code>:</p>
+<div class="code"><pre tabindex="0"><code>CompuFab-User: ann</code></pre></div>
+<p>It takes out any such header that a browser sent, so the app can rely on it. An app that can sign people in by a header, which
+is often called a trusted header or proxy authentication, needs only this name. Otherwise it asks for its own login as well.</p>
+<p>People's own apps get the header too.</p>
+<h2 id="if-something-goes-wrong">If something goes wrong<a class="anchor" href="#if-something-goes-wrong" aria-label="Link to this section">#</a></h2>
+<div class="table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">What happens</th><th scope="col">What the app does</th></tr></thead><tbody><tr><td>It ends or crashes</td><td>It starts again after 10 seconds. If that goes on, it waits longer each time, up to 5 minutes</td></tr><tr><td>The server or the agent restarts</td><td>It goes on running</td></tr><tr><td>Its machine restarts</td><td>It starts again there</td></tr><tr><td>Its machine is gone, or its owner takes it back</td><td>With files, it waits for that machine. Without any, it starts on another one, after 5 minutes if the machine is gone</td></tr><tr><td>Its machine is drained</td><td>Without files, it moves if there is room elsewhere. With files, it stays, and the machine's page says so</td></tr></tbody></table></div>
+<p>Its page says how often it has started again, and why it ended the last time. CompuFab notices when an app ends, but not when it
+hangs. Then stop it and start it again:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab <span>team-apps</span> stop wiki</code></pre></div>
+<div class="code shell"><pre tabindex="0"><code>cfab <span>team-apps</span> start wiki</code></pre></div>
+<p>Machines that are lent <a href="machines.html#lend-it-only-at-some-hours">only at some hours</a> get no team apps.</p>
+<h2 id="its-files">Its files<a class="anchor" href="#its-files" aria-label="Link to this section">#</a></h2>
+<p>An app keeps what it saves in the directory that the catalog names for it. These files are still there after it was stopped,
+changed or updated.</p>
+<p><strong>The files are on one machine, and CompuFab does not back them up.</strong> If that machine breaks, they are lost. So do not keep
+anything there that you cannot do without, or make copies of it yourself. The app's page says which machine it is.</p>
+<p>If you remove that machine from the pool with <code>--force</code>, the app stops, and its page says why. When you start it again, it
+begins without any files.</p>
+<h2 id="change-or-update-one">Change or update one<a class="anchor" href="#change-or-update-one" aria-label="Link to this section">#</a></h2>
+<p><code>cfab team-apps change</code> changes one setting and leaves the others as they are:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab <span>team-apps</span> change wiki <span>--memory</span> 4GiB</code></pre></div>
+<p>If the setting matters to the app, it stops and starts again with it, which takes a moment. A new title does not.</p>
+<p>When you change the app in the catalog, for example to a newer image, team apps go on with the version that they have. This
+uses the newest one:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab <span>team-apps</span> update wiki</code></pre></div>
+<p>If it does not work, go back to the version before:</p>
+<div class="code shell"><pre tabindex="0"><code>cfab <span>team-apps</span> update wiki <span>--back</span></code></pre></div>
+<p>That changes the program, but not its files. Some apps convert their files when they are updated, and an older version may not
+be able to read those.</p>
+<h2 id="remove-one">Remove one<a class="anchor" href="#remove-one" aria-label="Link to this section">#</a></h2>
+<div class="code shell"><pre tabindex="0"><code>cfab <span>team-apps</span> remove wiki</code></pre></div>
+<p>If the app has files, this says so and does nothing. <code>--delete-files</code> removes them too, for good.</p>
+<h2 id="what-to-know">What to know<a class="anchor" href="#what-to-know" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Only people with a browser can use it.</strong> Programs, webhooks and visitors without an account cannot reach it.</li><li><strong>Add only apps that you trust.</strong> Unless apps have <a href="architecture.html#opening-an-app">names of their own</a>, they all share the
+server's name, and a browser sends the cookies of one app to the others. CompuFab's own cookies never reach them.</li><li><strong>Secret variables are not encrypted on the server.</strong> It has to hand them on to the machine, so they are also in
+<a href="backup.html#back-up">backups</a>. Nobody can read them in the portal, with a command or through the API. Whoever has
+administrator rights on the machine can.</li><li><strong>There is one copy of each app.</strong> While it is updated or its machine restarts, nobody can use it.</li><li><strong>Shared storage</strong> cannot be used for team apps so far.</li></ul>
+<div class="after"><nav class="steps" aria-label="Next guide"><a class="previous" href="catalog.html"><span>Previous</span>Apps in the catalog</a><a class="next" href="private-images.html"><span>Next</span>Private images</a></nav><p><a href="https://github.com/robert-mcdermott/compufab/blob/main/docs/team-apps.md">See this page on GitHub</a></p></div>
+</article>
+<aside class="here"><nav aria-label="On this page"><h2>On this page</h2><ul><li class="level2"><a href="#open-one">Open one</a></li><li class="level2"><a href="#add-one">Add one</a></li><li class="level2"><a href="#who-is-there">Who is there</a></li><li class="level2"><a href="#if-something-goes-wrong">If something goes wrong</a></li><li class="level2"><a href="#its-files">Its files</a></li><li class="level2"><a href="#change-or-update-one">Change or update one</a></li><li class="level2"><a href="#remove-one">Remove one</a></li><li class="level2"><a href="#what-to-know">What to know</a></li></ul></nav></aside>
+</div>
+
+</main>
+<footer class="end"><div class="wrap">
+<div class="maps"><nav aria-label="Start"><h2>Start</h2><ul><li><a href="overview.html">What CompuFab is</a></li><li><a href="quick-start.html">Quick start</a></li></ul></nav><nav aria-label="Use a pool"><h2>Use a pool</h2><ul><li><a href="notebooks.html">Notebooks and apps</a></li><li><a href="jobs.html">Jobs</a></li><li><a href="files.html">Files</a></li><li><a href="command-line.html">The command line</a></li><li><a href="api.html">The API</a></li><li><a href="assistants.html">AI assistants</a></li></ul></nav><nav aria-label="Run a pool"><h2>Run a pool</h2><ul><li><a href="setup.html">Set up a pool</a></li><li><a href="install.html">Installing</a></li><li><a href="machines.html">Machines and GPUs</a></li><li><a href="people.html">People and projects</a></li><li><a href="catalog.html">Apps in the catalog</a></li><li><a href="team-apps.html">Apps for a team</a></li><li><a href="private-images.html">Private images</a></li><li><a href="storage.html">Storage</a></li><li><a href="sign-in.html">Single sign-on</a></li><li><a href="monitoring.html">Monitoring</a></li><li><a href="backup.html">Updates and backups</a></li></ul></nav><nav aria-label="Reference"><h2>Reference</h2><ul><li><a href="troubleshooting.html">When something goes wrong</a></li><li><a href="commands.html">All commands</a></li><li><a href="api-reference.html">API reference</a></li><li><a href="security.html">Security</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="roadmap.html">Roadmap</a></li><li><a href="changes.html">Release notes</a></li></ul></nav></div>
+<div class="last"><p><strong>CompuFab</strong> is open source under the <a href="https://github.com/robert-mcdermott/compufab/blob/main/LICENSE">Apache License 2.0</a>. It is young: try it, but do not rely on it for important work yet.</p>
+<nav aria-label="Project"><a href="https://github.com/robert-mcdermott/compufab">Source code</a><a href="https://github.com/robert-mcdermott/compufab/releases">Releases</a><a href="https://github.com/robert-mcdermott/compufab/issues">Report a problem</a></nav></div>
+</div></footer>
+<dialog id="search" aria-label="Search the guides"><form method="dialog"><input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false"><button>Close</button></form><p role="status"></p><ol></ol></dialog>
+<dialog id="picture" aria-label="Screenshot"><form method="dialog"><p></p><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button>Close</button></form><div tabindex="0" role="region" aria-label="Enlarged screenshot"></div></dialog>
+</body>
+</html>
