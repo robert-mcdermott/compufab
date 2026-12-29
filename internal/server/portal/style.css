@@ -261,6 +261,9 @@ pre { background: #0e1118; color: #e4e7ee; border: 1px solid var(--line); border
 form { display: grid; gap: 16px; }
 .field { display: grid; gap: 5px; align-content: start; }
 .field label { font-weight: 600; font-size: 14px; }
+fieldset { margin: 0; padding: 10px 14px 12px; border: 1px solid var(--line); border-radius: 8px; display: grid; gap: 6px; }
+fieldset[hidden] { display: none; }
+legend { padding: 0 5px; margin-left: -5px; font-size: 13px; color: var(--soft); }
 .field.check, .check { display: grid; grid-template-columns: auto 1fr; gap: 3px 9px; align-items: center; }
 .field.check > p { grid-column: 2; }
 .check label { font-weight: 400; }

@@ -51,11 +51,11 @@ func TestPull(t *testing.T) {
 	var query string
 	reply := `{"status":"Pulling"}` + "\n" + `{"status":"Done"}`
 	c := fake(t, func(w http.ResponseWriter, r *http.Request) { query = r.URL.RawQuery; io.WriteString(w, reply) })
-	if err := c.Pull(t.Context(), "alpine"); err != nil || query != "fromImage=alpine&tag=latest" {
+	if err := c.Pull(t.Context(), "alpine", nil); err != nil || query != "fromImage=alpine&tag=latest" {
 		t.Fatal(err, query)
 	}
 	reply = `{"status":"Pulling"}` + "\n" + `{"errorDetail":{"message":"denied"},"error":"denied"}`
-	if err := c.Pull(t.Context(), "alpine"); !Refused(err) || err.Error() != "denied" {
+	if err := c.Pull(t.Context(), "alpine", nil); !Refused(err) || err.Error() != "denied" {
 		t.Fatal("a failure inside the stream must be reported: ", err)
 	}
 }

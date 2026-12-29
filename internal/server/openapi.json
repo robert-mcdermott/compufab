@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CompuFab",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "description": "Everything that the portal and the command line do goes through this API, so other programs can do it too.\n\nSend a token in the header \"Authorization: Bearer TOKEN\". People make one in the portal, under their name.\n\n- Sizes are text such as \"512MiB\" or \"1.5GiB\", in powers of 1024. The format is called \"size\" here.\n- Lengths of time are text such as \"90m\" or \"1h30m\". The format is called \"span\" here.\n- Moments are in UTC, such as \"2026-03-02T09:15:02Z\".\n- A request with a field that is not listed here is refused. Answers can get new fields at any time, so ignore those that you do not know.\n- Every failure has a status of 400 or above, and says in \"error\" what is wrong.\n\nThe guide is at https://robert-mcdermott.github.io/compufab/api.html",
     "license": {
       "name": "Apache 2.0",
@@ -61,6 +61,10 @@
     {
       "name": "People and projects",
       "description": "Every run belongs to a project, and people can start runs only in theirs."
+    },
+    {
+      "name": "Private images",
+      "description": "Logins for images that not everyone can download. A machine gets one only to download an image, for a project that may use it. Other projects are refused these images, also where a machine has them already."
     },
     {
       "name": "The server"
@@ -3590,6 +3594,160 @@
         }
       }
     },
+    "/registries": {
+      "get": {
+        "operationId": "listImageLogins",
+        "tags": [
+          "Private images"
+        ],
+        "summary": "List the logins",
+        "description": "Only for administrators. Without the passwords, which cannot be shown again.",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ImageLogin"
+                  }
+                },
+                "example": [
+                  {
+                    "registry": "ghcr.io/acme",
+                    "user": "acme-bot",
+                    "projects": [
+                      "imaging"
+                    ],
+                    "changed_by": "root",
+                    "changed_at": "2026-03-02T08:05:10Z",
+                    "last_used_at": "2026-03-02T09:15:03Z"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          }
+        }
+      }
+    },
+    "/registries/{registry}": {
+      "put": {
+        "operationId": "saveImageLogin",
+        "tags": [
+          "Private images"
+        ],
+        "summary": "Add or change a login",
+        "description": "Only for administrators. It is for all images there and below. Where several match, the one with the longest path counts. Everything about the login is replaced, but without a `password`, the one that is there stays.",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "required": true,
+            "description": "Where the images are: a registry, or a path there. A slash in it may be written as it is or as %2F.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ghcr.io/acme"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageLoginChange"
+              },
+              "example": {
+                "user": "acme-bot",
+                "password": "EXAMPLE",
+                "projects": [
+                  "imaging"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Something in the request is wrong. `field` says what",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "409": {
+            "description": "There are 200 logins already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeImageLogin",
+        "tags": [
+          "Private images"
+        ],
+        "summary": "Remove a login",
+        "description": "Only for administrators. Images that machines have downloaded stay there, and anyone can use them from then on.",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "required": true,
+            "description": "Where the images are: a registry, or a path there. A slash in it may be written as it is or as %2F.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ghcr.io/acme"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInFirst"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdministratorsOnly"
+          },
+          "404": {
+            "description": "There is no such login",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/server": {
       "get": {
         "operationId": "getServer",
@@ -6065,6 +6223,81 @@
             "description": "Days for outputs, and for the files that were sent with a job."
           }
         }
+      },
+      "ImageLogin": {
+        "type": "object",
+        "description": "A login for private images.",
+        "required": [
+          "registry",
+          "user",
+          "projects",
+          "changed_by",
+          "changed_at"
+        ],
+        "properties": {
+          "registry": {
+            "type": "string",
+            "description": "Where the images are: a registry, or a path there."
+          },
+          "user": {
+            "type": "string",
+            "description": "The name to log in with."
+          },
+          "everyone": {
+            "type": "boolean",
+            "description": "Whether all projects may use it."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The projects that may use it, if not all."
+          },
+          "changed_by": {
+            "type": "string",
+            "description": "Who made or changed it last."
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When that was."
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When a machine last got it to download an image."
+          }
+        }
+      },
+      "ImageLoginChange": {
+        "type": "object",
+        "description": "What a login for private images should be.",
+        "required": [
+          "user"
+        ],
+        "properties": {
+          "user": {
+            "type": "string",
+            "description": "The name to log in with."
+          },
+          "password": {
+            "type": "string",
+            "description": "The password, or better a token that can only read these images. It is needed for a new login and for another user."
+          },
+          "everyone": {
+            "type": "boolean",
+            "description": "Whether all projects may use it. A login for all of docker.io has to be for everyone."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The projects that may use it, if not all."
+          }
+        },
+        "additionalProperties": false
       },
       "MetricsToken": {
         "type": "object",

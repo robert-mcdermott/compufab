@@ -99,6 +99,16 @@ func (d *demo) fill() {
 		Command: []string{"python", "-m", "http.server", "8000", "--bind", "127.0.0.1", "--directory", "/workspace"},
 		Port:    8000, Workspace: "/workspace", CPUs: 0.5, Memory: 256 << 20, Disk: 5 << 30, IdleAfter: api.Duration(time.Hour)}, 200, nil)
 
+	for at, l := range map[string]api.ImageLoginChange{
+		"registry.example.org/genomics": {User: "puller", Projects: []string{"genomics", "teaching"}},
+		"registry.example.org/imaging":  {User: "puller", Projects: []string{"imaging"}},
+		"docker.io":                     {User: "example", Everyone: true},
+	} {
+		l.Password = "demo"
+		w.must("PUT", "/registries/"+at, l, 204, nil)
+	}
+	d.exec(`UPDATE image_logins SET used_at = ? - length(registry) * 1700000 WHERE registry LIKE 'registry%'`, millis(time.Now()))
+
 	desk := d.host("desk-12", 16, 64, "x86_64", agent.Offer{CPUs: 8, Memory: 32 << 30, Disk: 200 << 30, GPUs: []string{}}, "GeForce RTX 4090", "24564 MiB", 1)
 	d.play(desk, &part{who: "priya", project: "imaging", name: "render-figures", image: python, command: "python render.py --all", cpus: 4, memory: 8, ago: 17 * time.Minute, usedCPUs: 3.4, usedMemory: 5.1})
 	d.play(desk, &part{who: "lena", project: "teaching", name: "JupyterLab", app: "jupyterlab", cpus: 1, memory: 2, ago: 72 * time.Minute, usedCPUs: 0.1, usedMemory: 0.8})

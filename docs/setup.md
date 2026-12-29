@@ -37,5 +37,6 @@ run on the machine they are about. All others run anywhere, once you have logged
 - [Machines](machines.md): what their owners offer, GPUs, repairs, and taking one out
 - [People and projects](people.md): invitations, lost passwords, and limits
 - [Apps in the catalog](catalog.md): adding your own
+- [Private images](private-images.md): logins for images that are not public
 - [Monitoring](monitoring.md): what to look at now and then
 - [Updates and backups](backup.md): do both, and try out a backup once

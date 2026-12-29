@@ -104,7 +104,7 @@ func slotOf(n api.Node) slot {
 	if o.Lending != nil && o.Lending.From != nil && n.State == api.NodePaused {
 		back = *o.Lending.From
 	}
-	return slot{id: n.ID, name: n.Name, back: back, images: o.Images, shares: o.Shares, closed: n.Reason, old: n.Info.Level < 1, noFiles: n.Info.Level < 2, noApps: n.Info.NoApps,
+	return slot{id: n.ID, name: n.Name, back: back, images: o.Images, shares: o.Shares, closed: n.Reason, old: n.Info.Level < 1, noFiles: n.Info.Level < 2, noLogins: n.Info.Level < 3, noApps: n.Info.NoApps,
 		gpus: n.Info.GPUs, noGPUs: n.Info.NoGPUs, kept: kept,
 		offer: room{size{o.MilliCPUs(), int64(o.Memory), disk, int64(len(usable))}, usable}}
 }
@@ -139,6 +139,7 @@ func claimOf(r run, now time.Time) claim {
 // claimOf also looks up what the run's workspace holds at this moment.
 func (s *Server) claimOf(r run, now time.Time) claim {
 	c := claimOf(r, now)
+	c.login = s.loginFor(r.Project, r.Spec.Image) != nil
 	if c.workspace != "" {
 		c.there = int64(s.keeps(c.pin, c.workspace))
 	}
@@ -203,6 +204,7 @@ func (s *Server) tryPlace() error {
 // back.
 func (s *Server) impossibleNow(x run, quota api.Quota) (string, error) {
 	c := claimOf(x, time.Now())
+	c.login = s.loginFor(x.Project, x.Spec.Image) != nil
 	if quota.CPUs > 0 && x.Spec.CPUs > quota.CPUs || quota.Memory > 0 && x.Spec.Memory > quota.Memory {
 		return fmt.Sprintf("this needs %s, more than the project may ever use at once", c.need), nil
 	}

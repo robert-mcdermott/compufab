@@ -65,6 +65,7 @@ var segments = map[string]struct{ about, example string }{
 	"users/{name}":      {"The name of the person.", "ann"},
 	"{user}":            {"The name of the person.", "ann"},
 	"{node}":            {"The name of the machine, or its ID.", "lab-1"},
+	"{registry}":        {"Where the images are: a registry, or a path there. A slash in it may be written as it is or as %2F.", imageLogin.Registry},
 	"{path}":            {"The path of the file, as in the list. A slash in it may be written as it is or as %2F.", "model/weights.bin"},
 }
 
@@ -166,6 +167,12 @@ var groups = []group{
 		{at: "PUT /projects/{project}/quota", id: "setQuota", title: "Limit a project", who: admin, about: "This replaces all four limits. What already runs goes on.", in: project.Quota, fails: []failure{{404, "There is no such project"}}},
 		{at: "PUT /projects/{project}/members/{user}", id: "addMember", title: "Put a person in a project", who: admin, fails: []failure{{404, "There is no such project or person"}}},
 		{at: "DELETE /projects/{project}/members/{user}", id: "removeMember", title: "Take a person out of a project", who: admin, about: "Their runs there go on.", fails: []failure{{404, "There is no such project or person"}}},
+	}},
+	{"Private images", "Logins for images that not everyone can download. A machine gets one only to download an image, for a project that may use it. Other projects are refused these images, also where a machine has them already.", []route{
+		{at: "GET /registries", id: "listImageLogins", title: "List the logins", who: admin, about: "Without the passwords, which cannot be shown again.", out: []api.ImageLogin{imageLogin}},
+		{at: "PUT /registries/{registry}", id: "saveImageLogin", title: "Add or change a login", who: admin, about: "It is for all images there and below. Where several match, the one with the longest path counts. Everything about the login is replaced, but without a `password`, the one that is there stays.",
+			in: imageLoginChange, fails: []failure{{409, "There are 200 logins already"}}},
+		{at: "DELETE /registries/{registry}", id: "removeImageLogin", title: "Remove a login", who: admin, about: "Images that machines have downloaded stay there, and anyone can use them from then on.", fails: []failure{{404, "There is no such login"}}},
 	}},
 	{"The server", "", []route{
 		{at: "GET /server", id: "getServer", title: "Show the server", about: "Its version, and what is needed to set up the command line.", out: serverInfo},

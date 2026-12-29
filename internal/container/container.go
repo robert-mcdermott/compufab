@@ -75,6 +75,10 @@ func Conflict(err error) bool { return hasStatus(err, http.StatusConflict) }
 
 // call sends body as JSON, or as it is if it is a reader.
 func (c *Client) call(ctx context.Context, method, path string, q url.Values, body any) (*http.Response, error) {
+	return c.callWith(ctx, method, path, q, http.Header{}, body)
+}
+
+func (c *Client) callWith(ctx context.Context, method, path string, q url.Values, h http.Header, body any) (*http.Response, error) {
 	rd, raw := body.(io.Reader)
 	if body != nil && !raw {
 		b, err := json.Marshal(body)
@@ -87,6 +91,7 @@ func (c *Client) call(ctx context.Context, method, path string, q url.Values, bo
 	if err != nil {
 		return nil, err
 	}
+	req.Header = h
 	if raw {
 		req.Header.Set("Content-Type", "application/x-tar")
 	} else if body != nil {
@@ -165,18 +170,34 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 	return i, c.do(ctx, "GET", "/info", nil, nil, &i)
 }
 
-func (c *Client) HasImage(ctx context.Context, ref string) (bool, error) {
-	err := c.do(ctx, "GET", "/images/"+withTag(ref)+"/json", nil, nil, nil)
+// FindImage looks for an image on this machine. It also returns all names that
+// the image has here, because the runtime finds it by others than its own too:
+// by its ID, and Podman by the last part of its name.
+func (c *Client) FindImage(ctx context.Context, ref string) (names []string, found bool, err error) {
+	var x struct{ RepoTags, RepoDigests []string }
+	err = c.do(ctx, "GET", "/images/"+withTag(ref)+"/json", nil, nil, &x)
 	if NotFound(err) {
-		return false, nil
+		return nil, false, nil
 	}
-	return err == nil, err
+	return append(x.RepoTags, x.RepoDigests...), err == nil, err
 }
 
-// Pull downloads an image and waits for it to finish.
-func (c *Client) Pull(ctx context.Context, ref string) error {
+// Login is a name and a password for a registry.
+type Login struct{ User, Password string }
+
+// Pull downloads an image and waits for it to finish. Login may be nil.
+func (c *Client) Pull(ctx context.Context, ref string, login *Login) error {
 	name, tag := splitTag(withTag(ref))
-	resp, err := c.call(ctx, "POST", "/images/create", url.Values{"fromImage": {name}, "tag": {tag}}, nil)
+	h := http.Header{}
+	if login != nil {
+		at, _, _ := strings.Cut(name, "/")
+		b, err := json.Marshal(map[string]string{"username": login.User, "password": login.Password, "serveraddress": at})
+		if err != nil {
+			return err
+		}
+		h.Set("X-Registry-Auth", base64.URLEncoding.EncodeToString(b))
+	}
+	resp, err := c.callWith(ctx, "POST", "/images/create", url.Values{"fromImage": {name}, "tag": {tag}}, h, nil)
 	if err != nil {
 		return err
 	}

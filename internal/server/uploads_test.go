@@ -482,8 +482,8 @@ func TestFilesBesideSharedStorage(t *testing.T) {
 	w.rt.release("go")
 }
 
-// An older agent would start a job without its files.
-func TestOldAgentsGetNoFiles(t *testing.T) {
+// An older agent would start a job without its files, and does not know that an image needs a login.
+func TestOldAgentsGetNoFilesOrLogins(t *testing.T) {
 	w := newWorld(t)
 	w.join()
 	cert, err := pki.LoadPair(filepath.Join(w.agentDir(), "node.pem"))
@@ -505,6 +505,10 @@ func TestOldAgentsGetNoFiles(t *testing.T) {
 	spec := withFiles(w.upload([2]string{"a", "b"}), "say:x")
 	spec.Image = "img"
 	if status, b := w.call("POST", "/projects/default/runs", spec); status != 400 || !strings.Contains(string(b), "Agents need version 0.8 or newer") {
+		t.Fatal(status, string(b))
+	}
+	w.saveLogin("ghcr.io/acme", api.ImageLoginChange{User: "bot", Password: "x", Everyone: true}, 204)
+	if status, b := w.call("POST", "/projects/default/runs", image(tool)); status != 400 || !strings.Contains(string(b), "Agents need version 0.9 or newer") {
 		t.Fatal(status, string(b))
 	}
 	w.submit(script("say:x"))

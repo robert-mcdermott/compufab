@@ -69,11 +69,14 @@ var documented = func() *http.ServeMux {
 	mux := http.NewServeMux()
 	for path, methods := range document.Paths {
 		for method := range methods {
-			mux.Handle(strings.ToUpper(method)+" /api/v1"+strings.Replace(path, "{path}", "{path...}", 1), http.NotFoundHandler())
+			mux.Handle(strings.ToUpper(method)+" /api/v1"+withSlashes.Replace(path), http.NotFoundHandler())
 		}
 	}
 	return mux
 }()
+
+// withSlashes marks the parts of a path that can have slashes, as the server does.
+var withSlashes = strings.NewReplacer("{path}", "{path...}", "{registry}", "{registry...}")
 
 func operationFor(pattern string) operation {
 	method, path, _ := strings.Cut(pattern, " /api/v1")
@@ -265,7 +268,7 @@ func unseen() (out []string) {
 	for path, methods := range document.Paths {
 		for method, op := range methods {
 			for status := range op.Responses {
-				x := strings.ToUpper(method) + " /api/v1" + strings.Replace(path, "{path}", "{path...}", 1) + " " + status
+				x := strings.ToUpper(method) + " /api/v1" + withSlashes.Replace(path) + " " + status
 				if _, ok := seen.Load(x); !ok {
 					out = append(out, x)
 				}
@@ -312,7 +315,7 @@ func TestDocumentIsComplete(t *testing.T) {
 	}
 	for path, methods := range document.Paths {
 		for method := range methods {
-			if route := strings.ToUpper(method) + " /api/v1" + strings.Replace(path, "{path}", "{path...}", 1); !here[route] {
+			if route := strings.ToUpper(method) + " /api/v1" + withSlashes.Replace(path); !here[route] {
 				t.Errorf("openapi.json has %s, but the server does not", route)
 			}
 		}

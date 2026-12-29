@@ -277,9 +277,9 @@ type NodeInfo struct {
 
 // AgentLevel goes up when runs can ask for something that older agents would
 // silently leave out. Level 1 brought apps, workspaces and disk limits, and
-// level 2 files that are sent with a job. GPUs needed no new level, since an
+// level 2 files that are sent with a job, and level 3 logins for images. GPUs needed no new level, since an
 // agent that does not know them reports none.
-const AgentLevel = 2
+const AgentLevel = 3
 
 // Snapshot is everything an agent knows. Agents send a full one every time
 // something changes, so a missed message never leaves the server wrong.
@@ -300,6 +300,7 @@ type RunStatus struct {
 	TakenBack  bool       `json:"taken_back,omitempty"` // Lost because the machine's owner wanted it back.
 	Cause      Cause      `json:"cause,omitempty"`
 	WantsFiles bool       `json:"wants_files,omitempty"` // Its container is there, and waits for the files that were sent with it.
+	WantsLogin bool       `json:"wants_login,omitempty"` // It is about to download its image, and needs the login for that.
 	ExitCode   *int       `json:"exit_code,omitempty"`
 	StartedAt  *time.Time `json:"started_at,omitempty"`
 	ReadyAt    *time.Time `json:"ready_at,omitempty"` // When an app first answered.

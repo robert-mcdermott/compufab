@@ -112,6 +112,9 @@ type Server struct {
 	keep    atomic.Pointer[api.Keep]
 	keeping sync.Mutex    // Held while the rules change or are applied.
 	tidy    chan struct{} // Looks for old files at once.
+
+	logins   atomic.Pointer[[]api.ImageLogin]
+	learning sync.Mutex // Held while logins is replaced.
 }
 
 // filesOfRuns are the directories with what belongs to runs.
@@ -166,6 +169,10 @@ func Open(dir string, o Options) (*Server, error) {
 		return nil, err
 	}
 	s.keep.Store(&keep)
+	if err := s.refreshLogins(); err != nil {
+		store.db.Close()
+		return nil, err
+	}
 	s.ctx, s.stop = context.WithCancel(context.Background())
 	if o.Cert != "" {
 		if _, err := s.browserCert(); err != nil {

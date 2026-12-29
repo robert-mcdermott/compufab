@@ -191,6 +191,9 @@ func (s *Server) routes() http.Handler {
 		}
 		return send(w, 201, api.JoinToken{Token: s.ca.JoinToken(secret), ExpiresAt: expires.UTC()})
 	})
+	admin("GET /api/v1/registries", s.listImageLogins)
+	admin("PUT /api/v1/registries/{registry...}", s.saveImageLogin)
+	admin("DELETE /api/v1/registries/{registry...}", s.removeImageLogin)
 	admin("POST /api/v1/metrics/token", s.newMetricsToken)
 	admin("GET /api/v1/storage", s.showStorage)
 	admin("PUT /api/v1/storage/keep", s.changeKeep)
@@ -331,6 +334,9 @@ func (s *Server) enqueue(w http.ResponseWriter, r *http.Request, u user, spec ap
 		return &api.Error{Status: 404, Message: "you have no project named " + project}
 	} else if err != nil {
 		return err
+	}
+	if rule := s.loginFor(project, spec.Image); rule != nil && !rule.Mine {
+		return &api.FieldError{Field: "image", Message: "the project " + project + " may not use the images at " + rule.Registry + "; an administrator decides which projects may"}
 	}
 	if err := s.checkUpload(u, spec); err != nil {
 		return err

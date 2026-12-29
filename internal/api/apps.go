@@ -196,6 +196,9 @@ type Assignment struct {
 	User     string    `json:"user,omitempty"`
 	Identity *Identity `json:"identity,omitempty"`
 	Devices  []GPU     `json:"devices,omitempty"` // The GPUs it gets.
+	// Logins are all places of private images, also those that the run may not
+	// use, so that it does not get at what others have left on the machine.
+	Logins []LoginRule `json:"logins,omitempty"`
 }
 
 // ShareName is what an owner may call a shared storage. It appears after

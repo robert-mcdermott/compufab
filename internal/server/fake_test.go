@@ -28,7 +28,10 @@ type fakeRuntime struct {
 	gates   map[string]chan struct{}
 	starts  map[string]int
 	images  map[string]bool
-	pulling chan struct{} // If set, pulls block until it closes.
+	private map[string]container.Login // Images that can be downloaded, and with what.
+	alias   map[string]string          // Other names by which an image is found, such as its ID.
+	pulls   []pull                     // Every download that was tried.
+	pulling chan struct{}              // If set, pulls block until it closes.
 	cpus    int
 
 	volumes map[string]map[string]string // The files in each, by path.
@@ -49,6 +52,11 @@ type fakeRuntime struct {
 
 	info  *container.Info                                                // If set, what the machine is.
 	scene func(container.Config) (script []string, begin, end time.Time) // If set, what a container does instead of its command, and when.
+}
+
+type pull struct {
+	image string
+	login *container.Login
 }
 
 type fakeContainer struct {
@@ -354,13 +362,28 @@ func (f *fakeRuntime) Info(context.Context) (container.Info, error) {
 	return info, nil
 }
 
-func (f *fakeRuntime) HasImage(_ context.Context, ref string) (bool, error) {
+func (f *fakeRuntime) FindImage(_ context.Context, ref string) ([]string, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.images[ref], nil
+	if at := f.alias[ref]; at != "" {
+		return []string{at}, f.images[at], nil
+	}
+	return []string{ref}, f.images[ref], nil
 }
 
-func (f *fakeRuntime) Pull(ctx context.Context, ref string) error {
+func (f *fakeRuntime) Pull(ctx context.Context, ref string, login *container.Login) error {
+	f.mu.Lock()
+	f.pulls = append(f.pulls, pull{ref, login})
+	want, private := f.private[ref]
+	if private && login != nil && *login == want {
+		f.images[ref] = true
+		f.mu.Unlock()
+		return nil
+	}
+	f.mu.Unlock()
+	if private {
+		return &container.Error{Status: 500, Message: "unauthorized"}
+	}
 	if f.pulling != nil {
 		select {
 		case <-f.pulling:

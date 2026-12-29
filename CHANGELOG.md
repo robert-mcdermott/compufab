@@ -2,6 +2,17 @@
 
 What each release brings. To get the latest one, run `sudo cfab update`, after a [backup](docs/backup.md#back-up).
 
+## 0.9.0
+
+- **Use private images.** An administrator adds a login for a registry, or for a path there, with `cfab registries add` or in
+  the portal under **Private images**, and chooses the projects that may use it. Machines then download those images by
+  themselves. Before, someone had to pull them on every machine. [The guide](docs/private-images.md) shows how.
+- **Images stay with the projects that may use them.** Others are refused, also on a machine that has the image already.
+- **Machines do not keep the login.** Each gets it from the server for one download, and the audit log says which one and when.
+
+Update the server first, then the machines. Runs with private images go only to machines whose agent has this version. If you
+have pulled images by hand, those go on working as before, until you add a login for where they come from.
+
 ## 0.8.0
 
 - **Send files with a job.** `cfab run --send train.py` puts a script or a whole folder into the job's container, where its
