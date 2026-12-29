@@ -462,6 +462,14 @@ func (a *Agent) handler() http.Handler {
 	mux.HandleFunc("PUT /v1/runs/{id}/files", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, a.runs.Fill(r.Context(), r.PathValue("id"), r.Body))
 	})
+	mux.HandleFunc("PUT /v1/runs/{id}/login", func(w http.ResponseWriter, r *http.Request) {
+		var l api.Login
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&l); err != nil {
+			http.Error(w, "cannot read the login", http.StatusBadRequest)
+			return
+		}
+		reply(w, a.runs.GiveLogin(r.PathValue("id"), l))
+	})
 	mux.HandleFunc("GET /v1/runs/{id}/logs", a.logs)
 	mux.HandleFunc("GET /v1/runs/{id}/outputs", func(w http.ResponseWriter, r *http.Request) {
 		src, err := a.runs.Outputs(r.Context(), r.PathValue("id"))

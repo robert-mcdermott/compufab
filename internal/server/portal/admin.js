@@ -105,6 +105,41 @@ export function peoplePage({ signal, user, provider }) {
   return [h('div', { class: 'title' }, h('h1', {}, 'People'), button('Add a person', add)), region];
 }
 
+// imageLoginsPage has the logins that machines need to download private images.
+export function imageLoginsPage({ signal }) {
+  const at = (registry) => '/registries/' + encodeURIComponent(registry);
+  async function edit(l) {
+    const projects = (await api('GET', '/projects')).map((p) => p.name);
+    const each = projects.map((name) => field(name, input('in ' + name, { type: 'checkbox', checked: l?.projects.includes(name) })));
+    const chosen = h('fieldset', {}, h('legend', {}, 'Projects'), each);
+    const who = field('Who may use them', h('select', { name: 'projects', onchange: () => { chosen.hidden = who.input.value === 'all'; } },
+      h('option', { value: 'some' }, 'Some projects'), h('option', { value: 'all', selected: l?.everyone }, 'Everyone')));
+    chosen.hidden = Boolean(l?.everyone);
+    openForm(l ? `The login for ${l.registry}` : 'Add a login', !l && 'With it, machines can download images that not everyone may have. Each gets it only while it downloads one.', {
+      fields: [
+        !l && field('Where the images are', input('registry', { required: true, placeholder: 'ghcr.io/acme' }), 'A registry, or better the path there that has your private images.'),
+        field('User', input('user', { required: true, value: l?.user })),
+        field('Token or password', input('password', { type: 'password', autocomplete: 'new-password', required: !l }), `Best is a token that can only read these images. ${l ? 'Leave this empty to keep the one that is there.' : 'It cannot be shown again.'}`),
+        who, chosen].filter(Boolean),
+      action: l ? 'Save' : 'Add login',
+      submit: (v) => api('PUT', at(l?.registry || v.registry.trim().replace(/^https?:\/\//i, '')), {
+        user: v.user, password: v.password, everyone: v.projects === 'all', projects: v.projects === 'all' ? [] : projects.filter((name) => v['in ' + name]),
+      }).then(region.refresh),
+    });
+  }
+  const region = live(signal, (o) => api('GET', '/registries', null, o), (ls) => table(['Images at', 'User', 'For', 'Last used', ''], ls.map((l) => [
+    l.registry, l.user, l.everyone ? 'Everyone' : l.projects.join(', '), l.last_used_at ? ago(l.last_used_at) : 'Never',
+    h('div', { class: 'buttons' },
+      button('Change', () => edit(l), { 'data-key': l.registry + 'c', 'aria-label': `Change the login for ${l.registry}` }),
+      button('Remove', () => ask(`Remove the login for ${l.registry}?`, 'New downloads from there fail. Images that machines have already stay there, and every project can use them from then on. If nothing else needs the token, revoke it at the registry too.', 'Remove', () => api('DELETE', at(l.registry)).then(region.refresh), { careful: true }), { 'data-key': l.registry + 'r', 'aria-label': `Remove the login for ${l.registry}` })),
+  ]), { label: 'Logins for private images', empty: 'There are none. Everyone can use public images without a login.', wide: true }));
+  return [
+    h('div', { class: 'title' }, h('h1', {}, 'Private images'), button('Add a login', () => edit())),
+    h('p', { class: 'lead' }, 'Logins for images that are not public. Only the projects you choose can use those images, in jobs and in apps.'),
+    region,
+  ];
+}
+
 const keptFor = (days) => (days ? `For ${count(days, 'day')}` : 'For good');
 
 // storagePage shows what runs have left on the server, and for how long.

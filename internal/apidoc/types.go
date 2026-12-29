@@ -435,6 +435,21 @@ free: How much room is left on the same disk, if known.
 log_days: Days for logs.
 output_days: Days for outputs, and for the files that were sent with a job.
 `},
+	{of: imageLogin, about: "A login for private images.", words: `
+registry: Where the images are: a registry, or a path there.
+user: The name to log in with.
+everyone: Whether all projects may use it.
+projects: The projects that may use it, if not all.
+changed_by: Who made or changed it last.
+changed_at: When that was.
+last_used_at: When a machine last got it to download an image.
+`},
+	{of: imageLoginChange, sent: true, about: "What a login for private images should be.", words: `
+user*: The name to log in with.
+password: The password, or better a token that can only read these images. It is needed for a new login and for another user.
+everyone: Whether all projects may use it. A login for all of docker.io has to be for everyone.
+projects: The projects that may use it, if not all.
+`},
 	{of: metricsToken, about: "What a monitoring system needs to read the metrics.", words: `
 token: The token. It can do nothing else.
 ca: The certificate that the server's built-in one can be checked with.

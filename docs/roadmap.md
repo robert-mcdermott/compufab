@@ -18,7 +18,7 @@ The whole path at its narrowest: server, agent, tunnel and container.
 either the server or the agent partway through loses neither the job nor its result.
 
 This is checked automatically with Docker on x86-64 and ARM, and by hand with Podman on ARM, and with a
-worker on a separate machine. Private image registries that need a login are not supported.
+worker on a separate machine.
 
 ## M2: A shared pool (built)
 
@@ -108,6 +108,7 @@ Not in order. Pilot users should decide what comes first.
 - **Hibernate:** stop an app but keep its place and settings
 - **AI assistants:** a small set of [tools for them](assistants.md) (built)
 - **Sending files with a job,** so that a script [need not be in a workspace](files.md#send-files-with-a-job) first (built)
+- **[Private images](private-images.md)** that need a login, for the projects that may use them (built)
 - **More platforms:** Apple GPUs, which containers cannot use; Windows workers; AMD and Intel GPUs
 - **High availability** for the server
 - **Desktops** in the browser

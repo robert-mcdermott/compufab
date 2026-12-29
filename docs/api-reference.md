@@ -39,6 +39,9 @@ Almost all requests need a token, in the header `Authorization: Bearer TOKEN`. W
 [Limit a project](#limit-a-project), [Put a person in a project](#put-a-person-in-a-project),
 [Take a person out of a project](#take-a-person-out-of-a-project)
 
+**Private images:** [List the logins](#list-the-logins), [Add or change a login](#add-or-change-a-login),
+[Remove a login](#remove-a-login)
+
 **The server:** [Show the server](#show-the-server), [Get the OpenAPI document](#get-the-openapi-document),
 [Show what is kept](#show-what-is-kept), [Change how long things are kept](#change-how-long-things-are-kept),
 [Make a token for monitoring](#make-a-token-for-monitoring), [Read the audit log](#read-the-audit-log)
@@ -965,6 +968,65 @@ The answer is `204`, and nothing else.
 | Failure | |
 |---|---|
 | `404` | There is no such project or person |
+
+## Private images
+
+Logins for images that not everyone can download. A machine gets one only to download an image, for a project that may use it.
+Other projects are refused these images, also where a machine has them already.
+
+### List the logins
+
+```http
+GET /api/v1/registries
+```
+
+**Only for administrators.** Without the passwords, which cannot be shown again.
+
+The answer is `200`, with a list of [ImageLogin](#imagelogin).
+
+### Add or change a login
+
+```http
+PUT /api/v1/registries/{registry}
+```
+
+**Only for administrators.** It is for all images there and below. Where several match, the one with the longest path counts.
+Everything about the login is replaced, but without a `password`, the one that is there stays.
+
+| Parameter | |
+|---|---|
+| `{registry}` | Where the images are: a registry, or a path there. A slash in it may be written as it is or as %2F. |
+
+Send an [ImageLoginChange](#imageloginchange), such as:
+
+```json
+{"user": "acme-bot", "password": "EXAMPLE", "projects": ["imaging"]}
+```
+
+The answer is `204`, and nothing else.
+
+| Failure | |
+|---|---|
+| `400` | Something in the request is wrong. `field` says what |
+| `409` | There are 200 logins already |
+
+### Remove a login
+
+```http
+DELETE /api/v1/registries/{registry}
+```
+
+**Only for administrators.** Images that machines have downloaded stay there, and anyone can use them from then on.
+
+| Parameter | |
+|---|---|
+| `{registry}` | Where the images are: a registry, or a path there. A slash in it may be written as it is or as %2F. |
+
+The answer is `204`, and nothing else.
+
+| Failure | |
+|---|---|
+| `404` | There is no such login |
 
 ## The server
 
@@ -2202,6 +2264,46 @@ After how many days logs and outputs are deleted. 0 means never.
 
 ```json
 {"log_days": 365, "output_days": 90}
+```
+
+### ImageLogin
+
+A login for private images.
+
+| Field | Type | |
+|---|---|---|
+| `registry` | `string` | Where the images are: a registry, or a path there. |
+| `user` | `string` | The name to log in with. |
+| `everyone` | `boolean`, optional | Whether all projects may use it. |
+| `projects` | list of `string` | The projects that may use it, if not all. |
+| `changed_by` | `string` | Who made or changed it last. |
+| `changed_at` | `time` | When that was. |
+| `last_used_at` | `time`, optional | When a machine last got it to download an image. |
+
+```json
+{
+  "registry": "ghcr.io/acme",
+  "user": "acme-bot",
+  "projects": ["imaging"],
+  "changed_by": "root",
+  "changed_at": "2026-03-02T08:05:10Z",
+  "last_used_at": "2026-03-02T09:15:03Z"
+}
+```
+
+### ImageLoginChange
+
+What a login for private images should be.
+
+| Field | Type | |
+|---|---|---|
+| `user` | `string` | The name to log in with. |
+| `password` | `string`, optional | The password, or better a token that can only read these images. It is needed for a new login and for another user. |
+| `everyone` | `boolean`, optional | Whether all projects may use it. A login for all of docker.io has to be for everyone. |
+| `projects` | list of `string`, optional | The projects that may use it, if not all. |
+
+```json
+{"user": "acme-bot", "password": "EXAMPLE", "projects": ["imaging"]}
 ```
 
 ### MetricsToken

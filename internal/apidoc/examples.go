@@ -136,11 +136,13 @@ var (
 		Queued: 1, Members: []string{"ann", "ben"}}
 	newProject = api.Project{Name: "imaging", Quota: project.Quota, Members: []string{}}
 
-	joinToken    = api.JoinToken{Token: "cfj_EXAMPLE", ExpiresAt: at("11:20:00")}
-	serverInfo   = api.ServerInfo{Version: "0.4.0", MaxUpload: 1 << 30, Fingerprint: strings.Repeat("3f8a51c7", 8), Install: install.Command("0.4.0")}
-	storage      = api.Storage{Keep: api.Keep{LogDays: 365, OutputDays: 90}, Logs: 310 << 20, Outputs: 48 << 30, Sent: 2 << 30, Free: ptr(api.Bytes(412 << 30))}
-	metricsToken = api.MetricsToken{Token: "cfab_metrics_EXAMPLE", CA: "-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----\n", ServerName: "cfab-server.internal"}
-	auditEntry   = api.AuditEntry{Seq: 1204, At: at("09:15:02"), User: "ann", Action: "run.submit", Target: runID,
+	joinToken        = api.JoinToken{Token: "cfj_EXAMPLE", ExpiresAt: at("11:20:00")}
+	serverInfo       = api.ServerInfo{Version: "0.4.0", MaxUpload: 1 << 30, Fingerprint: strings.Repeat("3f8a51c7", 8), Install: install.Command("0.4.0")}
+	storage          = api.Storage{Keep: api.Keep{LogDays: 365, OutputDays: 90}, Logs: 310 << 20, Outputs: 48 << 30, Sent: 2 << 30, Free: ptr(api.Bytes(412 << 30))}
+	imageLogin       = api.ImageLogin{Registry: "ghcr.io/acme", User: "acme-bot", Projects: []string{"imaging"}, ChangedBy: "root", ChangedAt: at("08:05:10"), UsedAt: ptr(at("09:15:03"))}
+	imageLoginChange = api.ImageLoginChange{User: "acme-bot", Password: "EXAMPLE", Projects: []string{"imaging"}}
+	metricsToken     = api.MetricsToken{Token: "cfab_metrics_EXAMPLE", CA: "-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----\n", ServerName: "cfab-server.internal"}
+	auditEntry       = api.AuditEntry{Seq: 1204, At: at("09:15:02"), User: "ann", Action: "run.submit", Target: runID,
 		Detail: "docker.io/library/python:3.12-slim-bookworm in project default", From: "192.0.2.17"}
 )
 

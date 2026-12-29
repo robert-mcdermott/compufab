@@ -44,4 +44,5 @@ version they started with.
 
 ## Images that need a login
 
-These cannot be downloaded by CompuFab. Pull them on each machine yourself, and it uses what is there.
+Add the [login](private-images.md) first, and choose the projects that may use it. People see the app in the catalog in any
+case, but can launch it only in one of those projects.

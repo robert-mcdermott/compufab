@@ -82,6 +82,10 @@ The pool, for administrators
   cfab templates show NAME                print an app's template
   cfab templates set NAME FILE            add an app, or a new version of one
   cfab templates remove NAME              take an app out of the catalog
+  cfab registries                         list the logins for private images
+  cfab registries add NAME [options]      add one, for a registry or for a path there
+  cfab registries change NAME [options]   change who may use one, or its token
+  cfab registries remove NAME             remove one
   cfab storage                            show what logs and outputs take up on the server
   cfab storage keep [options]             set after how many days they are deleted
   cfab metrics                            print the numbers for monitoring
@@ -225,6 +229,12 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		return a.projectsLimit(ctx, sub, args)
 	case "projects join", "projects leave":
 		return a.projectsMember(ctx, sub, args)
+	case "registries":
+		return a.registries(ctx, args)
+	case "registries add", "registries change":
+		return a.registriesSave(ctx, sub, args)
+	case "registries remove":
+		return a.registriesRemove(ctx, args)
 	case "storage":
 		return a.storage(ctx, args)
 	case "metrics":
@@ -240,7 +250,7 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 }
 
 // groups are the commands that have commands of their own.
-var groups = map[string]bool{"server": true, "agent": true, "nodes": true, "users": true, "projects": true, "workspaces": true, "templates": true, "storage": true, "metrics": true}
+var groups = map[string]bool{"server": true, "agent": true, "nodes": true, "users": true, "projects": true, "workspaces": true, "templates": true, "registries": true, "storage": true, "metrics": true}
 
 func (a *app) flags(name, args string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)

@@ -19,6 +19,7 @@ export const menu = [
     ['machines', 'Machines and GPUs', 'What owners offer, how to add a machine, and how to take it out.'],
     ['people', 'People and projects', 'Invitations, lost passwords, and limits.'],
     ['catalog', 'Apps in the catalog', 'Add any web app that runs in a container.'],
+    ['private-images', 'Private images', 'Logins for images that not everyone may download, and who can use them.'],
     ['storage', 'Storage', 'Shared storage, and a server disk that does not fill up.'],
     ['sign-in', 'Single sign-on', 'Optional: Microsoft Entra ID or another OpenID Connect provider.'],
     ['monitoring', 'Monitoring', 'The dashboard, metrics for Prometheus, and the audit log.'],

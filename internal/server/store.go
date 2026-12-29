@@ -117,6 +117,13 @@ ALTER TABLE runs ADD COLUMN assistant TEXT NOT NULL DEFAULT '';
 CREATE TABLE uploads (
 	id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), run_id TEXT UNIQUE REFERENCES runs(id),
 	files INTEGER NOT NULL DEFAULT 0, size INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+`, `
+CREATE TABLE image_logins (
+	registry TEXT PRIMARY KEY, user TEXT NOT NULL, password TEXT NOT NULL, everyone INTEGER NOT NULL,
+	changed_by TEXT NOT NULL, changed_at INTEGER NOT NULL, used_at INTEGER) WITHOUT ROWID;
+CREATE TABLE image_login_projects (
+	registry TEXT NOT NULL REFERENCES image_logins(registry) ON DELETE CASCADE, project_id INTEGER NOT NULL REFERENCES projects(id),
+	PRIMARY KEY (registry, project_id)) WITHOUT ROWID;
 `}
 
 // Runs that have not ended, and those that also hold capacity on a node. A

@@ -335,6 +335,35 @@ Add an app, or a new version of one.
 
 Take an app out of the catalog.
 
+### `cfab registries`
+
+List the logins for private images.
+
+### `cfab registries add NAME [options]`
+
+Add one, for a registry or for a path there.
+
+| Option | |
+|---|---|
+| `--everyone` | Let all projects use them |
+| `--project PROJECT` | Project that may use these images; may be repeated |
+| `--user NAME` | Name to log in with |
+
+### `cfab registries change NAME [options]`
+
+Change who may use one, or its token.
+
+| Option | |
+|---|---|
+| `--everyone` | Let all projects use them |
+| `--project PROJECT` | Project that may use these images; may be repeated |
+| `--token` | Ask for a new token |
+| `--user NAME` | Name to log in with |
+
+### `cfab registries remove NAME`
+
+Remove one.
+
 ### `cfab storage`
 
 Show what logs and outputs take up on the server.

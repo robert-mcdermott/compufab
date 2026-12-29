@@ -148,6 +148,13 @@ Agents report their whole state after every change and every five seconds. The s
 sends whatever is missing. Every instruction is safe to repeat, so a lost message corrects itself. Logs are copied by
 position, so an interrupted copy continues where it stopped.
 
+**Private images need a login,** which the server has and the agents do not. An administrator sets it for a registry or a path
+there, and names the projects that may use it. A run of another project is refused when it is submitted. With each run, the
+agent gets the list of these places, without the logins, and whether the run's project may use each. If the image has to be
+downloaded, the agent asks, the server checks again and sends the login, and the agent uses it for that one download. It is
+only ever in memory there. An image that is on the machine already is checked by the names it has there, because Docker and
+Podman also find it by its ID, and Podman by the last part of its name. Agents that are too old for this get no such runs.
+
 **When a node disappears**, its runs become unreachable, their routes close and their resources stay reserved. CompuFab
 does not start a second copy by default, because the first may still be running. A job can opt in to
 `on_node_loss: rerun` if repeating it is safe. It is then put back in the queue once its node has been away for five
@@ -185,11 +192,9 @@ keeps large gaps open for large requests.
 - **Reasons.** Every request says what it is waiting for, and why it is not on each node:
 
 ```text
-Reason         first in line for capacity: needs 2 CPUs and 1 GiB. lab-1 is being kept for it and has 0.5 CPUs and 1.5 GiB free so far
-Place in line  1
-  desk-3       too small: offers 1 CPU and 1 GiB
-  lab-1        0.5 CPUs and 1.5 GiB free
-  lab-2        0.5 CPUs and 2 GiB free
+Reason         first in line for capacity: needs 2 CPUs and 1 GiB. lab-1 is being kept for it and has 0.5 CPUs and 1.5 GiB
+free so far Place in line  1 desk-3       too small: offers 1 CPU and 1 GiB lab-1        0.5 CPUs and 1.5 GiB free lab-2      
+0.5 CPUs and 2 GiB free
 ```
 
 A request that no node could ever satisfy is refused when it is submitted, with the same explanation. The portal

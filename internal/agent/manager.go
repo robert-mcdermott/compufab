@@ -35,8 +35,8 @@ const (
 // Runtime is the part of a container runtime the agent uses.
 type Runtime interface {
 	Info(context.Context) (container.Info, error)
-	HasImage(ctx context.Context, ref string) (bool, error)
-	Pull(ctx context.Context, ref string) error
+	FindImage(ctx context.Context, ref string) (names []string, found bool, err error)
+	Pull(ctx context.Context, ref string, login *container.Login) error
 	Create(context.Context, container.Config) error
 	Start(ctx context.Context, name string) error
 	Stop(ctx context.Context, name string, grace time.Duration) error
@@ -93,6 +93,8 @@ type run struct {
 	peer    *tunnel.Peer // To the helper in an app's container. Guarded by linking.
 
 	filling sync.Mutex // Held while its files arrive.
+
+	login *api.Login // For downloading its image, until that begins. Never saved. Guarded by Manager.mu.
 }
 
 // Manager owns every run on this node.
@@ -138,6 +140,7 @@ func NewManager(ctx context.Context, rt Runtime, dir, nodeID string, gpus *gpuWa
 		if err != nil || rec.ID+".json" != filepath.Base(f) {
 			return nil, fmt.Errorf("cannot read saved run %s: %v", f, err)
 		}
+		rec.WantsLogin = false // It asks again if it still does.
 		m.add(rec)
 	}
 	// Containers without a saved record still belong to us. Adopt them, so
@@ -613,7 +616,7 @@ func (m *Manager) finish(r *run, e ending) (bool, error) {
 		if e.started.Year() > 1970 {
 			rec.StartedAt = &e.started
 		}
-		rec.FinishedAt, rec.WantsFiles = &e.ended, false
+		rec.FinishedAt, rec.WantsFiles, rec.WantsLogin = &e.ended, false, false
 		if rec.GPU != nil { // What it used last says nothing now.
 			rec.GPU = &api.GPUUse{Average: rec.GPU.Average, MostMemory: rec.GPU.MostMemory}
 		}
@@ -769,13 +772,28 @@ func (m *Manager) create(r *run, rec record) (bool, error) {
 		case <-ctx.Done():
 		}
 	}()
-	have, err := m.rt.HasImage(ctx, rec.Spec.Image)
+	names, have, err := m.rt.FindImage(ctx, rec.Spec.Image)
 	if err != nil {
 		return fail("could not check the image", err)
 	}
+	if why := forbidden(rec.Spec.Logins, rec.Spec.Image, names, have); why != "" {
+		return m.finish(r, ending{state: api.Failed, cause: cause, reason: why})
+	}
 	if !have {
-		if err := m.rt.Pull(ctx, rec.Spec.Image); err != nil {
-			return fail("could not download the image", err)
+		what, err := "could not download the image", error(nil)
+		if rule := api.LoginFor(rec.Spec.Logins, rec.Spec.Image); rule == nil {
+			err = m.rt.Pull(ctx, rec.Spec.Image, nil)
+		} else {
+			var l api.Login
+			if l, err = m.awaitLogin(ctx, r); err == nil && l.Problem != "" {
+				return m.finish(r, ending{state: api.Failed, cause: cause, reason: what + ": " + l.Problem})
+			} else if err == nil { // By its full name, so that the login goes nowhere else.
+				err = m.rt.Pull(ctx, api.FullImage(rec.Spec.Image), &container.Login{User: l.User, Password: l.Password})
+			}
+			what += " with the login for " + rule.Registry
+		}
+		if err != nil {
+			return fail(what, err)
 		}
 	}
 	cause = api.CauseStart
@@ -833,7 +851,7 @@ func (m *Manager) create(r *run, rec record) (bool, error) {
 		}
 	}
 	public := rec.Spec
-	public.Env = nil // Often secret, and not needed to pick the run up again.
+	public.Env, public.Logins = nil, nil // The first are often secret. Neither is needed to pick the run up again.
 	spec, err := json.Marshal(public)
 	if err != nil {
 		return false, err

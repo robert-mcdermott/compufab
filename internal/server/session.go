@@ -389,6 +389,10 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 		if !final && (r.State.Final() || r.stopRequested) {
 			try("POST", "/v1/runs/"+id+"/stop")
 		}
+		if st.WantsLogin && !final && !r.State.Final() && !r.stopRequested && !x.given[id] {
+			x.given[id] = true
+			x.gather(id, func() error { return x.sendLogin(ctx, id, r) })
+		}
 		if st.WantsFiles && !final && !r.State.Final() && !r.stopRequested && r.Spec.Upload != "" && !x.given[id] {
 			x.given[id] = true
 			x.gather(id, func() error { return x.sendFiles(ctx, id, r) })
@@ -437,7 +441,9 @@ func (x *session) reconcile(ctx context.Context) (freed bool, err error) {
 		case x.s.lacksFiles(r):
 			st.State, st.Cause, st.Reason, st.FinishedAt = api.Failed, api.CauseStart, "the files that were sent with it are no longer on the server", &now
 		default:
-			spec, err := json.Marshal(r.assignment())
+			a := r.assignment()
+			a.Logins = rulesFor(*x.s.logins.Load(), r.Project)
+			spec, err := json.Marshal(a)
 			if err != nil {
 				return freed, err
 			}

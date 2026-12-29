@@ -9,7 +9,9 @@ Look for the message that you see. The first table is for people who use a pool,
 | Your browser warns about the certificate | The server made its own. Ask your administrator whether that is so before you go on |
 | "ran out of memory" | It needed more than it asked for. Ask for more |
 | "reached its time limit" | It took longer than you said. Raise the limit, or leave it empty |
-| "could not download the image" | The name is wrong, or the image needs a login. Ask your administrator about private ones |
+| "could not download the image" | The name is wrong, or the image is private. An administrator can add a [login](private-images.md) for it |
+| "with the login for …" | The registry refused that login. Perhaps its token has expired. An administrator can [replace it](private-images.md#change-or-remove-one) |
+| "may not use the images at …" | They are for other projects. Choose one of those, or ask an administrator |
 | "no machine in the pool offers that much" | Ask for less, or ask your administrator what there is |
 | "has the workspace main, but has no GPU" | See [A notebook with a GPU](notebooks.md#a-notebook-with-a-gpu) |
 | "the machine restarted while it was running" | Start it again. For a job that is safe to do twice, choose **If its machine is lost, start it again on another** under **More options**, or `--rerun`. Then this happens by itself |
